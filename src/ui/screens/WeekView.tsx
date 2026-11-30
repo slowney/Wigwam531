@@ -5,6 +5,7 @@ import { HOME_GYM } from '../../data/gym.ts'
 import { findScheme } from '../../data/schemes.ts'
 import { db } from '../../db/db.ts'
 import { loadProgram, loadTms } from '../../db/profiles.ts'
+import { activeSession } from '../../db/sessions.ts'
 import {
   canChangeDeload,
   endWeek,
@@ -18,10 +19,11 @@ import { DELOAD_STYLES } from '../../engine/deload.ts'
 import { waveIndex, type PlannedSlot } from '../../engine/plan.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { deloadWeekIds, normalWeekIds, planEntry } from '../../engine/session.ts'
-import { statusOf, type DayStatus } from '../../engine/week.ts'
+import { liveWeeks, statusOf, type DayStatus } from '../../engine/week.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
+import { LineUpCard, RestartCard } from '../components/WeekPlace.tsx'
 import { accessoryText } from '../format.ts'
 
 const STATUS_LABEL: Record<DayStatus, string> = { pending: 'To do', done: 'Done', skipped: 'Skipped' }
@@ -63,6 +65,7 @@ export function WeekView() {
       tms: await loadTms(id),
       written: await loadProgram(id),
       canChangeDeload: overview.week ? await canChangeDeload(overview.week) : false,
+      inWorkout: (await activeSession())?.participants.includes(id) ?? false,
       weeks: await db.weeks.where('profileId').equals(id).toArray(),
       history: await db.sets.where('profileId').equals(id).toArray(),
       gym: (await db.gyms.get('home')) ?? HOME_GYM,
@@ -118,6 +121,8 @@ export function WeekView() {
         </section>
       )}
 
+      {week && <LineUpCard week={week} program={program} weeks={data.weeks ?? []} inWorkout={data.inWorkout ?? false} />}
+
       {program.days.map((day) => {
         const status = week ? statusOf(weekState(week), day.id) : 'pending'
         const plan = planEntry({
@@ -128,8 +133,8 @@ export function WeekView() {
           weekType: week?.type ?? 'normal',
           ...(week?.type === 'deload' && week.deload ? { deloadStyle: week.deload.style } : {}),
           deloadWeeks: deloadWeekIds(data.weeks ?? []),
-          waveIndex: week ? waveIndex(data.weeks ?? [], week.number) : 0,
-          normalWeeks: normalWeekIds(data.weeks ?? []),
+          waveIndex: week ? waveIndex(liveWeeks(data.weeks ?? []), week.number) : 0,
+          normalWeeks: normalWeekIds(liveWeeks(data.weeks ?? [])),
           weekId: week?.id,
           tms: data.tms ?? {},
           history: data.history ?? [],
@@ -195,6 +200,7 @@ export function WeekView() {
           </section>
         )
       )}
+      {week && <RestartCard week={week} profileId={profile.id} inWorkout={data.inWorkout ?? false} />}
     </>
   )
 }

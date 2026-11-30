@@ -182,6 +182,13 @@ Picked at Start Week instead of a normal week.
   - Starting accessories can be removed, swapped or resized like any other. Deload sets are never PRs, never what a working weight carries over from, and never what an accessory's sets × reps are remembered as. Weekly muscle targets are off that week.
   - The week stores only the choice (`WeekRow.deload`); its days and sets are worked out from it.
 
+### Restarting a week and lining up
+
+- **Restart this week** (week page) undoes Start Week. The week is set aside (`restartedAt`), the TM changes Start Week made are deleted, and the week before is current again so Start Week can run again. Week 1 just starts over. Workouts logged in a restarted week stay in history (charts, PRs, the workout list) but don't count for that week's volume, recap, TM changes, cycle place or build-up.
+- **Line up** (week page) is for training partners on their own phones: put this week on a 5/3/1 cycle week (`wave`, which later weeks count on from), and pick the next day. Earlier days not done are skipped; done days stay done. Not while that person is in a workout.
+- **Start Week** shows the cycle week for a normal 5/3/1 week, preselected to where the count lands; it's stored only when changed.
+- **What uses dates and what uses weeks:** charts, PRs and goals go by date. Per-week volume and the recap go by the week a set was logged in. Cycle place, deload timing and the build-up count weeks in order. A restarted week is left out of everything week-based.
+
 ### Swaps and injuries
 
 - **Swap for today:** any exercise in a session can be swapped. If the replacement has its own TM, it runs the same scheme. Otherwise you pick a weight and it runs a short 3–5 set scheme. The original lift's TM stays the same that week. **Make permanent** turns the swap into a program edit.

@@ -6,7 +6,7 @@ import type { AccessoryGroup, ProgramDay } from '../engine/program.ts'
 import type { Stars } from '../engine/types.ts'
 import { db as defaultDb, newId, type EntryRow, type SessionRow, type SetRow, type WeekRow, type WigwamDb } from './db.ts'
 import { loadProgram } from './profiles.ts'
-import { completedAtFor, currentWeek, ensureFirstWeek, loadWeekOverview, loadWeekProgram } from './weeks.ts'
+import { completedAtFor, currentWeek, ensureFirstWeek, loadWeekOverview, loadWeekProgram, loadWeeks } from './weeks.ts'
 
 // Everything about a workout in progress is written here the moment it
 // happens: the sets, today's swaps and accessories, whose tab is open, each
@@ -344,7 +344,7 @@ async function deloadPreset(
     return withIds(foreverPicks(day, FOREVER_ACCESSORIES, (id) => findExercise(id)?.region))
   }
   const normal = new Map(
-    (await db.weeks.where('profileId').equals(profileId).toArray()).filter((w) => w.type === 'normal').map((w) => [w.id, w]),
+    (await loadWeeks(profileId, db)).filter((w) => w.type === 'normal').map((w) => [w.id, w]),
   )
   const entries = (await db.entries.where('profileId').equals(profileId).toArray())
     .filter((e) => e.status === 'done' && normal.has(e.weekId))

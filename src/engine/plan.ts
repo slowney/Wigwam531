@@ -156,15 +156,38 @@ function percentSetsFor(
 /**
  * Where a week falls in a wave (0 for the first week): normal weeks since
  * the last deload or TM test. Those weeks don't count, so every cycle
- * after one starts again from its first week.
+ * after one starts again from its first week. A week set by hand (`wave`,
+ * to line up with a training partner) counts on from there instead.
+ * Pass only weeks that count: not ones that were restarted.
  */
-export function waveIndex(weeks: ReadonlyArray<{ number: number; type: WeekType }>, number: number): number {
+export function waveIndex(
+  weeks: ReadonlyArray<{ number: number; type: WeekType; wave?: number }>,
+  number: number,
+): number {
+  const own = weeks.find((w) => w.number === number)
+  if (own?.wave !== undefined) return own.wave
   let count = 0
   for (const w of [...weeks].filter((x) => x.number < number).sort((a, b) => b.number - a.number)) {
     if (w.type !== 'normal') break
+    if (w.wave !== undefined) return w.wave + count + 1
     count++
   }
   return count
+}
+
+/**
+ * The weeks of a program's 5/3/1 cycle by name ("5s week", "3s week",
+ * "5/3/1 week"), from its first wave scheme that runs a cycle. Empty for a
+ * program without one.
+ */
+export function cycleWeeks(program: Program, schemes: SchemeLookup): string[] {
+  for (const slot of program.days.flatMap((d) => d.mains)) {
+    const scheme = schemes(slot.schemeId)
+    if (scheme?.kind === 'percent' && scheme.cycle && scheme.waves?.length) {
+      return scheme.waves.map((_, i) => waveName(scheme, i)!)
+    }
+  }
+  return []
 }
 
 function rangeSets(scheme: RangeScheme, weight: number | undefined, weekType: WeekType, count: number): PlannedSet[] {

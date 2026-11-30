@@ -295,6 +295,14 @@ From the list after Phase 6. Built:
 
 **Done when:** a real deload week on BBB, in whichever style and number of days.
 
+## Restarting and lining up weeks
+
+- Restart this week: undo Start Week (TM changes deleted, workouts kept in history but not counted).
+- Line up: pick the 5/3/1 cycle week and the next day, to match a partner on their own phone.
+- Start Week: pick the cycle week for a normal 5/3/1 week.
+
+**Done when:** a real restart after a program change, and a week lined up with a partner.
+
 ## Later
 
 - plate calculator (the plate inventory is already stored)

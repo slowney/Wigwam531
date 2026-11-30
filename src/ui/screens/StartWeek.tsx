@@ -3,11 +3,18 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
-import { db, type ProfileRow, type TmChangeReason } from '../../db/db.ts'
+import { db, type ProfileRow, type TmChangeReason, type WeekRow } from '../../db/db.ts'
 import { loadProgram } from '../../db/profiles.ts'
-import { loadWeekOverview, loadWeekReview, startWeeks, type WeekOverview, type WeekReview } from '../../db/weeks.ts'
+import {
+  expectedWave,
+  loadWeekOverview,
+  loadWeekReview,
+  startWeeks,
+  type WeekOverview,
+  type WeekReview,
+} from '../../db/weeks.ts'
 import { defaultDeload, isFiveThreeOne, type DeloadChoice } from '../../engine/deload.ts'
-import type { WeekType } from '../../engine/plan.ts'
+import { cycleWeeks, type WeekType } from '../../engine/plan.ts'
 import { dayLabel, type Program } from '../../engine/program.ts'
 import type { TmProposal } from '../../engine/progression.ts'
 import type { WeekRecap } from '../../engine/metrics.ts'
@@ -54,6 +61,7 @@ interface Item {
   review: WeekReview
   /** The program as written: next week's days, whatever this week folded them into. */
   program?: Program
+  weeks: WeekRow[]
 }
 
 export function StartWeek() {
@@ -69,7 +77,10 @@ export function StartWeek() {
       // Without ?ids, everyone whose week is finished.
       if (ids ? !ids.split(',').includes(profile.id) : !overview.complete) continue
       const review = await loadWeekReview(profile.id)
-      if (review) out.push({ profile, overview, review, program: await loadProgram(profile.id) })
+      if (review) {
+        const program = await loadProgram(profile.id)
+        out.push({ profile, overview, review, program, weeks: await db.weeks.where('profileId').equals(profile.id).toArray() })
+      }
     }
     return out
   }, [ids])
@@ -84,6 +95,8 @@ interface Choice {
   tms: Record<string, { lb: number; reason: TmChangeReason }>
   /** Only for a 5/3/1 program's deload. */
   deload?: DeloadChoice
+  /** A 5/3/1 program's cycle week, if the next week is a normal one. */
+  wave?: number
 }
 
 function initialChoice(item: Item): Choice {
@@ -93,7 +106,14 @@ function initialChoice(item: Item): Choice {
   }
   // A due deload or TM test comes preselected; it's still one tap to change.
   const deload = item.program && isFiveThreeOne(item.program, findScheme) ? defaultDeload(item.program) : undefined
-  return { include: item.overview.complete, type: item.review.suggestion?.type ?? 'normal', tms, ...(deload ? { deload } : {}) }
+  const wave = item.program ? expectedWave(item.weeks, item.program) : undefined
+  return {
+    include: item.overview.complete,
+    type: item.review.suggestion?.type ?? 'normal',
+    tms,
+    ...(deload ? { deload } : {}),
+    ...(wave !== undefined ? { wave } : {}),
+  }
 }
 
 function why(p: TmProposal): string {
@@ -143,6 +163,7 @@ function Review({ items }: { items: Item[] }) {
             profileId: i.profile.id,
             type: c.type,
             ...(c.type === 'deload' && c.deload ? { deload: c.deload } : {}),
+            ...(c.type === 'normal' && c.wave !== undefined ? { wave: c.wave } : {}),
             tms: Object.entries(c.tms).map(([exerciseId, t]) => ({ exerciseId, lb: t.lb, reason: t.reason })),
           }
         }),
@@ -190,6 +211,20 @@ function Review({ items }: { items: Item[] }) {
                     { value: 'tmTest', label: 'TM test' },
                   ]}
                 />
+                {c.type === 'normal' && c.wave !== undefined && item.program && (
+                  <>
+                    <span className="label">Cycle week</span>
+                    <Segmented
+                      label="Cycle week"
+                      value={String(c.wave)}
+                      onChange={(v) => update(id, () => ({ wave: Number(v) }))}
+                      options={cycleWeeks(item.program, findScheme).map((name, i) => ({
+                        value: String(i),
+                        label: name.replace(/ week$/, ''),
+                      }))}
+                    />
+                  </>
+                )}
                 {c.type === 'deload' && c.deload && item.program && (
                   <DeloadPicker program={item.program} value={c.deload} onChange={(deload) => update(id, () => ({ deload }))} />
                 )}

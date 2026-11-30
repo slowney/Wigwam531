@@ -1,9 +1,8 @@
-import Dexie from 'dexie'
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { weekRecap, type WeekRecap } from '../engine/metrics.ts'
 import { deloadDayOptions, isFiveThreeOne, weekProgram, type DeloadChoice, type DeloadStyle } from '../engine/deload.ts'
-import { waveIndex, type WeekType } from '../engine/plan.ts'
+import { cycleWeeks, waveIndex, type WeekType } from '../engine/plan.ts'
 import { requiredTms, type Program, type ProgramDay } from '../engine/program.ts'
 import {
   cycleResults,
@@ -16,6 +15,7 @@ import {
 } from '../engine/progression.ts'
 import {
   isWeekComplete,
+  liveWeeks,
   pendingDays,
   progressionReps,
   tmTestReps,
@@ -45,11 +45,13 @@ export async function loadWeekProgram(
   return program && programFor(program, week)
 }
 
+/** A person's weeks that count, in order: restarted ones left out. */
+export async function loadWeeks(profileId: string, db: WigwamDb = defaultDb): Promise<WeekRow[]> {
+  return liveWeeks(await db.weeks.where('profileId').equals(profileId).toArray()).sort((a, b) => a.number - b.number)
+}
+
 export async function currentWeek(profileId: string, db: WigwamDb = defaultDb): Promise<WeekRow | undefined> {
-  return db.weeks
-    .where('[profileId+number]')
-    .between([profileId, Dexie.minKey], [profileId, Dexie.maxKey])
-    .last()
+  return (await loadWeeks(profileId, db)).at(-1)
 }
 
 /** Ended by hand, or every day done or skipped. */
@@ -166,9 +168,12 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
     const tm = current[id]
     if (tm !== undefined) tms[id] = tm
   }
-  const sets = await db.sets.where('profileId').equals(profileId).toArray()
+  const all = await db.weeks.where('profileId').equals(profileId).toArray()
+  const weeks = liveWeeks(all)
+  const counted = new Set(weeks.map((w) => w.id))
+  // A restarted week's sets stay in history, but its 1+ sets aren't "last week".
+  const sets = (await db.sets.where('profileId').equals(profileId).toArray()).filter((s) => counted.has(s.weekId))
   const thisWeek = sets.filter((s) => s.weekId === week.id)
-  const weeks = await db.weeks.where('profileId').equals(profileId).toArray()
   const proposals = proposeTmChanges({
     cycles: cycleResults(program, findScheme, waveIndex(weeks, week.number), thisWeek),
     cycleStep: (id) => cycleStep(findExercise(id)?.region ?? 'upper'),
@@ -181,7 +186,7 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
   })
   const stalled = proposals.filter((p) => p.reason === 'stall').length
   const before = weeks.find((w) => w.number === week.number - 1)
-  const prs = prChecks(sets, deloadWeekIds(weeks))
+  const prs = prChecks(await db.sets.where('profileId').equals(profileId).toArray(), deloadWeekIds(all))
   const recap = weekRecap({
     week: thisWeek.filter((s) => !s.warmup),
     previousWeek: before ? sets.filter((s) => s.weekId === before.id && !s.warmup) : undefined,
@@ -201,6 +206,16 @@ export interface WeekStart {
   tms: Array<{ exerciseId: string; lb: number; reason: TmChangeReason }>
   /** A 5/3/1 deload's style and days. Ignored for other weeks and programs. */
   deload?: DeloadChoice
+  /** A normal 5/3/1 week's place in the cycle, when picked by hand (see `expectedWave`). */
+  wave?: number
+}
+
+/** Where the next week falls in a 5/3/1 cycle if it's a normal week, counting on from this one. */
+export function expectedWave(weeks: ReadonlyArray<WeekRow>, program: Program): number | undefined {
+  const names = cycleWeeks(program, findScheme)
+  if (names.length === 0) return undefined
+  const last = liveWeeks(weeks).reduce((n, w) => Math.max(n, w.number), 0)
+  return waveIndex(liveWeeks(weeks), last + 1) % names.length
 }
 
 export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
@@ -215,6 +230,7 @@ export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, 
           completedAt: current.completedAt ?? now,
         })
       }
+      const before = await loadWeeks(start.profileId, db)
       const tms = await loadTms(start.profileId, db)
       for (const change of start.tms) {
         if (!(Number.isFinite(change.lb) && change.lb > 0)) throw new Error('A TM has to be a positive number of pounds.')
@@ -233,6 +249,12 @@ export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, 
         start.type === 'deload' && start.deload && program && isFiveThreeOne(program, findScheme)
           ? checkedDeload(start.deload, program)
           : undefined
+      // Stored only when it differs from where the count would land anyway.
+      const expected = program ? expectedWave(before, program) : undefined
+      const wave =
+        start.type === 'normal' && start.wave !== undefined && expected !== undefined && start.wave !== expected
+          ? start.wave
+          : undefined
       await db.weeks.add({
         id: newId(),
         profileId: start.profileId,
@@ -241,6 +263,7 @@ export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, 
         startedAt: now,
         days: {},
         ...(deload ? { deload } : {}),
+        ...(wave !== undefined ? { wave } : {}),
       })
     }
   })
@@ -277,5 +300,84 @@ export async function setDeloadChoice(weekId: string, choice: DeloadChoice, db: 
     const program = await loadProgram(week.profileId, db)
     if (!program) return
     await db.weeks.update(weekId, { deload: checkedDeload(choice, program) })
+  })
+}
+
+/** Whether this person is in the workout going on now. */
+async function inWorkout(profileId: string, db: WigwamDb): Promise<boolean> {
+  const session = await db.sessions.where('status').equals('active').first()
+  return session?.participants.includes(profileId) ?? false
+}
+
+/**
+ * Undoes Start Week: the current week is set aside (its workouts stay in
+ * history), the TM changes made when it started are taken back, and the
+ * week before is current again, finished, for Start Week to run again.
+ * Week 1 has nothing before it, so it starts over as a fresh Week 1.
+ */
+export async function restartWeek(
+  weekId: string,
+  db: WigwamDb = defaultDb,
+  now = Date.now(),
+): Promise<'startWeek' | 'fresh'> {
+  return db.transaction('rw', [db.weeks, db.trainingMaxes, db.sessions], async () => {
+    const week = await db.weeks.get(weekId)
+    if (!week || week.restartedAt !== undefined) throw new Error('That week has already been restarted.')
+    if ((await currentWeek(week.profileId, db))?.id !== week.id) throw new Error('Only the current week can be restarted.')
+    if (await inWorkout(week.profileId, db)) throw new Error('Finish or cancel the workout first.')
+    await db.weeks.update(week.id, { restartedAt: now, endedAt: week.endedAt ?? now })
+    const previous = (await loadWeeks(week.profileId, db)).at(-1)
+    if (!previous) {
+      await db.weeks.add({ id: newId(), profileId: week.profileId, number: week.number, type: 'normal', startedAt: now, days: {} })
+      return 'fresh'
+    }
+    // Start Week wrote its TM changes at the moment the week started.
+    await db.trainingMaxes
+      .where('profileId')
+      .equals(week.profileId)
+      .filter((t) => t.at === week.startedAt && t.reason !== 'start')
+      .delete()
+    return 'startWeek'
+  })
+}
+
+export interface Place {
+  /** Where in the 5/3/1 cycle this week is (0 for the first week). */
+  wave?: number
+  /** The day to do next. Earlier days not done yet are skipped. */
+  nextDayId?: string
+}
+
+/**
+ * Puts this week where a training partner is: the cycle week, and the next
+ * day. Days already done stay done. Not while this person is mid-workout.
+ */
+export async function setPlace(weekId: string, place: Place, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
+  await db.transaction('rw', [db.weeks, db.programs, db.sessions], async () => {
+    const week = await db.weeks.get(weekId)
+    if (!week || week.restartedAt !== undefined || week.endedAt !== undefined) throw new Error('That week is over.')
+    if (await inWorkout(week.profileId, db)) throw new Error('Finish or cancel the workout first.')
+    const program = await loadProgram(week.profileId, db)
+    if (!program) return
+    const changes: Partial<WeekRow> = {}
+    if (place.wave !== undefined) {
+      const names = cycleWeeks(program, findScheme)
+      if (week.type !== 'normal' || !(place.wave >= 0 && place.wave < names.length)) {
+        throw new Error('Only a normal 5/3/1 week has a place in the cycle.')
+      }
+      changes.wave = place.wave
+    }
+    if (place.nextDayId !== undefined) {
+      const days = programFor(program, week).days
+      const at = days.findIndex((d) => d.id === place.nextDayId)
+      if (at < 0) throw new Error("That day isn't in this week.")
+      const statuses = { ...week.days }
+      if (statuses[place.nextDayId] === 'done') throw new Error('That day is already done.')
+      for (const d of days.slice(0, at)) if ((statuses[d.id] ?? 'pending') === 'pending') statuses[d.id] = 'skipped'
+      delete statuses[place.nextDayId]
+      changes.days = statuses
+      changes.completedAt = completedAtFor(week, statuses, program, now)
+    }
+    await db.weeks.update(weekId, changes)
   })
 }

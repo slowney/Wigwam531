@@ -8,7 +8,7 @@ import { openDb, type WigwamDb } from '../src/db/db.ts'
 import { createProfile, loadProgram, loadTms } from '../src/db/profiles.ts'
 import { addAccessory, finishSession, logSet, setFromPlan, startSession } from '../src/db/sessions.ts'
 import { waveIndex, type PlannedSet, type PlannedSlot } from '../src/engine/plan.ts'
-import { programFor } from '../src/db/weeks.ts'
+import { loadWeeks, programFor } from '../src/db/weeks.ts'
 import { deloadWeekIds, planEntry } from '../src/engine/session.ts'
 
 export const freshDb = (): WigwamDb => openDb(`test-${crypto.randomUUID()}`)
@@ -103,7 +103,7 @@ export async function planFor(
     ...(week.type === 'deload' && week.deload ? { deloadStyle: week.deload.style } : {}),
     deloadWeeks: deloadWeekIds(await db.weeks.where('profileId').equals(profileId).toArray()),
     waveIndex: waveIndex(
-      await db.weeks.where('profileId').equals(profileId).toArray(),
+      await loadWeeks(profileId, db),
       (await db.weeks.get(entry.weekId))!.number,
     ),
     tms: await loadTms(profileId, db),

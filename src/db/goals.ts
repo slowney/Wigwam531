@@ -5,6 +5,7 @@ import { e1rmSeries, tmSteps } from '../engine/metrics.ts'
 import { defaultTable } from '../engine/progression.ts'
 import { db as defaultDb, type WigwamDb } from './db.ts'
 import { loadProgram } from './profiles.ts'
+import { loadWeeks } from './weeks.ts'
 
 /** A target e1RM for one lift; undefined clears it. */
 export async function setGoal(
@@ -39,7 +40,7 @@ export async function loadGoals(profileId: string, db: WigwamDb = defaultDb, now
   const lifts = [...new Set([...goalLifts(program, findScheme), ...Object.keys(goals)])]
   const sets = await db.sets.where('profileId').equals(profileId).toArray()
   const tms = await db.trainingMaxes.where('profileId').equals(profileId).toArray()
-  const days = daysPerWeek(await db.weeks.where('profileId').equals(profileId).toArray())
+  const days = daysPerWeek(await loadWeeks(profileId, db))
 
   return lifts.map((exerciseId) => {
     const target = goals[exerciseId]

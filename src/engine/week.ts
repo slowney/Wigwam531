@@ -14,6 +14,11 @@ export interface WeekState {
   deload?: DeloadChoice
 }
 
+/** The weeks that count: a restarted week was set aside, its workouts kept but not its place. */
+export function liveWeeks<W extends { restartedAt?: number }>(weeks: ReadonlyArray<W>): W[] {
+  return weeks.filter((w) => w.restartedAt === undefined)
+}
+
 export function statusOf(week: WeekState, dayId: string): DayStatus {
   return week.days[dayId] ?? 'pending'
 }

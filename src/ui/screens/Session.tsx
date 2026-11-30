@@ -89,7 +89,7 @@ import {
 import { MUSCLE_LABELS, type Exercise, type Gym, type Muscle, type MuscleTargets, type Rating, type Restriction } from '../../engine/types.ts'
 import { projectedWeek, type MuscleCounts } from '../../engine/volume.ts'
 import { nextLoad, previousLoad } from '../../engine/weights.ts'
-import { statusOf } from '../../engine/week.ts'
+import { liveWeeks, statusOf } from '../../engine/week.ts'
 import { AccessoryPicker, gapText } from '../components/AccessoryPicker.tsx'
 import { ExercisePicker } from '../components/ExercisePicker.tsx'
 import { ConfirmButton, Stepper } from '../components/forms.tsx'
@@ -194,8 +194,9 @@ function viewOf(person: Person, gym: Gym, now: number): View {
       weekType: person.week?.type ?? 'normal',
       ...(person.week?.type === 'deload' && person.week.deload ? { deloadStyle: person.week.deload.style } : {}),
       deloadWeeks: deloadWeekIds(person.weeks),
-      waveIndex: person.week ? waveIndex(person.weeks, person.week.number) : 0,
-      normalWeeks: normalWeekIds(person.weeks),
+      // A restarted week doesn't count toward a place in the cycle or a build-up.
+      waveIndex: person.week ? waveIndex(liveWeeks(person.weeks), person.week.number) : 0,
+      normalWeeks: normalWeekIds(liveWeeks(person.weeks)),
       weekId: person.entry.weekId,
       tms: person.tms,
       history: person.history,

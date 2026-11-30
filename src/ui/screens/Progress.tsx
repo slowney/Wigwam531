@@ -5,6 +5,7 @@ import { findExercise } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import { db, type ProfileRow, type SetRow, type TrainingMaxRow } from '../../db/db.ts'
 import { loadBodyweights, loadProgram, loadTargets } from '../../db/profiles.ts'
+import { loadWeeks } from '../../db/weeks.ts'
 import {
   bests,
   dots,
@@ -53,7 +54,7 @@ export function Progress() {
       sets: await db.sets.where('profileId').equals(id).toArray(),
       tmHistory: await db.trainingMaxes.where('profileId').equals(id).toArray(),
       bodyweights: await loadBodyweights(id),
-      weeks: await db.weeks.where('profileId').equals(id).toArray(),
+      weeks: await loadWeeks(id),
       targets: await loadTargets(id),
     }
   }, [chosen])

@@ -110,6 +110,13 @@ export interface WeekRow {
   days: Record<string, DayStatus>
   /** A 5/3/1 deload week's style and day count, picked at Start Week. */
   deload?: DeloadChoice
+  /** Where in a 5/3/1 cycle this week was put by hand (see `waveIndex`). */
+  wave?: number
+  /**
+   * Set aside by Restart this week. Its workouts stay in history, but the
+   * week no longer counts: not for its place, its volume or its TM changes.
+   */
+  restartedAt?: number
 }
 
 export interface SessionRow {
