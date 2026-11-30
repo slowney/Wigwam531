@@ -1,5 +1,6 @@
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
+import { findDay } from '../engine/deload.ts'
 import {
   resolveProgram,
   slotTmId,
@@ -39,9 +40,10 @@ async function guardToday(change: Change, db: WigwamDb): Promise<void> {
     const programs = change.get(entry.profileId)
     if (!programs) continue
     const name = (await db.profiles.get(entry.profileId))?.name ?? 'Someone'
-    const after = programs.after?.days.find((d) => d.id === entry.dayId)
+    // A 5/3/1 deload's folded day ("d3+d4") is its program days put together.
+    const after = findDay(programs.after, entry.dayId)
     if (!after) throw new Error(`${name} is partway through that day. Change it after the workout.`)
-    const before = programs.before?.days.find((d) => d.id === entry.dayId)
+    const before = findDay(programs.before, entry.dayId)
     const logged = await db.sets
       .where('entryId')
       .equals(entry.id)

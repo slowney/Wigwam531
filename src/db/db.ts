@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
+import type { DeloadChoice } from '../engine/deload.ts'
 import type { AccessoryPick, WeekType } from '../engine/plan.ts'
 import type { Program, ProgramOverrides } from '../engine/program.ts'
 import type { ProgressionTable } from '../engine/progression.ts'
@@ -107,6 +108,8 @@ export interface WeekRow {
   completedAt?: number
   /** Days missing from the map are pending. */
   days: Record<string, DayStatus>
+  /** A 5/3/1 deload week's style and day count, picked at Start Week. */
+  deload?: DeloadChoice
 }
 
 export interface SessionRow {

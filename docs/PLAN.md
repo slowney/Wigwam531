@@ -172,6 +172,15 @@ Picked at Start Week instead of a normal week.
 
 - **Deload:** main lifts at 40/50/60% × 5, 2 accessory slots by default, and no progression.
 - **TM test:** main lifts at 70/80/90/100% × 5. The 100% set should get 3–5 clean reps. If it doesn't, the app suggests a lower TM.
+- **5/3/1 programs** (any program with a 5/3/1 wave) get more on these weeks:
+  - **No supplemental work** on a deload or TM test: the 5 × 10 sits out, so the lift isn't doubled up.
+  - **Deload style**, picked per profile at Start Week (and changeable on the week page until the week is under way):
+    - **Forever** (the default): 70% × 5, 80% × 3–5, 90% × 1, 100% × 1, then band and stability work for the day's lift, two sets each (`src/data/deload.ts`).
+    - **40/50/60:** 40/50/60% × 5, then the accessories done on that day in the last normal week, two sets each at about 70% of the weight.
+    - **3 × 10:** the lift is 3 × 10 at 50% of TM, no BBB on top, then the same lighter accessories.
+  - **Days:** 2, 3 or 4. Days fold in program order: three is bench + squat, OHP, deadlift; two is bench + squat, OHP + deadlift. A folded day's id joins its days' ids ("d3+d4").
+  - Starting accessories can be removed, swapped or resized like any other. Deload sets are never PRs, never what a working weight carries over from, and never what an accessory's sets × reps are remembered as. Weekly muscle targets are off that week.
+  - The week stores only the choice (`WeekRow.deload`); its days and sets are worked out from it.
 
 ### Swaps and injuries
 

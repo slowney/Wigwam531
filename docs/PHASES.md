@@ -286,6 +286,15 @@ From the list after Phase 6. Built:
 
 **Done when:** a real superset session, a skipped day, and a goal that's been tracked for a few weeks.
 
+## 5/3/1 deloads
+
+- On a 5/3/1 program, Start Week's deload picks a style (Forever, 40/50/60, or 3 × 10 at 50%) and 2, 3 or 4 days.
+- Each style starts its days with accessories: band and stability work for Forever, last normal week's accessories lighter for the others.
+- No 5 × 10 on deload or TM-test weeks. Deload sets don't carry weights over, aren't PRs, and don't count toward weekly targets.
+- Band and bodyweight accessories with no history start at bodyweight instead of asking for a weight.
+
+**Done when:** a real deload week on BBB, in whichever style and number of days.
+
 ## Later
 
 - plate calculator (the plate inventory is already stored)

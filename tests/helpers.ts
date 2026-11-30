@@ -8,7 +8,8 @@ import { openDb, type WigwamDb } from '../src/db/db.ts'
 import { createProfile, loadProgram, loadTms } from '../src/db/profiles.ts'
 import { addAccessory, finishSession, logSet, setFromPlan, startSession } from '../src/db/sessions.ts'
 import { waveIndex, type PlannedSet, type PlannedSlot } from '../src/engine/plan.ts'
-import { planEntry } from '../src/engine/session.ts'
+import { programFor } from '../src/db/weeks.ts'
+import { deloadWeekIds, planEntry } from '../src/engine/session.ts'
 
 export const freshDb = (): WigwamDb => openDb(`test-${crypto.randomUUID()}`)
 
@@ -21,9 +22,9 @@ export const lifts = (bench: number, squat: number, ohp: number, deadlift: numbe
   deadlift,
 })
 
-export async function addLeader(db: WigwamDb, name: string, tms: Tms, now = 1): Promise<string> {
+export async function addLeader(db: WigwamDb, name: string, tms: Tms, now = 1, presetId = 'nsuns-4day-row'): Promise<string> {
   return createProfile(
-    { name, color: '#f2a33a', program: { kind: 'preset', presetId: 'nsuns-4day-row' }, tms, ratingPreset: 'blank' },
+    { name, color: '#f2a33a', program: { kind: 'preset', presetId }, tms, ratingPreset: 'blank' },
     db,
     now,
   )
@@ -91,13 +92,16 @@ export async function planFor(
   entryId: string,
 ): Promise<{ slots: PlannedSlot[]; sets: PlannedSet[] }> {
   const entry = (await db.entries.get(entryId))!
+  const week = (await db.weeks.get(entry.weekId))!
   const plan = planEntry({
-    program: (await loadProgram(profileId, db))!,
+    program: programFor((await loadProgram(profileId, db))!, week),
     dayId: entry.dayId,
     swaps: entry.swaps,
     accessories: entry.accessories,
     skips: entry.skips,
-    weekType: (await db.weeks.get(entry.weekId))!.type,
+    weekType: week.type,
+    ...(week.type === 'deload' && week.deload ? { deloadStyle: week.deload.style } : {}),
+    deloadWeeks: deloadWeekIds(await db.weeks.where('profileId').equals(profileId).toArray()),
     waveIndex: waveIndex(
       await db.weeks.where('profileId').equals(profileId).toArray(),
       (await db.weeks.get(entry.weekId))!.number,

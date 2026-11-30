@@ -4,13 +4,23 @@ import { findExercise } from '../../data/exercises.ts'
 import { HOME_GYM } from '../../data/gym.ts'
 import { findScheme } from '../../data/schemes.ts'
 import { db } from '../../db/db.ts'
-import { loadTms } from '../../db/profiles.ts'
-import { endWeek, ensureFirstWeek, loadWeekOverview, setDayStatus, weekState } from '../../db/weeks.ts'
+import { loadProgram, loadTms } from '../../db/profiles.ts'
+import {
+  canChangeDeload,
+  endWeek,
+  ensureFirstWeek,
+  loadWeekOverview,
+  setDayStatus,
+  setDeloadChoice,
+  weekState,
+} from '../../db/weeks.ts'
+import { DELOAD_STYLES } from '../../engine/deload.ts'
 import { waveIndex, type PlannedSlot } from '../../engine/plan.ts'
 import { dayLabel } from '../../engine/program.ts'
-import { normalWeekIds, planEntry } from '../../engine/session.ts'
+import { deloadWeekIds, normalWeekIds, planEntry } from '../../engine/session.ts'
 import { statusOf, type DayStatus } from '../../engine/week.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
+import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
 import { accessoryText } from '../format.ts'
 
@@ -51,6 +61,8 @@ export function WeekView() {
       overview,
       doneIn,
       tms: await loadTms(id),
+      written: await loadProgram(id),
+      canChangeDeload: overview.week ? await canChangeDeload(overview.week) : false,
       weeks: await db.weeks.where('profileId').equals(id).toArray(),
       history: await db.sets.where('profileId').equals(id).toArray(),
       gym: (await db.gyms.get('home')) ?? HOME_GYM,
@@ -86,6 +98,26 @@ export function WeekView() {
       <p className="muted">{profile.name}</p>
       <BackupReminder only="weekDone" />
 
+      {week?.deload && (
+        <section className="card">
+          <h2>Deload</h2>
+          {data.canChangeDeload && data.written ? (
+            <DeloadPicker
+              program={data.written}
+              value={week.deload}
+              onChange={(choice) => void setDeloadChoice(week.id, choice)}
+            />
+          ) : (
+            <p className="no-margin">
+              {(() => {
+                const style = DELOAD_STYLES.find((s) => s.id === week.deload!.style)
+                return `${style?.name}: ${style?.summary} ${week.deload.days} days.`
+              })()}
+            </p>
+          )}
+        </section>
+      )}
+
       {program.days.map((day) => {
         const status = week ? statusOf(weekState(week), day.id) : 'pending'
         const plan = planEntry({
@@ -94,6 +126,8 @@ export function WeekView() {
           swaps: {},
           accessories: [],
           weekType: week?.type ?? 'normal',
+          ...(week?.type === 'deload' && week.deload ? { deloadStyle: week.deload.style } : {}),
+          deloadWeeks: deloadWeekIds(data.weeks ?? []),
           waveIndex: week ? waveIndex(data.weeks ?? [], week.number) : 0,
           normalWeeks: normalWeekIds(data.weeks ?? []),
           weekId: week?.id,
@@ -120,7 +154,12 @@ export function WeekView() {
                 <div className="small mono">{setsText(slot)}</div>
               </div>
             ))}
-            <p className="muted small day-slot">Accessories: {accessoryText(day, findExercise)}</p>
+            <p className="muted small day-slot">
+              Accessories:{' '}
+              {week?.deload?.style === 'forever'
+                ? 'band and stability work, two sets each'
+                : `${accessoryText(day, findExercise)}${week?.deload ? ', lighter, two sets each' : ''}`}
+            </p>
             {!complete && status === 'pending' && (
               <button type="button" className="btn btn-quiet btn-small" onClick={() => void setStatus(day.id, 'skipped')}>
                 Skip this day

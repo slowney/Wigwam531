@@ -2,12 +2,16 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
+import { findScheme } from '../../data/schemes.ts'
 import { db, type ProfileRow, type TmChangeReason } from '../../db/db.ts'
+import { loadProgram } from '../../db/profiles.ts'
 import { loadWeekOverview, loadWeekReview, startWeeks, type WeekOverview, type WeekReview } from '../../db/weeks.ts'
+import { defaultDeload, isFiveThreeOne, type DeloadChoice } from '../../engine/deload.ts'
 import type { WeekType } from '../../engine/plan.ts'
-import { dayLabel } from '../../engine/program.ts'
+import { dayLabel, type Program } from '../../engine/program.ts'
 import type { TmProposal } from '../../engine/progression.ts'
 import type { WeekRecap } from '../../engine/metrics.ts'
+import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, Segmented } from '../components/forms.tsx'
 import { percentText, signed } from '../format.ts'
 import { Tile, Tiles } from '../Tiles.tsx'
@@ -26,7 +30,9 @@ function Recap({ n, recap }: { n: number; recap: WeekRecap }) {
           change={vs !== undefined ? `${percentText(vs)} on Week ${n - 1}` : undefined}
           up={vs !== undefined && vs >= 0}
         />
-        <Tile value={`${recap.musclesOnTarget}/${recap.musclesWithTarget}`} label="muscles on target" />
+        {recap.musclesWithTarget > 0 && (
+          <Tile value={`${recap.musclesOnTarget}/${recap.musclesWithTarget}`} label="muscles on target" />
+        )}
       </Tiles>
       {recap.lifts.length > 0 && (
         <p className="no-margin small muted">
@@ -46,6 +52,8 @@ interface Item {
   profile: ProfileRow
   overview: WeekOverview
   review: WeekReview
+  /** The program as written: next week's days, whatever this week folded them into. */
+  program?: Program
 }
 
 export function StartWeek() {
@@ -61,7 +69,7 @@ export function StartWeek() {
       // Without ?ids, everyone whose week is finished.
       if (ids ? !ids.split(',').includes(profile.id) : !overview.complete) continue
       const review = await loadWeekReview(profile.id)
-      if (review) out.push({ profile, overview, review })
+      if (review) out.push({ profile, overview, review, program: await loadProgram(profile.id) })
     }
     return out
   }, [ids])
@@ -74,6 +82,8 @@ interface Choice {
   include: boolean
   type: WeekType
   tms: Record<string, { lb: number; reason: TmChangeReason }>
+  /** Only for a 5/3/1 program's deload. */
+  deload?: DeloadChoice
 }
 
 function initialChoice(item: Item): Choice {
@@ -82,7 +92,8 @@ function initialChoice(item: Item): Choice {
     tms[p.exerciseId] = { lb: p.proposed, reason: p.reason === 'tmTestFailed' ? 'tmTest' : 'progression' }
   }
   // A due deload or TM test comes preselected; it's still one tap to change.
-  return { include: item.overview.complete, type: item.review.suggestion?.type ?? 'normal', tms }
+  const deload = item.program && isFiveThreeOne(item.program, findScheme) ? defaultDeload(item.program) : undefined
+  return { include: item.overview.complete, type: item.review.suggestion?.type ?? 'normal', tms, ...(deload ? { deload } : {}) }
 }
 
 function why(p: TmProposal): string {
@@ -131,6 +142,7 @@ function Review({ items }: { items: Item[] }) {
           return {
             profileId: i.profile.id,
             type: c.type,
+            ...(c.type === 'deload' && c.deload ? { deload: c.deload } : {}),
             tms: Object.entries(c.tms).map(([exerciseId, t]) => ({ exerciseId, lb: t.lb, reason: t.reason })),
           }
         }),
@@ -178,6 +190,9 @@ function Review({ items }: { items: Item[] }) {
                     { value: 'tmTest', label: 'TM test' },
                   ]}
                 />
+                {c.type === 'deload' && c.deload && item.program && (
+                  <DeloadPicker program={item.program} value={c.deload} onChange={(deload) => update(id, () => ({ deload }))} />
+                )}
                 {item.review.suggestion && (
                   <p className="small warn-text">
                     {item.review.suggestion.type === 'deload' ? 'Deload' : 'TM test'} suggested:{' '}

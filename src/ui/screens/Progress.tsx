@@ -15,6 +15,7 @@ import {
   weeklyVolume,
   type Range,
 } from '../../engine/metrics.ts'
+import { findDay } from '../../engine/deload.ts'
 import { dayLabel, requiredTms, type Program } from '../../engine/program.ts'
 import { MUSCLE_LABELS, MUSCLES, type Muscle, type MuscleTargets } from '../../engine/types.ts'
 import { LineChart } from '../charts/LineChart.tsx'
@@ -426,7 +427,7 @@ function Workouts({ profileId }: { profileId: string }) {
       const people = []
       for (const entry of await db.entries.where('sessionId').equals(session.id).toArray()) {
         if (!programs.has(entry.profileId)) programs.set(entry.profileId, await loadProgram(entry.profileId))
-        const day = programs.get(entry.profileId)?.days.find((d) => d.id === entry.dayId)
+        const day = findDay(programs.get(entry.profileId), entry.dayId)
         const profile = profiles.get(entry.profileId)
         people.push({
           id: entry.id,

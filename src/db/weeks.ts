@@ -2,6 +2,7 @@ import Dexie from 'dexie'
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { weekRecap, type WeekRecap } from '../engine/metrics.ts'
+import { deloadDayOptions, isFiveThreeOne, weekProgram, type DeloadChoice, type DeloadStyle } from '../engine/deload.ts'
 import { waveIndex, type WeekType } from '../engine/plan.ts'
 import { requiredTms, type Program, type ProgramDay } from '../engine/program.ts'
 import {
@@ -22,11 +23,26 @@ import {
   type WeekState,
 } from '../engine/week.ts'
 import { db as defaultDb, newId, type TmChangeReason, type WeekRow, type WigwamDb } from './db.ts'
-import { prChecks, prKind } from '../engine/session.ts'
+import { deloadWeekIds, prChecks, prKind } from '../engine/session.ts'
 import { loadProgram, loadTargets, loadTms } from './profiles.ts'
 
 export function weekState(week: WeekRow): WeekState {
-  return { number: week.number, type: week.type, days: week.days }
+  return { number: week.number, type: week.type, days: week.days, ...(week.deload ? { deload: week.deload } : {}) }
+}
+
+/** The program as it runs in this week: a 5/3/1 deload's folded days, say (see `weekProgram`). */
+export function programFor(program: Program, week: WeekRow | WeekState | undefined): Program {
+  return weekProgram(program, week, findScheme)
+}
+
+/** The program as it runs in a person's week. */
+export async function loadWeekProgram(
+  profileId: string,
+  week: WeekRow | undefined,
+  db: WigwamDb = defaultDb,
+): Promise<Program | undefined> {
+  const program = await loadProgram(profileId, db)
+  return program && programFor(program, week)
 }
 
 export async function currentWeek(profileId: string, db: WigwamDb = defaultDb): Promise<WeekRow | undefined> {
@@ -38,7 +54,7 @@ export async function currentWeek(profileId: string, db: WigwamDb = defaultDb): 
 
 /** Ended by hand, or every day done or skipped. */
 export function weekComplete(week: WeekRow, program: Program): boolean {
-  return week.endedAt !== undefined || isWeekComplete(program, weekState(week))
+  return week.endedAt !== undefined || isWeekComplete(programFor(program, week), weekState(week))
 }
 
 /** A new profile's Week 1 starts on its own at their first workout: there's nothing to review yet. */
@@ -61,8 +77,8 @@ export interface WeekOverview {
 }
 
 export async function loadWeekOverview(profileId: string, db: WigwamDb = defaultDb): Promise<WeekOverview> {
-  const program = await loadProgram(profileId, db)
   const week = await currentWeek(profileId, db)
+  const program = await loadWeekProgram(profileId, week, db)
   if (!program) return { week, program, complete: false, pending: [] }
   if (!week) return { week, program, complete: false, pending: program.days }
   const complete = weekComplete(week, program)
@@ -105,7 +121,7 @@ export function completedAtFor(
   now: number,
 ): number | undefined {
   if (!program) return week.completedAt
-  const done = isWeekComplete(program, { number: week.number, type: week.type, days })
+  const done = isWeekComplete(programFor(program, week), { number: week.number, type: week.type, days })
   return done ? (week.completedAt ?? now) : undefined
 }
 
@@ -125,7 +141,7 @@ export async function endWeek(weekId: string, db: WigwamDb = defaultDb, now = Da
 
 function skipPending(week: WeekRow, program: Program | undefined): Record<string, DayStatus> {
   const days = { ...week.days }
-  for (const d of program?.days ?? []) if ((days[d.id] ?? 'pending') === 'pending') days[d.id] = 'skipped'
+  for (const d of program ? programFor(program, week).days : []) if ((days[d.id] ?? 'pending') === 'pending') days[d.id] = 'skipped'
   return days
 }
 
@@ -165,12 +181,13 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
   })
   const stalled = proposals.filter((p) => p.reason === 'stall').length
   const before = weeks.find((w) => w.number === week.number - 1)
-  const prs = prChecks(sets)
+  const prs = prChecks(sets, deloadWeekIds(weeks))
   const recap = weekRecap({
     week: thisWeek.filter((s) => !s.warmup),
     previousWeek: before ? sets.filter((s) => s.weekId === before.id && !s.warmup) : undefined,
     prs: thisWeek.filter((s) => !s.warmup && prKind(prs.get(s.id)) !== undefined).length,
-    targets: await loadTargets(profileId, db),
+    // A deload isn't meant to hit weekly targets.
+    targets: week.type === 'deload' ? {} : await loadTargets(profileId, db),
     lookup: findExercise,
     mainLifts: requiredTms(program, findScheme),
   })
@@ -182,6 +199,8 @@ export interface WeekStart {
   type: WeekType
   /** The TMs as confirmed at Start Week. Only ones that changed are written. */
   tms: Array<{ exerciseId: string; lb: number; reason: TmChangeReason }>
+  /** A 5/3/1 deload's style and days. Ignored for other weeks and programs. */
+  deload?: DeloadChoice
 }
 
 export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
@@ -209,6 +228,11 @@ export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, 
           reason: change.reason,
         })
       }
+      const program = await loadProgram(start.profileId, db)
+      const deload =
+        start.type === 'deload' && start.deload && program && isFiveThreeOne(program, findScheme)
+          ? checkedDeload(start.deload, program)
+          : undefined
       await db.weeks.add({
         id: newId(),
         profileId: start.profileId,
@@ -216,7 +240,42 @@ export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, 
         type: start.type,
         startedAt: now,
         days: {},
+        ...(deload ? { deload } : {}),
       })
     }
+  })
+}
+
+const STYLES: ReadonlyArray<DeloadStyle> = ['forever', 'classic', 'tens']
+
+function checkedDeload(choice: DeloadChoice, program: Program): DeloadChoice {
+  if (!STYLES.includes(choice.style)) throw new Error('Pick a deload style.')
+  const options = deloadDayOptions(program)
+  // A program too short to fold just keeps its days.
+  const days = options.includes(choice.days) ? choice.days : program.days.length
+  return { style: choice.style, days }
+}
+
+/**
+ * Whether a deload week's style and days can still change: not once a set
+ * is logged, a day is done or skipped, or a workout has started in it,
+ * since those are tied to the days as they were.
+ */
+export async function canChangeDeload(week: WeekRow, db: WigwamDb = defaultDb): Promise<boolean> {
+  if (week.type !== 'deload' || !week.deload || week.endedAt !== undefined) return false
+  if (Object.keys(week.days).length > 0) return false
+  if ((await db.entries.where('weekId').equals(week.id).count()) > 0) return false
+  return (await db.sets.where('weekId').equals(week.id).count()) === 0
+}
+
+/** Changes a deload week's style or day count, before it's under way. */
+export async function setDeloadChoice(weekId: string, choice: DeloadChoice, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.weeks, db.entries, db.sets, db.programs], async () => {
+    const week = await db.weeks.get(weekId)
+    if (!week) return
+    if (!(await canChangeDeload(week, db))) throw new Error("This deload is under way, so it stays as it is.")
+    const program = await loadProgram(week.profileId, db)
+    if (!program) return
+    await db.weeks.update(weekId, { deload: checkedDeload(choice, program) })
   })
 }

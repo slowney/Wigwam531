@@ -6,10 +6,12 @@ import { db, type EntryRow } from '../../db/db.ts'
 import { loadRatings, setRating } from '../../db/library.ts'
 import { loadProgram } from '../../db/profiles.ts'
 import { deleteSession, rateEntry, reopenSession } from '../../db/sessions.ts'
+import { programFor } from '../../db/weeks.ts'
+import { findDay } from '../../engine/deload.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { defaultTable, increaseFor } from '../../engine/progression.ts'
 import { change, workoutStats, type WorkoutStats } from '../../engine/metrics.ts'
-import { prChecks, prKind, type PrKind } from '../../engine/session.ts'
+import { deloadWeekIds, prChecks, prKind, type PrKind } from '../../engine/session.ts'
 import type { Rating, Stars } from '../../engine/types.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { ConfirmButton } from '../components/forms.tsx'
@@ -107,6 +109,7 @@ export function SessionSummary() {
         profile,
         program: await loadProgram(profileId),
         week: await db.weeks.get(entry.weekId),
+        deloads: deloadWeekIds(await db.weeks.where('profileId').equals(profileId).toArray()),
         history: await db.sets.where('profileId').equals(profileId).toArray(),
         ratings: await loadRatings(profileId),
         lastTime,
@@ -128,10 +131,10 @@ export function SessionSummary() {
 
       <BackupReminder only="weekDone" />
 
-      {data.people.map(({ entry, profile, program, week, history, ratings, lastTime }) => {
+      {data.people.map(({ entry, profile, program, week, deloads, history, ratings, lastTime }) => {
         const sets = history.filter((s) => s.sessionId === id && !s.warmup).sort((a, b) => a.at - b.at)
-        const prs = prChecks(history)
-        const day = program?.days.find((d) => d.id === entry.dayId)
+        const prs = prChecks(history, deloads)
+        const day = findDay(program && programFor(program, week), entry.dayId)
         const dayName = day ? dayLabel(day, findExercise) : 'Workout'
         const highlights = sets.flatMap((s) => {
           const kind = prKind(prs.get(s.id))

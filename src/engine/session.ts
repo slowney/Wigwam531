@@ -10,12 +10,13 @@ import {
   type PlannedSlot,
   type WeekType,
 } from './plan.ts'
+import { DELOAD_ACCESSORY_SHARE, type DeloadStyle } from './deload.ts'
 import type { Program, ProgramDay } from './program.ts'
 import { nextWorkingWeight, type DoubleProgression, type RangeRule } from './progression.ts'
 import { checkPr, type PrCheck } from './records.ts'
 import { rangeSchemeId, schemeShape, type SchemeLookup } from './schemes.ts'
 import type { ExerciseLookup, Gym } from './types.ts'
-import { gymChecks, nextLoad } from './weights.ts'
+import { gymChecks, lighterLoad, nextLoad } from './weights.ts'
 
 /** Today-only swaps: main slot id → the exercise done instead. */
 export type Swaps = Readonly<Record<string, string>>
@@ -187,7 +188,7 @@ export function nextLifter(
   return current
 }
 
-interface HistorySet {
+export interface HistorySet {
   id: string
   exerciseId: string
   sessionId: string
@@ -239,6 +240,11 @@ export function lastNotes<S extends HistorySet & { note?: string }>(
   return notes.length ? { at: sets[0]!.at, notes } : undefined
 }
 
+/** The ids of a person's deload weeks: never PRs, and never where a working weight carries over from. */
+export function deloadWeekIds(weeks: ReadonlyArray<{ id: string; type: WeekType }>): Set<string> {
+  return new Set(weeks.filter((w) => w.type === 'deload').map((w) => w.id))
+}
+
 /** The ids of a person's normal weeks: the ones a build-up counts. */
 export function normalWeekIds(weeks: ReadonlyArray<{ id: string; type: WeekType }>): Set<string> {
   return new Set(weeks.filter((w) => w.type === 'normal').map((w) => w.id))
@@ -285,6 +291,13 @@ export interface EntryPlanInput {
   /** Sets left out today, by slot id: set indexes. */
   skips?: Readonly<Record<string, readonly number[]>>
   weekType: WeekType
+  /** A 5/3/1 deload week's style: rep-range work comes down to about 70% (see deload.ts). */
+  deloadStyle?: DeloadStyle
+  /**
+   * This person's deload weeks, by id. Their light sets never set the next
+   * working weight, so nothing drops after a deload.
+   */
+  deloadWeeks?: ReadonlySet<string>
   /** Where this week falls in a wave (see `waveIndex`). */
   waveIndex?: number
   /** This person's normal weeks, by id, for counting a build-up's progress (see `weeksRun`). */
@@ -318,22 +331,38 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
   ]
   const progressions = new Map<string, DoubleProgression>()
   const workingWeights: Record<string, number> = {}
+  const carriedFrom = input.deloadWeeks?.size
+    ? input.history.filter((s) => !s.weekId || !input.deloadWeeks!.has(s.weekId))
+    : input.history
+  const lighter = input.weekType === 'deload' && input.deloadStyle !== undefined
   for (const { slotId, exerciseId, scheme, rule } of ranges) {
     const load = input.lookup(exerciseId)?.load ?? 'barbell'
     const progression = workingWeight(
-      input.history,
+      carriedFrom,
       exerciseId,
       scheme,
       (w) => nextLoad(w, load, input.gym),
       input.sessionId,
       rule,
     )
+    if (progression.weight === undefined) {
+      // Bands and bodyweight have nothing to pick the first time: start at
+      // bodyweight with nothing added.
+      if (load === 'bodyweight' || load === 'band') workingWeights[exerciseId] = 0
+      continue
+    }
+    if (lighter) {
+      // No "+5 from last time" or "maxed out" on a deload: it's light on purpose.
+      workingWeights[exerciseId] = lighterLoad(progression.last ?? progression.weight, DELOAD_ACCESSORY_SHARE, load, input.gym)
+      continue
+    }
     progressions.set(slotId, progression)
-    if (progression.weight !== undefined) workingWeights[exerciseId] = progression.weight
+    workingWeights[exerciseId] = progression.weight
   }
 
   const ctx: PlanContext = {
     weekType: input.weekType,
+    ...(input.deloadStyle ? { deloadStyle: input.deloadStyle } : {}),
     waveIndex: input.waveIndex,
     weeksRun: input.normalWeeks ? weeksRun(input.history, input.normalWeeks, input.weekId) : {},
     tms: input.tms,
@@ -360,9 +389,10 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
  * the same session aren't compared with each other: an nSuns pyramid climbs
  * toward its 1+ set, so the second set would always "beat" the first. A set
  * that only did what it was told is never a PR (see beatPrescription), but
- * it still counts as the record later sets have to beat.
+ * it still counts as the record later sets have to beat. Nor is anything
+ * in `quietWeeks` (deload weeks): light on purpose, never a PR.
  */
-export function prChecks(history: ReadonlyArray<HistorySet>): Map<string, PrCheck> {
+export function prChecks(history: ReadonlyArray<HistorySet>, quietWeeks?: ReadonlySet<string>): Map<string, PrCheck> {
   const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
     const list = map.get(key)
     if (list) list.push(value)
@@ -379,7 +409,8 @@ export function prChecks(history: ReadonlyArray<HistorySet>): Map<string, PrChec
     for (const s of sets) {
       if (s.warmup) continue
       const check = checkPr(s, before.get(s.exerciseId) ?? [])
-      out.set(s.id, beatPrescription(s) ? check : { ...check, heaviest: false, repPr: false, e1rmPr: false })
+      const quiet = s.weekId !== undefined && quietWeeks?.has(s.weekId) === true
+      out.set(s.id, beatPrescription(s) && !quiet ? check : { ...check, heaviest: false, repPr: false, e1rmPr: false })
     }
     for (const s of sets) push(before, s.exerciseId, s)
   }

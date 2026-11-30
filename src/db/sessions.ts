@@ -1,10 +1,12 @@
+import { FOREVER_ACCESSORIES } from '../data/deload.ts'
 import { findExercise } from '../data/exercises.ts'
+import { DELOAD_ACCESSORY_SETS, dayParts, foreverPicks, lighterPicks } from '../engine/deload.ts'
 import type { AccessoryPick, PlannedSet, PlannedSlot } from '../engine/plan.ts'
-import type { AccessoryGroup } from '../engine/program.ts'
+import type { AccessoryGroup, ProgramDay } from '../engine/program.ts'
 import type { Stars } from '../engine/types.ts'
-import { db as defaultDb, newId, type EntryRow, type SessionRow, type SetRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, newId, type EntryRow, type SessionRow, type SetRow, type WeekRow, type WigwamDb } from './db.ts'
 import { loadProgram } from './profiles.ts'
-import { completedAtFor, currentWeek, ensureFirstWeek, loadWeekOverview } from './weeks.ts'
+import { completedAtFor, currentWeek, ensureFirstWeek, loadWeekOverview, loadWeekProgram } from './weeks.ts'
 
 // Everything about a workout in progress is written here the moment it
 // happens: the sets, today's swaps and accessories, whose tab is open, each
@@ -42,9 +44,10 @@ export async function startSession(
       const pinned: AccessoryPick[] = []
       for (const slot of day.accessories) {
         if (slot.kind !== 'pinned') continue
-        const pick = await pickFor(p.profileId, slot.exerciseId, db)
+        const pick = await pickFor(p.profileId, slot.exerciseId, db, week)
         if (pick) pinned.push({ ...pick, pinned: true })
       }
+      const preset = await deloadPreset(p.profileId, week, day, db)
       await db.entries.add({
         id: newId(),
         sessionId,
@@ -52,7 +55,7 @@ export async function startSession(
         weekId: week.id,
         dayId: p.dayId,
         swaps: {},
-        accessories: pinned,
+        accessories: preset ?? pinned,
         status: 'active',
       })
     }
@@ -250,10 +253,10 @@ export async function addAccessory(
   const exercise = findExercise(exerciseId)
   if (!exercise) throw new Error(`Unknown exercise "${exerciseId}".`)
 
-  await db.transaction('rw', [db.entries, db.programs, db.sessions], async () => {
+  await db.transaction('rw', [db.entries, db.programs, db.sessions, db.weeks], async () => {
     const entry = await db.entries.get(entryId)
     if (!entry) return
-    const pick = async (profileId: string) => (await pickFor(profileId, exerciseId, db))!
+    const pick = async (profileId: string) => (await pickFor(profileId, exerciseId, db, await db.weeks.get(entry.weekId)))!
     await db.entries.update(entryId, { accessories: [...entry.accessories, await pick(entry.profileId)] })
     if (!options.forFollowers) return
     const followers = new Set(
@@ -278,14 +281,15 @@ export async function applyAccessoryGroup(
   options: { forFollowers: boolean },
   db: WigwamDb = defaultDb,
 ): Promise<void> {
-  await db.transaction('rw', [db.entries, db.programs], async () => {
+  await db.transaction('rw', [db.entries, db.programs, db.weeks], async () => {
     const entry = await db.entries.get(entryId)
     if (!entry) return
     const add = async (target: EntryRow) => {
       const have = new Set(target.accessories.map((a) => a.exerciseId))
+      const cap = setsCap(await db.weeks.get(target.weekId))
       const picks: AccessoryPick[] = group.items
         .filter((i) => !have.has(i.exerciseId) && findExercise(i.exerciseId))
-        .map((i) => ({ id: newId(), exerciseId: i.exerciseId, sets: i.sets, reps: [i.reps[0], i.reps[1]] }))
+        .map((i) => ({ id: newId(), exerciseId: i.exerciseId, sets: Math.min(i.sets, cap), reps: [i.reps[0], i.reps[1]] }))
       const accessories = [...target.accessories, ...picks]
       // The group's supersets come with it, joining whatever pick each item
       // ended up as, so long as none of them is in a superset already.
@@ -316,27 +320,76 @@ export async function applyAccessoryGroup(
   })
 }
 
+/** Most sets a new pick starts with this week: two on a 5/3/1 deload. */
+function setsCap(week: WeekRow | undefined): number {
+  return week?.type === 'deload' && week.deload ? DELOAD_ACCESSORY_SETS : Infinity
+}
+
+/**
+ * What a 5/3/1 deload day starts with instead of its pinned accessories.
+ * Forever: band and stability work for the day's lifts. 40/50/60 and 3 x 10:
+ * whatever was done on these days in the last normal week, two sets each.
+ * Undefined when it's not that kind of week, or there's nothing to copy.
+ */
+async function deloadPreset(
+  profileId: string,
+  week: WeekRow,
+  day: ProgramDay,
+  db: WigwamDb,
+): Promise<AccessoryPick[] | undefined> {
+  if (week.type !== 'deload' || !week.deload) return undefined
+  const withIds = (picks: Array<Omit<AccessoryPick, 'id'>>) =>
+    picks.filter((p) => findExercise(p.exerciseId)).map((p) => ({ ...p, id: newId() }))
+  if (week.deload.style === 'forever') {
+    return withIds(foreverPicks(day, FOREVER_ACCESSORIES, (id) => findExercise(id)?.region))
+  }
+  const normal = new Map(
+    (await db.weeks.where('profileId').equals(profileId).toArray()).filter((w) => w.type === 'normal').map((w) => [w.id, w]),
+  )
+  const entries = (await db.entries.where('profileId').equals(profileId).toArray())
+    .filter((e) => e.status === 'done' && normal.has(e.weekId))
+    .sort((a, b) => normal.get(b.weekId)!.number - normal.get(a.weekId)!.number)
+  const lastTime = dayParts(day.id).flatMap((id) => {
+    const entry = entries.find((e) => e.dayId === id)
+    return entry ? [entry.accessories] : []
+  })
+  const picks = withIds(lighterPicks(lastTime))
+  return picks.length ? picks : undefined
+}
+
 /** A new pick, at this person's own last sets × reps for it, else the library's. */
-async function pickFor(profileId: string, exerciseId: string, db: WigwamDb): Promise<AccessoryPick | undefined> {
+async function pickFor(
+  profileId: string,
+  exerciseId: string,
+  db: WigwamDb,
+  week?: WeekRow,
+): Promise<AccessoryPick | undefined> {
   const exercise = findExercise(exerciseId)
   if (!exercise) return undefined
   const last = await rememberedPick(profileId, exerciseId, db)
   return {
     id: newId(),
     exerciseId,
-    sets: last?.sets ?? exercise.sets,
+    sets: Math.min(last?.sets ?? exercise.sets, setsCap(week)),
     reps: last ? [last.reps[0], last.reps[1]] : [exercise.reps[0], exercise.reps[1]],
   }
 }
 
-/** The sets × reps this person used the last time they picked this accessory. */
+/**
+ * The sets x reps this person used the last time they picked this
+ * accessory. Deload weeks don't count: their two easy sets aren't the usual.
+ */
 export async function rememberedPick(
   profileId: string,
   exerciseId: string,
   db: WigwamDb = defaultDb,
 ): Promise<AccessoryPick | undefined> {
   let latest: { at: number; pick: AccessoryPick } | undefined
+  const deloads = new Set(
+    (await db.weeks.where('profileId').equals(profileId).toArray()).filter((w) => w.type === 'deload').map((w) => w.id),
+  )
   for (const entry of await db.entries.where('profileId').equals(profileId).toArray()) {
+    if (deloads.has(entry.weekId)) continue
     const pick = [...entry.accessories].reverse().find((a) => a.exerciseId === exerciseId)
     if (!pick) continue
     const at = (await db.sessions.get(entry.sessionId))?.startedAt ?? 0
@@ -569,7 +622,7 @@ export async function reopenSession(sessionId: string, db: WigwamDb = defaultDb,
       if (week?.id !== entry.weekId || week.endedAt !== undefined) {
         throw new Error(`${name}'s week has ended since, so this workout can't be reopened.`)
       }
-      if (!(await loadProgram(entry.profileId, db))?.days.some((d) => d.id === entry.dayId)) {
+      if (!(await loadWeekProgram(entry.profileId, week, db))?.days.some((d) => d.id === entry.dayId)) {
         throw new Error(`That day isn't in ${name}'s program any more.`)
       }
       // Logged nothing here, then did the day in another workout since.

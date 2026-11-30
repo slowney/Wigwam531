@@ -1,10 +1,10 @@
 // Turns a program plus the current TMs into every prescribed set. Nothing
 // here is ever saved: the plan is recalculated each time it's shown, which
 // is what lets an edit to the program or a TM land mid-week.
+import { DELOAD_ACCESSORY_SETS, deloadSets, type DeloadStyle } from './deload.ts'
 import { slotTmId, type AccessorySlot, type MainSlot, type Program, type ProgramDay, type Tier } from './program.ts'
 import type { DoubleProgression } from './progression.ts'
 import {
-  DELOAD_SETS,
   TM_TEST_SETS,
   buildName,
   rangeSchemeId,
@@ -64,6 +64,8 @@ export interface PlannedDay {
 
 export interface PlanContext {
   weekType: WeekType
+  /** A 5/3/1 deload week's chosen style (see deload.ts). Undefined: the plain deload. */
+  deloadStyle?: DeloadStyle
   /** By exercise id. */
   tms: Readonly<Record<string, number>>
   /** Current double-progression weight, by exercise id. */
@@ -135,12 +137,18 @@ function warmup(weight: number, reps: number, pct?: number): PlannedSet {
 
 export const weeksRunKey = (schemeId: string, exerciseId: string) => `${schemeId}:${exerciseId}`
 
-function percentSetsFor(scheme: PercentScheme, weekType: WeekType, waveIndex: number, weeksRun: number): PercentSet[] {
-  if (weekType === 'deload') return DELOAD_SETS
+function percentSetsFor(
+  scheme: PercentScheme,
+  weekType: WeekType,
+  waveIndex: number,
+  weeksRun: number,
+  deloadStyle?: DeloadStyle,
+): PercentSet[] {
+  if (weekType === 'deload') return deloadSets(deloadStyle)
   if (weekType === 'tmTest') {
     // Only the slot that drives a TM tests it. Everything else rides along
     // as deload work, so a TM-test week is light across the board.
-    return scheme.sets.some((s) => s.progression) || scheme.cycle ? TM_TEST_SETS : DELOAD_SETS
+    return scheme.sets.some((s) => s.progression) || scheme.cycle ? TM_TEST_SETS : deloadSets(undefined)
   }
   return waveSets(scheme, waveIndex, weeksRun)
 }
@@ -159,10 +167,8 @@ export function waveIndex(weeks: ReadonlyArray<{ number: number; type: WeekType 
   return count
 }
 
-function rangeSets(scheme: RangeScheme, weight: number | undefined, weekType: WeekType): PlannedSet[] {
-  // A deload keeps the weight and halves the work.
+function rangeSets(scheme: RangeScheme, weight: number | undefined, weekType: WeekType, count: number): PlannedSet[] {
   const deload = weekType === 'deload'
-  const count = deload ? Math.ceil(scheme.sets / 2) : scheme.sets
   const [low, high] = scheme.reps
   return Array.from({ length: count }, () => ({
     weight,
@@ -193,7 +199,15 @@ export function planSlot(slot: MainSlot, ctx: PlanContext): PlannedSlot {
   }
 
   if (scheme.kind === 'range') {
-    const sets = rangeSets(scheme, ctx.workingWeights?.[slot.exerciseId], ctx.weekType)
+    // A plain deload keeps the weight and halves the work; a styled one
+    // (5/3/1) lightens the weight (see planEntry) and keeps two sets.
+    const count =
+      ctx.weekType !== 'deload'
+        ? scheme.sets
+        : ctx.deloadStyle
+          ? Math.min(scheme.sets, DELOAD_ACCESSORY_SETS)
+          : Math.ceil(scheme.sets / 2)
+    const sets = rangeSets(scheme, ctx.workingWeights?.[slot.exerciseId], ctx.weekType, count)
     return {
       ...base,
       missingTm: false,
@@ -209,7 +223,7 @@ export function planSlot(slot: MainSlot, ctx: PlanContext): PlannedSlot {
   const rounding = ctx.rounding ?? DEFAULT_ROUNDING
   const bar = ctx.barFor?.(slot.exerciseId)
   const weeksRun = ctx.weeksRun?.[weeksRunKey(scheme.id, slot.exerciseId)] ?? 0
-  const sets = percentSetsFor(scheme, ctx.weekType, ctx.waveIndex ?? 0, weeksRun).map((s) =>
+  const sets = percentSetsFor(scheme, ctx.weekType, ctx.waveIndex ?? 0, weeksRun, ctx.deloadStyle).map((s) =>
     flagUnloadable(
       slot.exerciseId,
       {
@@ -263,7 +277,10 @@ export function planAccessory(pick: AccessoryPick, ctx: PlanContext): PlannedSlo
     sets: pick.sets,
     reps: pick.reps,
   }
-  const sets = rangeSets(scheme, ctx.workingWeights?.[pick.exerciseId], ctx.weekType)
+  // A styled deload's picks start at two sets already, and keep whatever
+  // they're changed to; a plain deload halves them.
+  const count = ctx.weekType === 'deload' && !ctx.deloadStyle ? Math.ceil(pick.sets / 2) : pick.sets
+  const sets = rangeSets(scheme, ctx.workingWeights?.[pick.exerciseId], ctx.weekType, count)
   return {
     slotId: pick.id,
     exerciseId: pick.exerciseId,

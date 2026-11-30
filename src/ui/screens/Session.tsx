@@ -18,7 +18,7 @@ import { loadRatings } from '../../db/library.ts'
 import { makeSwapPermanent, saveAccessoryGroup } from '../../db/programs.ts'
 import { loadProgram, loadTms } from '../../db/profiles.ts'
 import { loadRestrictions } from '../../db/restrictions.ts'
-import { weekState } from '../../db/weeks.ts'
+import { programFor, weekState } from '../../db/weeks.ts'
 import {
   activeSession,
   addAccessory,
@@ -67,6 +67,7 @@ import {
   nextLifter,
   nextSet,
   normalWeekIds,
+  deloadWeekIds,
   planEntry,
   prChecks,
   prKind,
@@ -110,6 +111,8 @@ interface Person {
   /** All their weeks, for where this one falls in a 5/3/1 wave. */
   weeks: WeekRow[]
   history: SetRow[]
+  /** Their sets outside deload weeks: what "last time" means for a weight. */
+  usual: SetRow[]
   ratings: Map<string, Rating>
   restrictions: RestrictionRow[]
   targets: MuscleTargets
@@ -149,15 +152,22 @@ async function loadSession(): Promise<{ session?: SessionRow; people: Person[]; 
     const entry = entries.find((e) => e.profileId === profileId)
     const profile = await db.profiles.get(profileId)
     if (!entry || !profile) continue
+    const week = await db.weeks.get(entry.weekId)
+    const program = await loadProgram(profileId)
+    const weeks = await db.weeks.where('profileId').equals(profileId).toArray()
+    const history = await db.sets.where('profileId').equals(profileId).toArray()
+    const deloads = deloadWeekIds(weeks)
     people.push({
       entry,
       profile,
       followsProfileId: (await db.programs.get(profileId))?.followsProfileId,
-      program: await loadProgram(profileId),
+      // As it runs this week: a 5/3/1 deload's folded days, without the 5 x 10.
+      program: program && programFor(program, week),
       tms: await loadTms(profileId),
-      week: await db.weeks.get(entry.weekId),
-      weeks: await db.weeks.where('profileId').equals(profileId).toArray(),
-      history: await db.sets.where('profileId').equals(profileId).toArray(),
+      week,
+      weeks,
+      history,
+      usual: history.filter((s) => !deloads.has(s.weekId)),
       ratings: await loadRatings(profileId),
       restrictions: await loadRestrictions(profileId),
       targets: targetsFor(profile.muscleTargets),
@@ -182,6 +192,8 @@ function viewOf(person: Person, gym: Gym, now: number): View {
       accessories: today ? person.entry.accessories : [],
       skips: today ? person.entry.skips : undefined,
       weekType: person.week?.type ?? 'normal',
+      ...(person.week?.type === 'deload' && person.week.deload ? { deloadStyle: person.week.deload.style } : {}),
+      deloadWeeks: deloadWeekIds(person.weeks),
       waveIndex: person.week ? waveIndex(person.weeks, person.week.number) : 0,
       normalWeeks: normalWeekIds(person.weeks),
       weekId: person.entry.weekId,
@@ -236,9 +248,10 @@ function viewOf(person: Person, gym: Gym, now: number): View {
     logged,
     next: nextSet(slots, logged, person.entry.supersets),
     progress: dayProgress(slots, logged),
-    prs: prChecks(person.history),
+    prs: prChecks(person.history, deloadWeekIds(person.weeks)),
     flexSlots: programDay?.accessories.filter((a) => a.kind === 'flex').length ?? 0,
-    gaps: behind(projected, person.targets, focus, focusMuscles(day)),
+    // A 5/3/1 deload isn't chasing weekly targets.
+    gaps: person.week?.deload ? [] : behind(projected, person.targets, focus, focusMuscles(day)),
     day,
     projected,
     focus,
@@ -283,7 +296,7 @@ const PR_LABEL: Record<PrKind, string> = { e1rm: 'PR', reps: 'Rep PR', heaviest:
 
 /** "Oct 14 · 35 × 12, 12, 10" for the last session that did this exercise. */
 function lastTimeText(view: View, exerciseId: string): string | undefined {
-  const sets = lastSessionSets(view.person.history, exerciseId, view.person.entry.sessionId)
+  const sets = lastSessionSets(view.person.usual, exerciseId, view.person.entry.sessionId)
   const first = sets[0]
   if (!first) return undefined
   const top = Math.max(...sets.map((s) => s.weight))
@@ -839,7 +852,7 @@ function SlotCard(props: {
   const lastNote = lastNotes(view.person.history, slot.exerciseId, view.person.entry.sessionId)
   // Rep-range work (accessories, the heavy row) picks its own weights, so
   // last time's sets are the thing to beat. Percent work is planned for you.
-  const lastSets = slot.kind === 'range' ? lastSessionSets(view.person.history, slot.exerciseId, view.person.entry.sessionId) : []
+  const lastSets = slot.kind === 'range' ? lastSessionSets(view.person.usual, slot.exerciseId, view.person.entry.sessionId) : []
   const lastAt = lastSets[0]?.at ?? lastNote?.at
 
   return (

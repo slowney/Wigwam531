@@ -99,6 +99,21 @@ export function previousLoad(current: number, load: LoadType, gym: Gym): number 
   }
 }
 
+/**
+ * About `share` of a weight, stepped down to what the gym has: the first
+ * step at or under it, or the lightest there is. Bodyweight and bands stay put.
+ */
+export function lighterLoad(current: number, share: number, load: LoadType, gym: Gym): number {
+  const target = current * share
+  let weight = current
+  while (weight > target) {
+    const down = previousLoad(weight, load, gym)
+    if (down === undefined) break
+    weight = down
+  }
+  return weight
+}
+
 /** Bar weight for warm-ups and plate checks; undefined for non-bar lifts. */
 export function barWeight(load: LoadType, gym: Gym): number | undefined {
   switch (load) {

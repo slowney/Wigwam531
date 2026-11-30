@@ -1,3 +1,4 @@
+import type { DeloadChoice } from './deload.ts'
 import type { WeekType } from './plan.ts'
 import type { Program, ProgramDay } from './program.ts'
 import type { LoggedSet } from './types.ts'
@@ -10,6 +11,7 @@ export interface WeekState {
   type: WeekType
   /** Days missing from the map are pending, so a day added mid-week just appears. */
   days: Readonly<Record<string, DayStatus>>
+  deload?: DeloadChoice
 }
 
 export function statusOf(week: WeekState, dayId: string): DayStatus {
