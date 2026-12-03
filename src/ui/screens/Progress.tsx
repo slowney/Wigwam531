@@ -5,12 +5,13 @@ import { findExercise } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import { db, type ProfileRow, type SetRow, type TrainingMaxRow } from '../../db/db.ts'
 import { loadBodyweights, loadProgram, loadTargets } from '../../db/profiles.ts'
-import { loadWeeks } from '../../db/weeks.ts'
+import { loadDeloadWeekIds, loadWeeks } from '../../db/weeks.ts'
 import {
   bests,
   dots,
   e1rmPrs,
   e1rmSeries,
+  outsideWeeks,
   rangeStart,
   tmSteps,
   weeklyVolume,
@@ -55,6 +56,7 @@ export function Progress() {
       tmHistory: await db.trainingMaxes.where('profileId').equals(id).toArray(),
       bodyweights: await loadBodyweights(id),
       weeks: await loadWeeks(id),
+      deloads: await loadDeloadWeekIds(id),
       targets: await loadTargets(id),
     }
   }, [chosen])
@@ -154,7 +156,7 @@ export function Progress() {
           <MainLifts
             profile={profile}
             program={data.program}
-            sets={data.sets}
+            sets={outsideWeeks(data.sets, data.deloads ?? new Set())}
             tmHistory={data.tmHistory}
             from={rangeStart(range, now)}
             to={now}
@@ -337,7 +339,7 @@ function Volume(props: { sets: SetRow[]; weeks: { id: string; number: number }[]
         <WeekColumns
           label={`${MUSCLE_LABELS[muscle]} sets, last 8 weeks`}
           target={props.targets[muscle]}
-          weeks={weeks.map((w) => ({ number: w.number, value: w.counts[muscle] ?? 0 }))}
+          weeks={weeks.map((w) => ({ number: w.number, value: w.counts[muscle] ?? 0, deload: w.deload }))}
         />
       )}
     </section>

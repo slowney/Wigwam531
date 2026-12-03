@@ -27,6 +27,14 @@ export interface E1rmPoint {
   setId: string
 }
 
+/**
+ * Sets outside the given weeks: deload weeks, for strength lines. A deload's
+ * best set is light on purpose, so it would read as a drop in strength.
+ */
+export function outsideWeeks<S extends { weekId?: string }>(sets: ReadonlyArray<S>, weeks: ReadonlySet<string>): S[] {
+  return weeks.size ? sets.filter((s) => !s.weekId || !weeks.has(s.weekId)) : [...sets]
+}
+
 const working = <S extends MetricSet>(sets: ReadonlyArray<S>, exerciseId: string) =>
   sets.filter((s) => s.exerciseId === exerciseId && !s.warmup && s.reps > 0 && s.weight > 0)
 
@@ -124,12 +132,14 @@ export interface WeekVolume {
   weekId: string
   number: number
   counts: MuscleCounts
+  /** Light on purpose: shown, but marked, so a short week reads as planned. */
+  deload: boolean
 }
 
 /** Logged sets per muscle for each of the last `count` weeks, oldest first. */
 export function weeklyVolume(
   sets: ReadonlyArray<{ weekId: string; exerciseId: string; warmup: boolean }>,
-  weeks: ReadonlyArray<{ id: string; number: number }>,
+  weeks: ReadonlyArray<{ id: string; number: number; type?: string }>,
   lookup: ExerciseLookup,
   count = 8,
 ): WeekVolume[] {
@@ -139,6 +149,7 @@ export function weeklyVolume(
     .map((w) => ({
       weekId: w.id,
       number: w.number,
+      deload: w.type === 'deload',
       counts: loggedVolume(
         sets.filter((s) => s.weekId === w.id),
         lookup,

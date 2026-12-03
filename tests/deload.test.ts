@@ -23,6 +23,7 @@ import {
   weekProgram,
   type DeloadChoice,
 } from '../src/engine/deload.ts'
+import { e1rmSeries, outsideWeeks, weeklyVolume } from '../src/engine/metrics.ts'
 import { planSlot, type PlanContext } from '../src/engine/plan.ts'
 import { planEntry, prChecks, type HistorySet } from '../src/engine/session.ts'
 import { lighterLoad } from '../src/engine/weights.ts'
@@ -258,5 +259,32 @@ describe('deload weeks in the log', () => {
     expect((await currentWeek(lead, db))?.deload?.days).toBe(4) // not an option: the program's own
     await startSession([{ profileId: lead, dayId: 'd3' }], 'home', db, 4 * DAY)
     await expect(setDeloadChoice(week.id, { style: 'tens', days: 4 }, db)).rejects.toThrow('under way')
+  })
+})
+
+describe('deloads on the charts', () => {
+  const s = (id: string, weekId: string, weight: number, reps: number) => ({
+    id,
+    exerciseId: 'bench-press',
+    sessionId: weekId,
+    weekId,
+    weight,
+    reps,
+    warmup: false,
+    at: Number(id),
+  })
+  const sets = [s('1', 'w1', 200, 5), s('2', 'dl', 120, 5), s('3', 'w3', 205, 5)]
+
+  it('leave the e1RM line, so a light week isn’t a drop', () => {
+    expect(e1rmSeries(outsideWeeks(sets, new Set(['dl'])), 'bench-press', 'week').map((p) => p.weight)).toEqual([200, 205])
+    expect(outsideWeeks(sets, new Set())).toHaveLength(3)
+  })
+
+  it('stay in the volume bars, marked', () => {
+    const weeks = [
+      { id: 'w1', number: 1, type: 'normal' },
+      { id: 'dl', number: 2, type: 'deload' },
+    ]
+    expect(weeklyVolume(sets, weeks, findExercise).map((w) => w.deload)).toEqual([false, true])
   })
 })

@@ -187,6 +187,7 @@ Picked at Start Week instead of a normal week.
 - **Restart this week** (week page) undoes Start Week. The week is set aside (`restartedAt`), the TM changes Start Week made are deleted, and the week before is current again so Start Week can run again. Week 1 just starts over. Workouts logged in a restarted week stay in history (charts, PRs, the workout list) but don't count for that week's volume, recap, TM changes, cycle place or build-up.
 - **Line up** (week page) is for training partners on their own phones: put this week on a 5/3/1 cycle week (`wave`, which later weeks count on from), and pick the next day. Earlier days not done are skipped; done days stay done. Not while that person is in a workout.
 - **Start Week** shows the cycle week for a normal 5/3/1 week, preselected to where the count lands; it's stored only when changed.
+- **Deloads on the charts:** deload weeks stay off every e1RM line (Progress, exercise pages, Compare, a goal's starting e1RM), since their best set is light on purpose. The sets-per-muscle bars keep them, dimmed and labelled DL.
 - **What uses dates and what uses weeks:** charts, PRs and goals go by date. Per-week volume and the recap go by the week a set was logged in. Cycle place, deload timing and the build-up count weeks in order. A restarted week is left out of everything week-based.
 
 ### Swaps and injuries

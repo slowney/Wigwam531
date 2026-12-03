@@ -3,7 +3,8 @@ import { findExercise } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import { db, type ProfileRow, type SetRow } from '../../db/db.ts'
 import { loadBodyweights, loadProgram } from '../../db/profiles.ts'
-import { bests, e1rmSeries } from '../../engine/metrics.ts'
+import { loadDeloadWeekIds } from '../../db/weeks.ts'
+import { bests, e1rmSeries, outsideWeeks } from '../../engine/metrics.ts'
 import { requiredTms } from '../../engine/program.ts'
 import { LineChart } from '../charts/LineChart.tsx'
 import { formatDate } from '../format.ts'
@@ -40,7 +41,8 @@ export function CompareView(props: { slots: Slots; from: number; to: number }) {
       out.push({
         slot,
         profile,
-        sets: await db.sets.where('profileId').equals(id).toArray(),
+        // Comparing strength: deload weeks are light on purpose, so they're left out.
+        sets: outsideWeeks(await db.sets.where('profileId').equals(id).toArray(), await loadDeloadWeekIds(id)),
         lifts: [...new Set([...(program ? requiredTms(program, findScheme) : []), ...tmLifts])],
         bodyweight: (await loadBodyweights(id))[0]?.lb,
       })
@@ -158,8 +160,9 @@ export function ExerciseCompare(props: { exerciseId: string; slots: Slots; from:
     for (const [slot, id] of props.slots.entries()) {
       const profile = id ? await db.profiles.get(id) : undefined
       if (!profile) continue
-      const sets = (await db.sets.where('[profileId+exerciseId]').equals([profile.id, exerciseId]).toArray()).filter(
-        (s) => !s.warmup,
+      const sets = outsideWeeks(
+        (await db.sets.where('[profileId+exerciseId]').equals([profile.id, exerciseId]).toArray()).filter((s) => !s.warmup),
+        await loadDeloadWeekIds(profile.id),
       )
       out.push({ slot, profile, sets, bodyweight: (await loadBodyweights(profile.id))[0]?.lb })
     }

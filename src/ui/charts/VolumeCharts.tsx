@@ -44,7 +44,7 @@ const PAD = { left: 8, right: 8, top: 12, bottom: 20 }
 /** One muscle's sets week by week, with its target as a line. Tap a week to read it. */
 export function WeekColumns(props: {
   label: string
-  weeks: ReadonlyArray<{ number: number; value: number }>
+  weeks: ReadonlyArray<{ number: number; value: number; deload?: boolean }>
   target: number
 }) {
   const [picked, setPicked] = useState<number>()
@@ -61,7 +61,8 @@ export function WeekColumns(props: {
       <figcaption className="chart-readout">
         {chosen ? (
           <>
-            Week {chosen.number}: <strong>{sets(chosen.value)}</strong> of {sets(props.target)} sets
+            Week {chosen.number}
+            {chosen.deload ? ' (deload)' : ''}: <strong>{sets(chosen.value)}</strong> of {sets(props.target)} sets
           </>
         ) : (
           'No weeks yet.'
@@ -85,9 +86,13 @@ export function WeekColumns(props: {
           return (
             <g key={w.number} onClick={() => setPicked(w.number)} className="chart-hit">
               <rect x={cx - band / 2} y={PAD.top} width={band} height={base - PAD.top} fill="transparent" />
-              <path d={d} className={w.number === chosen?.number ? 'chart-col chart-col-on' : 'chart-col'} />
+              <path
+                d={d}
+                className={`chart-col${w.number === chosen?.number ? ' chart-col-on' : ''}${w.deload ? ' chart-col-deload' : ''}`}
+              />
+              {/* A deload is light on purpose: dimmer, and labelled so it doesn't hang on colour alone. */}
               <text x={cx} y={H - 6} className="chart-axis" textAnchor="middle">
-                W{w.number}
+                {w.deload ? 'DL' : `W${w.number}`}
               </text>
             </g>
           )

@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { db } from '../../db/db.ts'
-import { bests, e1rmPrs, e1rmSeries, rangeStart, repMaxes, tmSteps, type Range } from '../../engine/metrics.ts'
+import { loadDeloadWeekIds } from '../../db/weeks.ts'
+import { bests, e1rmPrs, e1rmSeries, outsideWeeks, rangeStart, repMaxes, tmSteps, type Range } from '../../engine/metrics.ts'
 import { LineChart, type ChartSeries } from '../charts/LineChart.tsx'
 import { compared, formatSlots, MAX_COMPARED, parseSlots, toggleSlot } from '../compare.ts'
 import { BackLink, Segmented } from '../components/forms.tsx'
@@ -33,7 +34,7 @@ export function ExerciseDetail() {
       (s) => !s.warmup,
     )
     const tmHistory = await db.trainingMaxes.where('[profileId+exerciseId]').equals([profileId, exerciseId]).toArray()
-    return { profile, sets, tmHistory }
+    return { profile, sets, tmHistory, deloads: await loadDeloadWeekIds(profileId) }
   }, [profileId, exerciseId])
   if (!data) return null
   const { profile, sets } = data
@@ -104,14 +105,16 @@ export function ExerciseDetail() {
   }
 
   const timed = exercise?.unit === 'seconds'
-  const series = e1rmSeries(sets, exerciseId)
+  // Deload weeks are light on purpose: off the lines, so they don't read as a drop.
+  const strength = outsideWeeks(sets, data.deloads ?? new Set())
+  const series = e1rmSeries(strength, exerciseId)
   const steps = tmSteps(data.tmHistory, exerciseId)
   const prs = e1rmPrs(series)
   const best = bests(sets, exerciseId)
 
   // Timed holds and high-rep work have no e1RM, so they chart their top weight instead.
   const byWorkout = new Map<string, typeof sets>()
-  for (const s of [...sets].sort((a, b) => a.at - b.at)) byWorkout.set(s.sessionId, [...(byWorkout.get(s.sessionId) ?? []), s])
+  for (const s of [...strength].sort((a, b) => a.at - b.at)) byWorkout.set(s.sessionId, [...(byWorkout.get(s.sessionId) ?? []), s])
   const tops = [...byWorkout.entries()].map(([sessionId, list]) => {
     const top = list.reduce((a, b) => (b.weight > a.weight ? b : a))
     return { sessionId, at: list[0]!.at, weight: top.weight, reps: top.reps, list }

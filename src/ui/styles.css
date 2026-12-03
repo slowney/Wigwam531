@@ -1659,6 +1659,14 @@ h2 {
   opacity: 1;
 }
 
+.chart-col-deload {
+  opacity: 0.25;
+}
+
+.chart-col-deload.chart-col-on {
+  opacity: 0.55;
+}
+
 .chart-hit {
   cursor: pointer;
 }

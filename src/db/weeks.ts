@@ -45,6 +45,11 @@ export async function loadWeekProgram(
   return program && programFor(program, week)
 }
 
+/** Every deload week of a person's, restarted ones included: their sets stay off strength lines. */
+export async function loadDeloadWeekIds(profileId: string, db: WigwamDb = defaultDb): Promise<Set<string>> {
+  return deloadWeekIds(await db.weeks.where('profileId').equals(profileId).toArray())
+}
+
 /** A person's weeks that count, in order: restarted ones left out. */
 export async function loadWeeks(profileId: string, db: WigwamDb = defaultDb): Promise<WeekRow[]> {
   return liveWeeks(await db.weeks.where('profileId').equals(profileId).toArray()).sort((a, b) => a.number - b.number)
