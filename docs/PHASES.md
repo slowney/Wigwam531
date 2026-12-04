@@ -295,6 +295,12 @@ From the list after Phase 6. Built:
 
 **Done when:** a real deload week on BBB, in whichever style and number of days.
 
+## Planning a day ahead
+
+- Plan any to-do day this week: accessories and swaps chosen ahead, the workout starts with them.
+
+**Done when:** accessories picked earlier in the day, then a real workout started from the plan.
+
 ## Restarting and lining up weeks
 
 - Restart this week: undo Start Week (TM changes deleted, workouts kept in history but not counted).

@@ -33,31 +33,11 @@ export async function startSession(
   await db.transaction('rw', [db.sessions, db.entries, db.weeks, db.programs, db.profiles], async () => {
     if (await activeSession(db)) throw new Error('A workout is already going. Finish it first.')
     for (const p of participants) {
-      const week = await ensureFirstWeek(p.profileId, db, now)
-      const overview = await loadWeekOverview(p.profileId, db)
-      const name = (await db.profiles.get(p.profileId))?.name ?? 'Someone'
-      if (overview.complete) throw new Error(`${name}'s week is finished. Start the next week first.`)
-      const day = overview.pending.find((d) => d.id === p.dayId)
-      if (!day) throw new Error(`${name} has already done that day.`)
-      // Pinned accessories become today's picks like any other, so they can
-      // be resized or dropped for today without touching the program.
-      const pinned: AccessoryPick[] = []
-      for (const slot of day.accessories) {
-        if (slot.kind !== 'pinned') continue
-        const pick = await pickFor(p.profileId, slot.exerciseId, db, week)
-        if (pick) pinned.push({ ...pick, pinned: true })
-      }
-      const preset = await deloadPreset(p.profileId, week, day, db)
-      await db.entries.add({
-        id: newId(),
-        sessionId,
-        profileId: p.profileId,
-        weekId: week.id,
-        dayId: p.dayId,
-        swaps: {},
-        accessories: preset ?? pinned,
-        status: 'active',
-      })
+      const { week, day } = await openDay(p.profileId, p.dayId, db, now)
+      // A day planned earlier starts as planned: its accessories, swaps and all.
+      const plan = await plannedEntry(p.profileId, week.id, p.dayId, db)
+      if (plan) await db.entries.update(plan.id, { sessionId, status: 'active' })
+      else await db.entries.add(await freshEntry(p.profileId, week, day, sessionId, 'active', db))
     }
     await db.sessions.add({
       id: sessionId,
@@ -70,6 +50,99 @@ export async function startSession(
     })
   })
   return sessionId
+}
+
+/** A day of this person's that can be started or planned: their week's going, and the day's still to do. */
+async function openDay(
+  profileId: string,
+  dayId: string,
+  db: WigwamDb,
+  now: number,
+): Promise<{ week: WeekRow; day: ProgramDay }> {
+  const week = await ensureFirstWeek(profileId, db, now)
+  const overview = await loadWeekOverview(profileId, db)
+  const name = (await db.profiles.get(profileId))?.name ?? 'Someone'
+  if (overview.complete) throw new Error(`${name}'s week is finished. Start the next week first.`)
+  const day = overview.pending.find((d) => d.id === dayId)
+  if (!day) throw new Error(`${name} has already done that day.`)
+  return { week, day }
+}
+
+/** A day's entry as it starts out: its pinned accessories, or a 5/3/1 deload's preset. */
+async function freshEntry(
+  profileId: string,
+  week: WeekRow,
+  day: ProgramDay,
+  sessionId: string,
+  status: 'active' | 'planned',
+  db: WigwamDb,
+): Promise<EntryRow> {
+  // Pinned accessories become today's picks like any other, so they can
+  // be resized or dropped for today without touching the program.
+  const pinned: AccessoryPick[] = []
+  for (const slot of day.accessories) {
+    if (slot.kind !== 'pinned') continue
+    const pick = await pickFor(profileId, slot.exerciseId, db, week)
+    if (pick) pinned.push({ ...pick, pinned: true })
+  }
+  const preset = await deloadPreset(profileId, week, day, db)
+  return {
+    id: newId(),
+    sessionId,
+    profileId,
+    weekId: week.id,
+    dayId: day.id,
+    swaps: {},
+    accessories: preset ?? pinned,
+    status,
+  }
+}
+
+/** This person's plan for a day of a week, if they've made one. */
+export async function plannedEntry(
+  profileId: string,
+  weekId: string,
+  dayId: string,
+  db: WigwamDb = defaultDb,
+): Promise<EntryRow | undefined> {
+  return db.entries
+    .where('weekId')
+    .equals(weekId)
+    .filter((e) => e.status === 'planned' && e.profileId === profileId && e.dayId === dayId)
+    .first()
+}
+
+/** This person's plans for the days of a week, by day id. */
+export async function loadPlans(profileId: string, weekId: string, db: WigwamDb = defaultDb): Promise<Record<string, EntryRow>> {
+  const plans: Record<string, EntryRow> = {}
+  for (const e of await db.entries.where('weekId').equals(weekId).toArray()) {
+    if (e.status === 'planned' && e.profileId === profileId) plans[e.dayId] = e
+  }
+  return plans
+}
+
+/**
+ * Plans a day ahead of time: an entry with no workout yet, so its
+ * accessories and swaps can be chosen with the same tools as during one.
+ * Only choices are stored; the weights are worked out when it's shown.
+ * Planning a day that already has a plan opens that plan.
+ */
+export async function planDay(profileId: string, dayId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<string> {
+  return db.transaction('rw', [db.entries, db.weeks, db.programs, db.profiles, db.sessions], async () => {
+    const { week, day } = await openDay(profileId, dayId, db, now)
+    const existing = await plannedEntry(profileId, week.id, dayId, db)
+    if (existing) return existing.id
+    const entry = { ...(await freshEntry(profileId, week, day, '', 'planned', db)), plannedAt: now }
+    await db.entries.add(entry)
+    return entry.id
+  })
+}
+
+/** Throws a plan away. Only a plan: a started workout has its own ways out. */
+export async function discardPlan(entryId: string, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', db.entries, async () => {
+    if ((await db.entries.get(entryId))?.status === 'planned') await db.entries.delete(entryId)
+  })
 }
 
 export type NewSet = Omit<SetRow, 'id' | 'at'>
@@ -258,7 +331,8 @@ export async function addAccessory(
     if (!entry) return
     const pick = async (profileId: string) => (await pickFor(profileId, exerciseId, db, await db.weeks.get(entry.weekId)))!
     await db.entries.update(entryId, { accessories: [...entry.accessories, await pick(entry.profileId)] })
-    if (!options.forFollowers) return
+    // A plan has no workout, so nobody to share with.
+    if (!options.forFollowers || !entry.sessionId) return
     const followers = new Set(
       (await db.programs.where('followsProfileId').equals(entry.profileId).toArray()).map((p) => p.profileId),
     )
@@ -310,7 +384,7 @@ export async function applyAccessoryGroup(
       })
     }
     await add(entry)
-    if (!options.forFollowers) return
+    if (!options.forFollowers || !entry.sessionId) return
     const followers = new Set(
       (await db.programs.where('followsProfileId').equals(entry.profileId).toArray()).map((p) => p.profileId),
     )
@@ -389,7 +463,8 @@ export async function rememberedPick(
     (await db.weeks.where('profileId').equals(profileId).toArray()).filter((w) => w.type === 'deload').map((w) => w.id),
   )
   for (const entry of await db.entries.where('profileId').equals(profileId).toArray()) {
-    if (deloads.has(entry.weekId)) continue
+    // A plan isn't a choice made yet: it's remembered once it's done.
+    if (entry.status === 'planned' || deloads.has(entry.weekId)) continue
     const pick = [...entry.accessories].reverse().find((a) => a.exerciseId === exerciseId)
     if (!pick) continue
     const at = (await db.sessions.get(entry.sessionId))?.startedAt ?? 0
@@ -563,13 +638,19 @@ export async function skipEntry(entryId: string, db: WigwamDb = defaultDb, now =
   })
 }
 
-/** For a workout started by mistake. Refuses once anything has been logged. */
+/**
+ * For a workout started by mistake. Refuses once anything has been logged.
+ * A day that was planned ahead goes back to being a plan, picks and all.
+ */
 export async function discardSession(sessionId: string, db: WigwamDb = defaultDb): Promise<void> {
   await db.transaction('rw', [db.sessions, db.entries, db.sets], async () => {
     if (await db.sets.where('sessionId').equals(sessionId).count()) {
       throw new Error('Sets are logged in this workout. Finish it instead.')
     }
-    await db.entries.where('sessionId').equals(sessionId).delete()
+    for (const entry of await db.entries.where('sessionId').equals(sessionId).toArray()) {
+      if (entry.plannedAt === undefined) await db.entries.delete(entry.id)
+      else await db.entries.update(entry.id, { sessionId: '', status: 'planned', restEndsAt: undefined, restSeconds: undefined })
+    }
     await db.sessions.delete(sessionId)
   })
 }

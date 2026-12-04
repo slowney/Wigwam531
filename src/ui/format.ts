@@ -6,6 +6,12 @@ import type { ExerciseLookup } from '../engine/types.ts'
  * Each set as weight×reps, in order: "35×12 · 35×12 · 40×10". Bodyweight
  * work reads "BW" or "BW+25", timed work "30 s".
  */
+/** "Planned: DB row, Face pull, Curls" for a day planned ahead. */
+export function plannedLine(picks: ReadonlyArray<{ exerciseId: string }>, lookup: (id: string) => { name: string; short?: string } | undefined): string {
+  const names = picks.map((p) => lookup(p.exerciseId)?.short ?? lookup(p.exerciseId)?.name ?? p.exerciseId)
+  return names.length ? `Planned: ${names.join(', ')}` : 'Planned: no accessories'
+}
+
 export function setsLine(
   sets: ReadonlyArray<{ weight: number; reps: number }>,
   opts: { bodyweight?: boolean; seconds?: boolean } = {},

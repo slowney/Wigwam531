@@ -1,14 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { CSSProperties } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
-import { db } from '../../db/db.ts'
-import { activeSession } from '../../db/sessions.ts'
+import { db, type EntryRow } from '../../db/db.ts'
+import { activeSession, loadPlans, planDay } from '../../db/sessions.ts'
 import { loadWeekOverview, skipDay, weekState, type WeekOverview } from '../../db/weeks.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { statusOf } from '../../engine/week.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { ConfirmButton } from '../components/forms.tsx'
+import { plannedLine } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { Mark } from '../Mark.tsx'
 
@@ -35,16 +36,22 @@ function WeekDots({ overview, color }: { overview: WeekOverview; color: string }
 }
 
 export function Home() {
+  const navigate = useNavigate()
   const data = useLiveQuery(async () => {
     const profiles = (await db.profiles.toArray())
       .filter((p) => !p.archived)
       .sort((a, b) => a.createdAt - b.createdAt)
     const overviews: Record<string, WeekOverview> = {}
-    for (const p of profiles) overviews[p.id] = await loadWeekOverview(p.id)
-    return { profiles, overviews, active: await activeSession() }
+    const plans: Record<string, Record<string, EntryRow>> = {}
+    for (const p of profiles) {
+      overviews[p.id] = await loadWeekOverview(p.id)
+      const week = overviews[p.id]?.week
+      plans[p.id] = week ? await loadPlans(p.id, week.id) : {}
+    }
+    return { profiles, overviews, plans, active: await activeSession() }
   }, [])
   if (!data) return null
-  const { profiles, overviews, active } = data
+  const { profiles, overviews, plans, active } = data
   const finished = profiles.filter((p) => overviews[p.id]?.complete)
   const names = (ids: string[]) =>
     ids.map((id) => profiles.find((p) => p.id === id)?.name).filter(Boolean).join(', ')
@@ -99,19 +106,31 @@ export function Home() {
                 <p className="muted small">Everyone's week is done. Start the next one below.</p>
               ) : (
                 <ul className="today-list">
-                  {upNext.map(({ profile, dayId, day }) => (
-                    <li key={profile.id}>
-                      <span className="dot" style={{ background: profile.color }} />
-                      <strong>{profile.name}</strong>
-                      <span className="muted grow">{day}</span>
-                      <ConfirmButton
-                        small
-                        label="Skip"
-                        confirmLabel="Skip it?"
-                        onConfirm={() => void skipDay(profile.id, dayId)}
-                      />
-                    </li>
-                  ))}
+                  {upNext.map(({ profile, dayId, day }) => {
+                    const plan = plans[profile.id]?.[dayId]
+                    return (
+                      <li key={profile.id}>
+                        <span className="dot" style={{ background: profile.color }} />
+                        <span className="grow">
+                          <strong>{profile.name}</strong> <span className="muted">{day}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-quiet btn-small"
+                          onClick={() => void planDay(profile.id, dayId).then((id) => navigate(`/plan/${id}`))}
+                        >
+                          Plan
+                        </button>
+                        <ConfirmButton
+                          small
+                          label="Skip"
+                          confirmLabel="Skip it?"
+                          onConfirm={() => void skipDay(profile.id, dayId)}
+                        />
+                        {plan && <span className="today-plan muted small">{plannedLine(plan.accessories, findExercise)}</span>}
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
               <Link to="/workout" className="btn btn-big">

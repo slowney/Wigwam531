@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { allExercises, findExercise } from '../../data/exercises.ts'
 import { HOME_GYM } from '../../data/gym.ts'
 import { findScheme } from '../../data/schemes.ts'
@@ -37,10 +37,12 @@ import {
   setRest,
   setRotate,
   applyAccessoryGroup,
+  discardPlan,
   leaveSuperset,
   setSlotWeight,
   skipEntry,
   skipSet,
+  startSession,
   swapExercise,
   updateAccessory,
   updateSet,
@@ -92,7 +94,7 @@ import { nextLoad, previousLoad } from '../../engine/weights.ts'
 import { liveWeeks, statusOf } from '../../engine/week.ts'
 import { AccessoryPicker, gapText } from '../components/AccessoryPicker.tsx'
 import { ExercisePicker } from '../components/ExercisePicker.tsx'
-import { ConfirmButton, Stepper } from '../components/forms.tsx'
+import { BackLink, ConfirmButton, Stepper } from '../components/forms.tsx'
 import { QuickAddSheet } from '../components/QuickAddSheet.tsx'
 import { RatingSheet } from '../components/RatingSheet.tsx'
 import { Sheet } from '../components/Sheet.tsx'
@@ -143,21 +145,16 @@ export interface View {
   backDayNext?: string
 }
 
-async function loadSession(): Promise<{ session?: SessionRow; people: Person[]; gym?: Gym }> {
-  const session = await activeSession()
-  if (!session) return { people: [] }
-  const entries = await db.entries.where('sessionId').equals(session.id).toArray()
-  const people: Person[] = []
-  for (const profileId of session.participants) {
-    const entry = entries.find((e) => e.profileId === profileId)
-    const profile = await db.profiles.get(profileId)
-    if (!entry || !profile) continue
-    const week = await db.weeks.get(entry.weekId)
-    const program = await loadProgram(profileId)
-    const weeks = await db.weeks.where('profileId').equals(profileId).toArray()
-    const history = await db.sets.where('profileId').equals(profileId).toArray()
-    const deloads = deloadWeekIds(weeks)
-    people.push({
+async function personFor(entry: EntryRow): Promise<Person | undefined> {
+  const { profileId } = entry
+  const profile = await db.profiles.get(profileId)
+  if (!profile) return undefined
+  const week = await db.weeks.get(entry.weekId)
+  const program = await loadProgram(profileId)
+  const weeks = await db.weeks.where('profileId').equals(profileId).toArray()
+  const history = await db.sets.where('profileId').equals(profileId).toArray()
+  const deloads = deloadWeekIds(weeks)
+  return {
       entry,
       profile,
       followsProfileId: (await db.programs.get(profileId))?.followsProfileId,
@@ -171,11 +168,32 @@ async function loadSession(): Promise<{ session?: SessionRow; people: Person[]; 
       ratings: await loadRatings(profileId),
       restrictions: await loadRestrictions(profileId),
       targets: targetsFor(profile.muscleTargets),
-      workouts: (await db.entries.where('profileId').equals(profileId).toArray()).map((e) => ({
-        groups: e.groups,
-        rating: e.rating,
-      })),
-    })
+      workouts: (await db.entries.where('profileId').equals(profileId).toArray())
+        .filter((e) => e.status !== 'planned')
+        .map((e) => ({ groups: e.groups, rating: e.rating })),
+  }
+}
+
+/**
+ * The workout going on now, or with `planId`, a day planned ahead: the same
+ * screen, for one person, with nothing to log yet.
+ */
+async function loadSession(planId?: string): Promise<{ session?: SessionRow; plan?: EntryRow; people: Person[]; gym?: Gym }> {
+  if (planId !== undefined) {
+    const plan = await db.entries.get(planId)
+    if (plan?.status !== 'planned') return { people: [] }
+    const person = await personFor(plan)
+    // A workout starts at the home gym unless picked otherwise, so that's what a plan is for.
+    return { plan, people: person ? [person] : [], gym: (await db.gyms.get('home')) ?? HOME_GYM }
+  }
+  const session = await activeSession()
+  if (!session) return { people: [] }
+  const entries = await db.entries.where('sessionId').equals(session.id).toArray()
+  const people: Person[] = []
+  for (const profileId of session.participants) {
+    const entry = entries.find((e) => e.profileId === profileId)
+    const person = entry && (await personFor(entry))
+    if (person) people.push(person)
   }
   // The gym row is seeded on launch; the built-in one covers the gap if it's ever missing.
   return { session, people, gym: (await db.gyms.get(session.gymId)) ?? HOME_GYM }
@@ -337,9 +355,15 @@ interface Toast {
   profileId: string
 }
 
-export function Session() {
+/** A day planned ahead, on the workout screen. */
+export function PlanWorkout() {
+  const { id = '' } = useParams()
+  return <Session key={id} planId={id} />
+}
+
+export function Session({ planId }: { planId?: string } = {}) {
   const navigate = useNavigate()
-  const data = useLiveQuery(loadSession, [])
+  const data = useLiveQuery(() => loadSession(planId), [planId])
   const now = useNow(1000, Boolean(data?.session))
   const [sheet, setSheet] = useState<SheetState>()
   // Sheets that open over the picker, so closing them goes back to it.
@@ -363,8 +387,17 @@ export function Session() {
   )
 
   if (!data) return null
-  const { session } = data
-  if (!session) {
+  const { session, plan } = data
+  if (planId !== undefined && !plan) {
+    return (
+      <>
+        <BackLink to="/" label="Home" />
+        <h1>Plan</h1>
+        <p className="muted">This plan has been started or thrown away.</p>
+      </>
+    )
+  }
+  if (!session && !plan) {
     return (
       <>
         <h1>Workout</h1>
@@ -377,7 +410,7 @@ export function Session() {
   }
 
   const order = views.map((v) => v.person.profile.id)
-  const active = views.find((v) => v.person.profile.id === session.activeProfileId) ?? views[0]
+  const active = views.find((v) => v.person.profile.id === session?.activeProfileId) ?? views[0]
   if (!active) return null
   const anyLogged = views.some((v) => v.logged.length > 0)
 
@@ -459,6 +492,7 @@ export function Session() {
         onPermanent={() => run(() => makeSwapPermanent(active!.person.entry.id, slot.slotId))}
         onRemove={() => run(() => removeAccessory(active!.person.entry.id, slot.slotId))}
         onToggle={(collapsed) => run(() => setCollapsed(active!.person.entry.id, slot.slotId, collapsed))}
+        planning={Boolean(plan)}
       />
     )
   }
@@ -485,38 +519,42 @@ export function Session() {
 
   return (
     <div className="session">
-      <div className="ptabs" role="tablist">
-        {views.map((v) => {
-          const on = v === active
-          const left = restLeft(v.person.entry, now)
-          return (
-            <button
-              key={v.person.profile.id}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              className={on ? 'ptab ptab-on' : 'ptab'}
-              style={{ '--person': v.person.profile.color } as CSSProperties}
-              onClick={() => run(() => setActiveProfile(session.id, v.person.profile.id))}
-            >
-              <span className="ptab-name">
-                <span className="grow">{v.person.profile.name}</span>
-                {left !== undefined && <RestRing left={left} total={v.person.entry.restSeconds} />}
-              </span>
-              <span className="ptab-bar" aria-hidden="true">
-                <span style={{ width: `${v.progress.total ? (v.progress.done / v.progress.total) * 100 : 0}%` }} />
-              </span>
-              <span className="small muted num">
-                {v.progress.done}/{v.progress.total}
-                {left !== undefined && (left > 0 ? ` · ${mmss(left)}` : ' · ready')}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+      {plan && <BackLink to="/" label="Home" />}
+      {session && (
+        <div className="ptabs" role="tablist">
+          {views.map((v) => {
+            const on = v === active
+            const left = restLeft(v.person.entry, now)
+            return (
+              <button
+                key={v.person.profile.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                className={on ? 'ptab ptab-on' : 'ptab'}
+                style={{ '--person': v.person.profile.color } as CSSProperties}
+                onClick={() => run(() => setActiveProfile(session.id, v.person.profile.id))}
+              >
+                <span className="ptab-name">
+                  <span className="grow">{v.person.profile.name}</span>
+                  {left !== undefined && <RestRing left={left} total={v.person.entry.restSeconds} />}
+                </span>
+                <span className="ptab-bar" aria-hidden="true">
+                  <span style={{ width: `${v.progress.total ? (v.progress.done / v.progress.total) * 100 : 0}%` }} />
+                </span>
+                <span className="small muted num">
+                  {v.progress.done}/{v.progress.total}
+                  {left !== undefined && (left > 0 ? ` · ${mmss(left)}` : ' · ready')}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       <div className="session-head">
         <div className="grow">
+          {plan && <span className="muted small">Planning {active.person.profile.name}'s </span>}
           <strong>{active.dayName}</strong>
           <span className="muted small">
             {' '}
@@ -525,7 +563,7 @@ export function Session() {
             {active.person.week?.type === 'tmTest' ? ' · TM test' : ''}
           </span>
         </div>
-        {views.length > 1 && (
+        {session && views.length > 1 && (
           <label className="toggle small">
             <input
               type="checkbox"
@@ -537,6 +575,11 @@ export function Session() {
         )}
       </div>
 
+      {plan && (
+        <p className="muted small">
+          Pick the accessories now. Weights are worked out when it starts, so a TM change before then still counts.
+        </p>
+      )}
       <RestBar entry={active.person.entry} now={now} onChange={(ends, secs) => run(() => setRest(active.person.entry.id, ends, secs))} />
       {error && <p className="error">{error}</p>}
 
@@ -611,41 +654,71 @@ export function Session() {
 
       <NotesField key={active.person.entry.id} entry={active.person.entry} />
 
-      <div className="session-foot">
-        <ConfirmButton
-          label="Finish workout"
-          confirmLabel="Tap again to finish"
-          onConfirm={() =>
-            run(async () => {
-              await finishSession(session.id)
-              navigate(`/sessions/${session.id}`, { replace: true })
-            })
-          }
-        />
-        {!active.logged.some((s) => !s.warmup) && (
-          <ConfirmButton
-            label={views.length > 1 ? `Skip ${active.person.profile.name}'s day` : `Skip ${active.dayName}`}
-            confirmLabel="Tap again to skip it"
-            onConfirm={() =>
+      {plan && (
+        <div className="session-foot">
+          <button
+            type="button"
+            className="btn btn-big"
+            onClick={() =>
               run(async () => {
-                if ((await skipEntry(active.person.entry.id)) === 'ended') navigate('/', { replace: true })
+                await startSession([{ profileId: plan.profileId, dayId: plan.dayId }])
+                navigate('/session', { replace: true })
               })
             }
-          />
-        )}
-        {!anyLogged && (
+          >
+            <Icon name="barbell" size="1.5rem" />
+            Start this workout
+          </button>
           <ConfirmButton
-            label="Cancel workout"
-            confirmLabel="Tap again to cancel"
+            label="Throw this plan away"
+            confirmLabel="Tap again to throw it away"
             onConfirm={() =>
               run(async () => {
-                await discardSession(session.id)
+                await discardPlan(plan.id)
                 navigate('/', { replace: true })
               })
             }
           />
-        )}
-      </div>
+        </div>
+      )}
+
+      {session && (
+        <div className="session-foot">
+          <ConfirmButton
+            label="Finish workout"
+            confirmLabel="Tap again to finish"
+            onConfirm={() =>
+              run(async () => {
+                await finishSession(session.id)
+                navigate(`/sessions/${session.id}`, { replace: true })
+              })
+            }
+          />
+          {!active.logged.some((s) => !s.warmup) && (
+            <ConfirmButton
+              label={views.length > 1 ? `Skip ${active.person.profile.name}'s day` : `Skip ${active.dayName}`}
+              confirmLabel="Tap again to skip it"
+              onConfirm={() =>
+                run(async () => {
+                  if ((await skipEntry(active.person.entry.id)) === 'ended') navigate('/', { replace: true })
+                })
+              }
+            />
+          )}
+          {!anyLogged && (
+            <ConfirmButton
+              label="Cancel workout"
+              confirmLabel="Tap again to cancel"
+              onConfirm={() =>
+                run(async () => {
+                  await discardSession(session.id)
+                  navigate('/', { replace: true })
+                })
+              }
+            />
+          )}
+        </div>
+      )}
 
       {toast && (
         <div className="toast toast-end" role="status">
@@ -809,6 +882,8 @@ function SlotCard(props: {
   /** "A1", for an accessory in a superset. */
   supersetLabel?: string
   onLeaveSuperset: () => void
+  /** A day planned ahead: the sets to see, nothing to log. */
+  planning?: boolean
 }) {
   const { view, slot } = props
   const profileId = view.person.profile.id
@@ -818,7 +893,9 @@ function SlotCard(props: {
   const warmedUp = here.some((s) => s.warmup)
   const progress = dayProgress([slot], view.logged)
   const finished = progress.total > 0 && progress.done >= progress.total
-  const collapsed = slotCollapsed(view.person.entry.collapsed?.[slot.slotId], progress)
+  const manual = view.person.entry.collapsed?.[slot.slotId]
+  // Planning is about the accessories: the main lifts start folded, to a line.
+  const collapsed = props.planning ? (manual ?? slot.role === 'main') : slotCollapsed(manual, progress)
   const programSlot = programSlotOf(view, slot.slotId)
   const programmed = programSlot?.exerciseId
   const swappedFrom = slot.role === 'main' && programmed && programmed !== slot.exerciseId ? programmed : undefined
@@ -875,10 +952,14 @@ function SlotCard(props: {
               {swappedFrom && ` · swapped from ${exerciseOf(swappedFrom)?.name ?? swappedFrom} today`}
             </span>
           </span>
-          <span className={finished ? 'slot-count slot-count-done' : 'slot-count'}>
-            {finished ? '✓ ' : ''}
-            {progress.done}/{progress.total}
-          </span>
+          {props.planning ? (
+            <span className="slot-count">{progress.total} sets</span>
+          ) : (
+            <span className={finished ? 'slot-count slot-count-done' : 'slot-count'}>
+              {finished ? '✓ ' : ''}
+              {progress.done}/{progress.total}
+            </span>
+          )}
         </button>
         {!collapsed && working.length === 0 && slot.role === 'main' && !swappedFrom && (
           <button type="button" className="btn btn-quiet btn-small" onClick={() => props.onSheet({ kind: 'swap', profileId, slotId: slot.slotId })}>
@@ -964,7 +1045,16 @@ function SlotCard(props: {
         </p>
       )}
       {collapsed ? (
-        <p className="slot-summary muted small">{doneLine || 'Nothing logged yet'}</p>
+        <p className="slot-summary muted small">
+          {props.planning ? (
+            <span className="num">{plannedSummary(slot, exercise)}</span>
+          ) : (
+            doneLine || 'Nothing logged yet'
+          )}
+        </p>
+      ) : props.planning ? (
+        // An accessory's sets × reps button above already says it all.
+        slot.role === 'main' && <PlannedSets view={view} slot={slot} exercise={exercise} />
       ) : (
         <SlotBody {...props} exercise={exercise} working={working} warmedUp={warmedUp} lastWeight={lastWeight} />
       )}
@@ -1038,6 +1128,45 @@ function SlotBody(
           />
         )
       })}
+    </>
+  )
+}
+
+/** "150×5 · 170×3 · 190×1+", or "4 × 6–8" when the weight is picked at the workout. */
+function plannedSummary(slot: PlannedSlot, exercise?: Exercise): string {
+  const sets = slot.sets.filter((s) => !s.skipped)
+  const first = sets[0]
+  if (!first) return ''
+  if (sets.every((s) => s.weight === undefined)) return `${sets.length} × ${targetText(first, exercise)}, weight picked on the day`
+  return sets.map((s) => `${weightText(s.weight, exercise)}×${targetText(s, exercise)}`).join(' · ')
+}
+
+/** A planned day's sets, to look at: logging waits for the workout. */
+function PlannedSets(props: { view: View; slot: PlannedSlot; exercise?: Exercise }) {
+  const { view, slot, exercise } = props
+  const nudged = slot.kind === 'range' ? view.person.entry.weights?.[slot.slotId] : undefined
+  return (
+    <>
+      {slot.missingTm && (
+        <p className="muted small">
+          Set a {exerciseOf(slot.tmExerciseId ?? slot.exerciseId)?.name} TM on{' '}
+          <Link to={`/profiles/${view.person.profile.id}`}>{view.person.profile.name}'s profile</Link> to plan this lift.
+        </p>
+      )}
+      {slot.warmups.length > 0 && (
+        <p className="muted small no-margin">Warm-up: {slot.warmups.map((w) => `${w.weight}×${w.reps}`).join(' · ')}</p>
+      )}
+      {slot.sets.map((planned, index) => (
+        <div key={index} className="set set-plan">
+          <span className="set-num">{index + 1}</span>
+          <span className="grow">
+            {weightText(nudged ?? planned.weight, exercise)} × {targetText(planned, exercise)}
+          </span>
+          {planned.progression && <span className="badge badge-star">1+</span>}
+          {planned.tmTest && <span className="badge">test</span>}
+          {planned.unloadable && <span className="badge badge-warn">over plate limit</span>}
+        </div>
+      ))}
     </>
   )
 }

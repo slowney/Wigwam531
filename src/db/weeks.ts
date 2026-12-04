@@ -224,8 +224,9 @@ export function expectedWave(weeks: ReadonlyArray<WeekRow>, program: Program): n
 }
 
 export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
-  await db.transaction('rw', [db.weeks, db.trainingMaxes, db.programs], async () => {
+  await db.transaction('rw', [db.weeks, db.trainingMaxes, db.programs, db.entries], async () => {
     for (const start of starts) {
+      await dropPlans(start.profileId, db)
       const current = await currentWeek(start.profileId, db)
       if (current) {
         const program = await loadProgram(start.profileId, db)
@@ -292,7 +293,8 @@ function checkedDeload(choice: DeloadChoice, program: Program): DeloadChoice {
 export async function canChangeDeload(week: WeekRow, db: WigwamDb = defaultDb): Promise<boolean> {
   if (week.type !== 'deload' || !week.deload || week.endedAt !== undefined) return false
   if (Object.keys(week.days).length > 0) return false
-  if ((await db.entries.where('weekId').equals(week.id).count()) > 0) return false
+  // A plan isn't under way: it's dropped if the days change.
+  if ((await db.entries.where('weekId').equals(week.id).filter((e) => e.status !== 'planned').count()) > 0) return false
   return (await db.sets.where('weekId').equals(week.id).count()) === 0
 }
 
@@ -305,7 +307,18 @@ export async function setDeloadChoice(weekId: string, choice: DeloadChoice, db: 
     const program = await loadProgram(week.profileId, db)
     if (!program) return
     await db.weeks.update(weekId, { deload: checkedDeload(choice, program) })
+    // Plans were made for the days and preset as they were.
+    await dropPlans(week.profileId, db)
   })
+}
+
+/** Deletes a person's plans: those for a week that's over, or days that are no longer the same. */
+async function dropPlans(profileId: string, db: WigwamDb): Promise<void> {
+  await db.entries
+    .where('profileId')
+    .equals(profileId)
+    .filter((e) => e.status === 'planned')
+    .delete()
 }
 
 /** Whether this person is in the workout going on now. */
@@ -325,11 +338,12 @@ export async function restartWeek(
   db: WigwamDb = defaultDb,
   now = Date.now(),
 ): Promise<'startWeek' | 'fresh'> {
-  return db.transaction('rw', [db.weeks, db.trainingMaxes, db.sessions], async () => {
+  return db.transaction('rw', [db.weeks, db.trainingMaxes, db.sessions, db.entries], async () => {
     const week = await db.weeks.get(weekId)
     if (!week || week.restartedAt !== undefined) throw new Error('That week has already been restarted.')
     if ((await currentWeek(week.profileId, db))?.id !== week.id) throw new Error('Only the current week can be restarted.')
     if (await inWorkout(week.profileId, db)) throw new Error('Finish or cancel the workout first.')
+    await dropPlans(week.profileId, db)
     await db.weeks.update(week.id, { restartedAt: now, endedAt: week.endedAt ?? now })
     const previous = (await loadWeeks(week.profileId, db)).at(-1)
     if (!previous) {

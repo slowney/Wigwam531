@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { HOME_GYM } from '../../data/gym.ts'
 import { findScheme } from '../../data/schemes.ts'
 import { db } from '../../db/db.ts'
 import { loadProgram, loadTms } from '../../db/profiles.ts'
-import { activeSession } from '../../db/sessions.ts'
+import { activeSession, loadPlans, planDay } from '../../db/sessions.ts'
 import {
   canChangeDeload,
   endWeek,
@@ -24,7 +24,7 @@ import { BackupReminder } from '../BackupPrompt.tsx'
 import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
 import { LineUpCard, RestartCard } from '../components/WeekPlace.tsx'
-import { accessoryText } from '../format.ts'
+import { accessoryText, plannedLine } from '../format.ts'
 
 const STATUS_LABEL: Record<DayStatus, string> = { pending: 'To do', done: 'Done', skipped: 'Skipped' }
 
@@ -47,6 +47,7 @@ function setsText(slot: PlannedSlot): string {
 
 export function WeekView() {
   const { id = '' } = useParams()
+  const navigate = useNavigate()
   const data = useLiveQuery(async () => {
     const profile = await db.profiles.get(id)
     if (!profile) return { profile }
@@ -65,6 +66,7 @@ export function WeekView() {
       tms: await loadTms(id),
       written: await loadProgram(id),
       canChangeDeload: overview.week ? await canChangeDeload(overview.week) : false,
+      plans: overview.week ? await loadPlans(id, overview.week.id) : {},
       inWorkout: (await activeSession())?.participants.includes(id) ?? false,
       weeks: await db.weeks.where('profileId').equals(id).toArray(),
       history: await db.sets.where('profileId').equals(id).toArray(),
@@ -125,6 +127,7 @@ export function WeekView() {
 
       {program.days.map((day) => {
         const status = week ? statusOf(weekState(week), day.id) : 'pending'
+        const planned = data.plans?.[day.id]
         const plan = planEntry({
           program,
           dayId: day.id,
@@ -160,15 +163,27 @@ export function WeekView() {
               </div>
             ))}
             <p className="muted small day-slot">
-              Accessories:{' '}
-              {week?.deload?.style === 'forever'
-                ? 'band and stability work, two sets each'
-                : `${accessoryText(day, findExercise)}${week?.deload ? ', lighter, two sets each' : ''}`}
+              {planned && status === 'pending'
+                ? plannedLine(planned.accessories, findExercise)
+                : `Accessories: ${
+                    week?.deload?.style === 'forever'
+                      ? 'band and stability work, two sets each'
+                      : `${accessoryText(day, findExercise)}${week?.deload ? ', lighter, two sets each' : ''}`
+                  }`}
             </p>
             {!complete && status === 'pending' && (
-              <button type="button" className="btn btn-quiet btn-small" onClick={() => void setStatus(day.id, 'skipped')}>
-                Skip this day
-              </button>
+              <div className="swap-row">
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-small"
+                  onClick={() => void planDay(profile.id, day.id).then((entryId) => navigate(`/plan/${entryId}`))}
+                >
+                  {planned ? 'Edit plan' : 'Plan'}
+                </button>
+                <button type="button" className="btn btn-quiet btn-small" onClick={() => void setStatus(day.id, 'skipped')}>
+                  Skip this day
+                </button>
+              </div>
             )}
             {!complete && status === 'skipped' && (
               <button type="button" className="btn btn-quiet btn-small" onClick={() => void setStatus(day.id, 'pending')}>

@@ -133,9 +133,13 @@ export interface SessionRow {
   rotate: boolean
 }
 
-/** One person's part of a session. */
+/**
+ * One person's part of a session. A day planned ahead is an entry too, with
+ * status 'planned' and no session yet: starting that day picks it up.
+ */
 export interface EntryRow {
   id: string
+  /** Empty while the entry is only a plan. */
   sessionId: string
   profileId: string
   weekId: string
@@ -162,7 +166,9 @@ export interface EntryRow {
   notes?: string
   /** How the whole workout felt, asked for at the end. */
   rating?: Stars
-  status: 'active' | 'done' | 'empty'
+  status: 'active' | 'done' | 'empty' | 'planned'
+  /** When it was planned ahead, if it was: cancelling the workout makes it a plan again. */
+  plannedAt?: number
 }
 
 /**

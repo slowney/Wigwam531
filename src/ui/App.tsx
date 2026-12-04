@@ -16,7 +16,7 @@ import { ProfileDetail } from './screens/ProfileDetail.tsx'
 import { ProfileEdit } from './screens/ProfileEdit.tsx'
 import { Profiles } from './screens/Profiles.tsx'
 import { Progress } from './screens/Progress.tsx'
-import { Session } from './screens/Session.tsx'
+import { PlanWorkout, Session } from './screens/Session.tsx'
 import { SessionSummary } from './screens/SessionSummary.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { StartWeek } from './screens/StartWeek.tsx'
@@ -82,6 +82,7 @@ export function App() {
             <Route path="/" element={<Home />} />
             <Route path="/workout" element={<StartWorkout />} />
             <Route path="/session" element={<Session />} />
+            <Route path="/plan/:id" element={<PlanWorkout />} />
             <Route path="/sessions/:id" element={<SessionSummary />} />
             <Route path="/start-week" element={<StartWeek />} />
             <Route path="/progress" element={<Progress />} />

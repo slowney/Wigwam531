@@ -24,6 +24,7 @@ writing code.
 - Supersets (accessories only), skipping a day, and goals (target e1RMs with on-plan and at-your-pace estimates) are built and checked in the preview, waiting on real use.
 - 5/3/1 deloads (Forever / 40/50/60 / 3 × 10 styles, 2–4 days, preset accessories) are built and checked in the preview, waiting on a real deload week.
 - Restart this week (undo Start Week), Line up (cycle week and next day) and the Start Week cycle picker are built and checked in the preview, waiting on real use.
+- Planning a day ahead (Plan on Home and the week page) is built and checked in the preview, waiting on real use.
 - **Demo data:** in the dev build only, Progress has "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules
@@ -100,6 +101,7 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Day focus.** Accessory suggestions lean toward a day's muscles (`dayFocus` in `src/engine/program.ts`): from the first main lift unless set by hand. It orders, never hides.
 - **Supersets** live on the workout entry as lists of accessory pick ids. `setOrder` / `nextSet` go round by round, and `backToBack` decides when there's no rest. Groups store them by item position.
 - **5/3/1 deloads** store only the style and day count on the week (`WeekRow.deload`). `weekProgram` in `src/engine/deload.ts` works out that week's days (folded ids like "d3+d4", no supplemental), so anything that lists or finds a week's days goes through `programFor` / `loadWeekProgram`, and history lookups use `findDay`.
+- **Plans** are entries with status `planned` and an empty `sessionId` (`planDay` in `src/db/sessions.ts`); `startSession` adopts them. Anything reading a person's entries must skip `planned` ones unless it wants plans, and anything that loops over "everyone in this session" must not run for an empty `sessionId`.
 - **Restarted weeks** (`restartedAt`) stay in the table so their sets keep a home, but they don't count. Read a person's weeks with `loadWeeks` / `currentWeek` or filter with `liveWeeks`, except for deload ids (`deloadWeekIds` takes every week, so a restarted deload's light sets still never carry over). A week's `wave` puts it on a cycle week by hand; `waveIndex` counts on from it.
 - **Goals** are target e1RMs on the profile (`goals`); the forecasts are worked out in `src/engine/goals.ts` every time they're shown.
 - **Followers.** Partners follow the leader's program with their own TMs, and can override individual slots.

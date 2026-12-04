@@ -182,6 +182,14 @@ Picked at Start Week instead of a normal week.
   - Starting accessories can be removed, swapped or resized like any other. Deload sets are never PRs, never what a working weight carries over from, and never what an accessory's sets × reps are remembered as. Weekly muscle targets are off that week.
   - The week stores only the choice (`WeekRow.deload`); its days and sets are worked out from it.
 
+### Planning a day ahead
+
+- **Plan** on Home's Today list and on each to-do day of the week page opens that day on the workout screen in planning mode: main lifts folded to a line (they can still be swapped), accessories fully editable (suggestions, Fill all, groups, sets × reps, supersets). Nothing can be logged.
+- A plan is an entry with status `planned` and no session. Only choices are stored; weights are worked out when it's shown, so a TM change before the workout still counts.
+- Starting that day (from Home, Start workout, or the plan's own Start button) picks the plan up, for each person in a group workout. Cancelling that workout makes it a plan again.
+- Home shows "Planned: …" under the day; the week page shows it in place of the accessory summary.
+- A plan doesn't lock a deload's style or days, but changing them drops the plans. Start Week and Restart this week drop plans too. Plans aren't remembered as sets × reps until they're done.
+
 ### Restarting a week and lining up
 
 - **Restart this week** (week page) undoes Start Week. The week is set aside (`restartedAt`), the TM changes Start Week made are deleted, and the week before is current again so Start Week can run again. Week 1 just starts over. Workouts logged in a restarted week stay in history (charts, PRs, the workout list) but don't count for that week's volume, recap, TM changes, cycle place or build-up.
