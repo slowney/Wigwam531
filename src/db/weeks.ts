@@ -2,6 +2,7 @@ import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { weekRecap, type WeekRecap } from '../engine/metrics.ts'
 import { deloadDayOptions, isFiveThreeOne, weekProgram, type DeloadChoice, type DeloadStyle } from '../engine/deload.ts'
+import { maxResults } from '../engine/maxout.ts'
 import { cycleWeeks, waveIndex, type WeekType } from '../engine/plan.ts'
 import { requiredTms, type Program, type ProgramDay } from '../engine/program.ts'
 import {
@@ -185,6 +186,7 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
     weekType: week.type,
     tms,
     results: week.type === 'tmTest' ? tmTestReps(thisWeek) : progressionReps(thisWeek),
+    maxes: maxResults(thisWeek),
     // Weeks run in order, so every other week's 1+ sets came earlier.
     previous: progressionReps(sets.filter((s) => s.weekId !== week.id)),
     tables: (id) => profile?.progressionTables?.[id] ?? defaultTable(findExercise(id)?.region ?? 'upper'),

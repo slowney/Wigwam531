@@ -80,10 +80,25 @@ describe('Start Week TM proposals', () => {
     )
   })
 
-  it('keeps a TM that passes its test and lowers one that fails', () => {
-    const p = propose({ weekType: 'tmTest', results: { 'bench-press': 4, squat: 2 } })
+  it('passes a TM test at 5 reps, holds at 3-4 with the lower TM offered, lowers under 3', () => {
+    const p = propose({ weekType: 'tmTest', results: { 'bench-press': 5, 'overhead-press': 4, squat: 2 } })
     expect(p['bench-press']).toMatchObject({ proposed: 225, reason: 'tmTestPassed' })
+    expect(p['overhead-press']).toMatchObject({ proposed: 135, reason: 'tmTestBorderline', resetTo: 120 }) // 121.5
     expect(p['squat']).toMatchObject({ proposed: 250, reason: 'tmTestFailed' }) // 90% of 275 = 247.5
+  })
+
+  it('lets a 1RM day bring a TM down, never up', () => {
+    // 290 × 0.9 = 261, rounded down to 260: under 275, so it comes down.
+    // 400 backs the 315 deadlift up, but a raise is the program's job.
+    // Bench did its 1+ set too (+5 to 230), but 90% of a 240 single is lower still.
+    const p = propose({
+      results: { 'bench-press': 3 },
+      maxes: { squat: 290, deadlift: 400, 'bench-press': 240 },
+    })
+    expect(p['squat']).toMatchObject({ proposed: 260, reason: 'maxTestLowered', max: 290 })
+    expect(p['deadlift']).toMatchObject({ proposed: 315, reason: 'maxTestHeld', max: 400 })
+    expect(p['bench-press']).toMatchObject({ proposed: 215, reason: 'maxTestLowered' }) // 216 down to 215
+    expect(p['overhead-press']).toMatchObject({ reason: 'skipped' })
   })
 })
 

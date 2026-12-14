@@ -295,6 +295,14 @@ From the list after Phase 6. Built:
 
 **Done when:** a real deload week on BBB, in whichever style and number of days.
 
+## 1RM days and the TM test pass mark
+
+- Make any day's T1 / main lift a build-up to three singles at a target (best recent e1RM, or a goal).
+- A 1RM day can only lower the TM.
+- The TM test passes at 5 reps; 3–4 holds with a warning.
+
+**Done when:** a real 1RM day in the garage, and the Start Week that follows it.
+
 ## Planning a day ahead
 
 - Plan any to-do day this week: accessories and swaps chosen ahead, the workout starts with them.

@@ -34,6 +34,7 @@ import {
   setCollapsed,
   setEntryNotes,
   setFromPlan,
+  setMaxOut,
   setRest,
   setRotate,
   applyAccessoryGroup,
@@ -47,6 +48,7 @@ import {
   updateAccessory,
   updateSet,
 } from '../../db/sessions.ts'
+import { drivesTm } from '../../engine/maxout.ts'
 import { waveIndex, type PlannedSet, type PlannedSlot } from '../../engine/plan.ts'
 import { rankGroups } from '../../engine/groups.ts'
 import {
@@ -141,6 +143,8 @@ export interface View {
   focus: FocusState
   restrictions: Restriction[]
   lastDone: Map<string, number>
+  /** Main slots that can be made a 1RM day today: the TM-driving lift, on a normal week. */
+  maxable: Set<string>
   /** The next pending day, if it's hard on the lower back. */
   backDayNext?: string
 }
@@ -209,6 +213,7 @@ function viewOf(person: Person, gym: Gym, now: number): View {
       swaps: today ? person.entry.swaps : {},
       accessories: today ? person.entry.accessories : [],
       skips: today ? person.entry.skips : undefined,
+      maxOut: today ? person.entry.maxOut : undefined,
       weekType: person.week?.type ?? 'normal',
       ...(person.week?.type === 'deload' && person.week.deload ? { deloadStyle: person.week.deload.style } : {}),
       deloadWeeks: deloadWeekIds(person.weeks),
@@ -276,6 +281,11 @@ function viewOf(person: Person, gym: Gym, now: number): View {
     focus,
     restrictions: activeRestrictions(person.restrictions, now),
     lastDone,
+    maxable: new Set(
+      person.week?.type === 'normal'
+        ? (programDay?.mains ?? []).filter((m) => drivesTm(findScheme(m.schemeId))).map((m) => m.id)
+        : [],
+    ),
     backDayNext: nextDay && hardOnBack ? dayLabel(nextDay, findExercise) : undefined,
   }
 }
@@ -346,6 +356,7 @@ type SheetState =
   | { kind: 'accessory'; profileId: string }
   | { kind: 'resize'; profileId: string; slotId: string }
   | { kind: 'superset'; profileId: string; slotId: string }
+  | { kind: 'goal'; profileId: string; slotId: string }
   | { kind: 'saveGroup'; profileId: string }
 
 interface Toast {
@@ -493,6 +504,7 @@ export function Session({ planId }: { planId?: string } = {}) {
         onRemove={() => run(() => removeAccessory(active!.person.entry.id, slot.slotId))}
         onToggle={(collapsed) => run(() => setCollapsed(active!.person.entry.id, slot.slotId, collapsed))}
         planning={Boolean(plan)}
+        onMaxOut={(choice) => run(() => setMaxOut(active!.person.entry.id, slot.slotId, choice))}
       />
     )
   }
@@ -884,6 +896,8 @@ function SlotCard(props: {
   onLeaveSuperset: () => void
   /** A day planned ahead: the sets to see, nothing to log. */
   planning?: boolean
+  /** Makes this lift a 1RM day for today, or puts it back (undefined). */
+  onMaxOut: (choice: { goal?: number } | undefined) => void
 }) {
   const { view, slot } = props
   const profileId = view.person.profile.id
@@ -906,6 +920,7 @@ function SlotCard(props: {
   if (slot.role === 'accessory') {
     meta = `${props.supersetLabel ? `${props.supersetLabel} · ` : ''}${pick?.pinned ? 'Pinned accessory' : 'Accessory'}`
   }
+  else if (slot.maxOut) meta = `${slot.tier} · 1RM day · aiming at ${slot.maxOut.target}`
   else if (slot.kind === 'range') meta = `${slot.tier}`
   else if (slot.missingTm) meta = `${slot.tier} · no TM entered`
   else {
@@ -981,6 +996,37 @@ function SlotCard(props: {
             </button>
           )}
           <ConfirmButton small label="Make permanent" confirmLabel="Tap again to keep it" onConfirm={props.onPermanent} />
+        </div>
+      )}
+      {!collapsed && slot.maxOut && (
+        <div className="swap-row">
+          <button
+            type="button"
+            className="btn btn-quiet btn-small"
+            onClick={() => props.onSheet({ kind: 'goal', profileId, slotId: slot.slotId })}
+          >
+            {slot.maxOut.goal !== undefined
+              ? `Goal ${slot.maxOut.goal}`
+              : slot.maxOut.best !== undefined
+                ? `Best e1RM ${slot.maxOut.target}`
+                : `From TM: ${slot.maxOut.target}`}{' '}
+            · Set a goal
+          </button>
+          {working.length === 0 && (
+            <button type="button" className="btn btn-quiet btn-small" onClick={() => props.onMaxOut(undefined)}>
+              Back to normal sets
+            </button>
+          )}
+        </div>
+      )}
+      {!collapsed && !slot.maxOut && working.length === 0 && view.maxable.has(slot.slotId) && (
+        <div className="swap-row">
+          <ConfirmButton
+            small
+            label="Make this a 1RM day"
+            confirmLabel="Tap again: build up to a max"
+            onConfirm={() => props.onMaxOut({})}
+          />
         </div>
       )}
       {!collapsed && pick && (
@@ -1098,11 +1144,16 @@ function SlotBody(
         // is ready to log out of order. The main lifts keep their order.
         const ready = isNext || (slot.role === 'accessory' && index === firstOpen)
         // A weight nudged with ± wins until a set is logged at it.
+        const attempt = planned.maxOut === 'attempt'
         const prefill =
-          slot.kind === 'range' ? (view.person.entry.weights?.[slot.slotId] ?? lastWeight ?? planned.weight) : planned.weight
+          slot.kind === 'range'
+            ? (view.person.entry.weights?.[slot.slotId] ?? lastWeight ?? planned.weight)
+            : attempt
+              ? (view.person.entry.weights?.[slot.slotId] ?? planned.weight)
+              : planned.weight
         const load = exercise?.load
         const nudge =
-          ready && slot.kind === 'range' && prefill !== undefined && load
+          ready && (slot.kind === 'range' || attempt) && prefill !== undefined && load
             ? { down: previousLoad(prefill, load, props.gym), up: nextLoad(prefill, load, props.gym) }
             : undefined
         return (
@@ -1200,6 +1251,7 @@ function SetLine(props: {
     <>
       {planned.progression && <span className="badge badge-star">1+</span>}
       {planned.tmTest && <span className="badge">test</span>}
+      {planned.maxOut === 'attempt' && <span className="badge badge-star">attempt</span>}
       {planned.unloadable && <span className="badge badge-warn">over plate limit</span>}
     </>
   )
@@ -1222,7 +1274,11 @@ function SetLine(props: {
           </strong>
           {logged.rpe !== undefined && <span className="muted"> @{logged.rpe}</span>}
           {logged.note && <span className="muted"> ✎</span>}
-          {short && <span className="small warn-text"> of {targetText(planned, exercise)}</span>}
+          {short && (
+            <span className="small warn-text">
+              {planned.maxOut === 'attempt' ? ' missed' : ` of ${targetText(planned, exercise)}`}
+            </span>
+          )}
         </span>
         {flags}
         {props.pr && (
@@ -1324,10 +1380,16 @@ function SetLine(props: {
     } else if (quick.length > 3) below = buttons
     else controls = buttons
   } else {
-    controls = (
+    // A missed 1RM attempt is just missed: no reps to pick.
+    const attempt = planned.maxOut === 'attempt'
+    const buttons = (
       <>
         {exercise?.unit !== 'seconds' && (
-          <button type="button" className="btn btn-quiet miss-btn" onClick={props.onMissed}>
+          <button
+            type="button"
+            className="btn btn-quiet miss-btn"
+            onClick={attempt ? () => props.onQuick(0) : props.onMissed}
+          >
             Missed
           </button>
         )}
@@ -1336,6 +1398,35 @@ function SetLine(props: {
         </button>
       </>
     )
+    if (props.nudge) {
+      // − / + and Missed / ✓ share the line under the weight, each its own share of it.
+      const { down, up, set } = props.nudge
+      controls = (
+        <>
+          <span className="nudge">
+            <button
+              type="button"
+              className="btn btn-quiet nudge-btn"
+              aria-label={down !== undefined ? `Lighter: ${down}` : 'Nothing lighter'}
+              disabled={down === undefined}
+              onClick={() => down !== undefined && set(down)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet nudge-btn"
+              aria-label={up !== undefined ? `Heavier: ${up}` : 'Nothing heavier'}
+              disabled={up === undefined}
+              onClick={() => up !== undefined && set(up)}
+            >
+              +
+            </button>
+          </span>
+          {buttons}
+        </>
+      )
+    } else controls = buttons
   }
 
   return (
@@ -1346,6 +1437,40 @@ function SetLine(props: {
       {controls}
       {below}
     </div>
+  )
+}
+
+/**
+ * A 1RM day's target: the best recent e1RM unless a goal is set. Every set
+ * of the day is worked out from it, so changing it moves them all.
+ */
+function GoalSheet(props: {
+  title: string
+  maxOut: NonNullable<PlannedSlot['maxOut']>
+  onClose: () => void
+  onSave: (goal: number | undefined) => void
+}) {
+  const [goal, setGoal] = useState(props.maxOut.target)
+  return (
+    <Sheet title={`${props.title}: 1RM goal`} onClose={props.onClose}>
+      <p className="muted small">
+        {props.maxOut.best !== undefined
+          ? `Best e1RM in the last 12 weeks: ${Math.round(props.maxOut.best)}.`
+          : 'No recent e1RM, so it starts from the TM.'}{' '}
+        The build-up and attempts are worked out from the goal; the last attempt is the goal itself.
+      </p>
+      <Stepper label="Goal" value={goal} onChange={setGoal} min={45} step={5} format={(v) => `${v} lb`} />
+      <div className="row">
+        <button type="button" className="btn btn-big" onClick={() => props.onSave(goal)}>
+          Save
+        </button>
+        {props.maxOut.goal !== undefined && props.maxOut.best !== undefined && (
+          <button type="button" className="btn btn-quiet" onClick={() => props.onSave(undefined)}>
+            Use best e1RM
+          </button>
+        )}
+      </div>
+    </Sheet>
   )
 }
 
@@ -1477,6 +1602,22 @@ function SessionSheet(props: {
     )
   }
 
+  if (sheet.kind === 'goal') {
+    if (!slot.maxOut) return null
+    return (
+      <GoalSheet
+        title={exercise?.name ?? slot.exerciseId}
+        maxOut={slot.maxOut}
+        onClose={props.onClose}
+        onSave={(goal) =>
+          setMaxOut(entry.id, slot.slotId, goal === undefined ? {} : { goal })
+            .then(props.onClose)
+            .catch((e: unknown) => props.onError((e as Error).message))
+        }
+      />
+    )
+  }
+
   if (sheet.kind === 'resize') {
     const pick = entry.accessories.find((a) => a.id === slot.slotId)
     if (!pick) return null
@@ -1497,7 +1638,12 @@ function SessionSheet(props: {
   const working = view.logged.filter((s) => s.slotId === slot.slotId && !s.warmup)
   const logged = working.find((s) => s.index === sheet.index)
   const lastWeight = working.length ? working[working.length - 1]!.weight : undefined
-  const prefill = slot.kind === 'range' ? (entry.weights?.[slot.slotId] ?? lastWeight ?? planned.weight) : planned.weight
+  const prefill =
+    slot.kind === 'range'
+      ? (entry.weights?.[slot.slotId] ?? lastWeight ?? planned.weight)
+      : planned.maxOut === 'attempt'
+        ? (entry.weights?.[slot.slotId] ?? planned.weight)
+        : planned.weight
   const title = `${exercise?.name ?? ''} · set ${sheet.index + 1}`
 
   if (sheet.kind === 'reps' && prefill !== undefined) {

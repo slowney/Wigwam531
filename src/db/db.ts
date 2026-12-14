@@ -48,7 +48,7 @@ export interface ProgramRow {
   updatedAt: number
 }
 
-export type TmChangeReason = 'start' | 'progression' | 'manual' | 'reset' | 'tmTest'
+export type TmChangeReason = 'start' | 'progression' | 'manual' | 'reset' | 'tmTest' | 'maxTest'
 
 /** TM history. The latest row per lift is the current TM. */
 export interface TrainingMaxRow {
@@ -161,6 +161,8 @@ export interface EntryRow {
   skips?: Record<string, number[]>
   /** Accessories done back to back today: lists of pick ids, in round order (see `setOrder`). */
   supersets?: string[][]
+  /** Main lifts made a 1RM day today, by slot id, with the lifter's goal if they set one (see maxout.ts). */
+  maxOut?: Record<string, { goal?: number }>
   /** Exercises folded or opened by hand, by slot id. Saved so a reload looks the same. */
   collapsed?: Record<string, boolean>
   notes?: string
@@ -198,6 +200,8 @@ export interface SetRow {
   amrap: boolean
   progression: boolean
   tmTest: boolean
+  /** A 1RM day's set: the build-up or an attempt. */
+  maxOut?: 'build' | 'attempt'
   tmExerciseId?: string
   tm?: number
   weight: number

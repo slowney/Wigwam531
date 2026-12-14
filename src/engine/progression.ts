@@ -1,7 +1,7 @@
 import type { WeekType } from './plan.ts'
 import { slotTmId, type Program } from './program.ts'
 import type { SchemeLookup } from './schemes.ts'
-import { TM_TEST_PASS_REPS } from './schemes.ts'
+import { TM_TEST_BORDERLINE_REPS, TM_TEST_PASS_REPS } from './schemes.ts'
 import type { Exercise } from './types.ts'
 import { DEFAULT_ROUNDING, percentOf, type Rounding } from './weights.ts'
 
@@ -51,7 +51,13 @@ export type TmReason =
   | 'skipped'
   | 'deload'
   | 'tmTestPassed'
+  /** Three or four at 100%: the TM holds, with the lower one offered as a reset. */
+  | 'tmTestBorderline'
   | 'tmTestFailed'
+  /** A 1RM day's best single says the TM is too high: 90% of it. */
+  | 'maxTestLowered'
+  /** A 1RM day's best single backs the TM up. Raises are the program's job, so it holds. */
+  | 'maxTestHeld'
 
 export interface TmProposal {
   exerciseId: string
@@ -62,6 +68,8 @@ export interface TmProposal {
   reps?: number
   /** A reset offered alongside the proposal, never pre-applied. */
   resetTo?: number
+  /** The best single on a 1RM day this week. */
+  max?: number
 }
 
 export interface ProposalInput {
@@ -83,6 +91,8 @@ export interface ProposalInput {
   cycles?: Readonly<Record<string, { last: boolean; made?: boolean }>>
   /** The step a cycle-run TM takes (see `cycleStep`). */
   cycleStep?: (exerciseId: string) => number
+  /** The best single made on a 1RM day this week, by TM (see `maxResults`). */
+  maxes?: Readonly<Record<string, number>>
 }
 
 /** Classic 5/3/1: +5 lb a cycle on upper-body lifts, +10 on lower. */
@@ -96,34 +106,49 @@ const STALL_REPS = 1
 export function proposeTmChanges(input: ProposalInput): TmProposal[] {
   const rounding = input.rounding ?? DEFAULT_ROUNDING
   return Object.entries(input.tms).map(([exerciseId, current]): TmProposal => {
-    const reps = input.results[exerciseId]
-    const lowered = percentOf(current, 90, rounding)
-
-    if (input.weekType === 'deload') return { exerciseId, current, proposed: current, reason: 'deload' }
-    const cycle = input.cycles?.[exerciseId]
-    if (cycle && input.weekType === 'normal') {
-      if (!cycle.last) return { exerciseId, current, proposed: current, reason: 'midCycle' }
-      if (cycle.made === undefined) return { exerciseId, current, proposed: current, reason: 'skipped' }
-      if (!cycle.made) return { exerciseId, current, proposed: current, reason: 'cycleMissed' }
-      return { exerciseId, current, proposed: current + input.cycleStep!(exerciseId), reason: 'cycle' }
+    const proposal = programProposal(input, exerciseId, current, rounding)
+    const max = input.maxes?.[exerciseId]
+    if (max === undefined) return proposal
+    // A 1RM day only ever brings the TM down: rounded down, so the TM
+    // never lands above 90% of a single actually made.
+    const fromMax = percentOf(max, 90, { step: rounding.step, mode: 'down' })
+    if (fromMax < Math.min(current, proposal.proposed)) {
+      return { exerciseId, current, proposed: fromMax, reason: 'maxTestLowered', max }
     }
-    if (reps === undefined) return { exerciseId, current, proposed: current, reason: 'skipped' }
-
-    if (input.weekType === 'tmTest') {
-      // Failing the test is a direct measurement, so the lower TM is
-      // pre-filled. Passing it means the TM is right where it is.
-      return reps >= TM_TEST_PASS_REPS
-        ? { exerciseId, current, proposed: current, reason: 'tmTestPassed', reps }
-        : { exerciseId, current, proposed: lowered, reason: 'tmTestFailed', reps }
-    }
-
-    const proposed = current + increaseFor(reps, input.tables(exerciseId))
-    const last = input.previous[exerciseId]
-    if (reps <= STALL_REPS && last !== undefined && last <= STALL_REPS) {
-      return { exerciseId, current, proposed, reason: 'stall', reps, resetTo: lowered }
-    }
-    return { exerciseId, current, proposed, reason: 'progression', reps }
+    return proposal.reason === 'skipped' ? { ...proposal, reason: 'maxTestHeld', max } : { ...proposal, max }
   })
+}
+
+function programProposal(input: ProposalInput, exerciseId: string, current: number, rounding: Rounding): TmProposal {
+  const reps = input.results[exerciseId]
+  const lowered = percentOf(current, 90, rounding)
+
+  if (input.weekType === 'deload') return { exerciseId, current, proposed: current, reason: 'deload' }
+  const cycle = input.cycles?.[exerciseId]
+  if (cycle && input.weekType === 'normal') {
+    if (!cycle.last) return { exerciseId, current, proposed: current, reason: 'midCycle' }
+    if (cycle.made === undefined) return { exerciseId, current, proposed: current, reason: 'skipped' }
+    if (!cycle.made) return { exerciseId, current, proposed: current, reason: 'cycleMissed' }
+    return { exerciseId, current, proposed: current + input.cycleStep!(exerciseId), reason: 'cycle' }
+  }
+  if (reps === undefined) return { exerciseId, current, proposed: current, reason: 'skipped' }
+
+  if (input.weekType === 'tmTest') {
+    // Failing the test is a direct measurement, so the lower TM is
+    // pre-filled. Passing it means the TM is right where it is.
+    if (reps >= TM_TEST_PASS_REPS) return { exerciseId, current, proposed: current, reason: 'tmTestPassed', reps }
+    if (reps >= TM_TEST_BORDERLINE_REPS) {
+      return { exerciseId, current, proposed: current, reason: 'tmTestBorderline', reps, resetTo: lowered }
+    }
+    return { exerciseId, current, proposed: lowered, reason: 'tmTestFailed', reps }
+  }
+
+  const proposed = current + increaseFor(reps, input.tables(exerciseId))
+  const last = input.previous[exerciseId]
+  if (reps <= STALL_REPS && last !== undefined && last <= STALL_REPS) {
+    return { exerciseId, current, proposed, reason: 'stall', reps, resetTo: lowered }
+  }
+  return { exerciseId, current, proposed, reason: 'progression', reps }
 }
 
 export interface DoubleProgression {

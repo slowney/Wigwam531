@@ -1,6 +1,7 @@
 // Rules for one workout: today's swaps, which set is next, who lifts next on
 // a shared bar, how long to rest, carried-over working weights, and PRs.
 import {
+  flagUnloadable,
   planAccessory,
   planDay,
   weeksRunKey,
@@ -11,6 +12,7 @@ import {
   type WeekType,
 } from './plan.ts'
 import { DELOAD_ACCESSORY_SHARE, type DeloadStyle } from './deload.ts'
+import { bestRecentE1rm, drivesTm, maxOutSets, maxTarget, type MaxOut } from './maxout.ts'
 import type { Program, ProgramDay } from './program.ts'
 import { nextWorkingWeight, type DoubleProgression, type RangeRule } from './progression.ts'
 import { checkPr, type PrCheck } from './records.ts'
@@ -202,6 +204,7 @@ export interface HistorySet {
   prescribedReps?: number
   prescribedRepsMax?: number
   amrap?: boolean
+  maxOut?: 'build' | 'attempt'
 }
 
 /**
@@ -211,7 +214,11 @@ export interface HistorySet {
  * past the prescription (past the minimum on a + set, past the top of a
  * range) are the lifter's doing. A set with no prescription stored counts.
  */
-export function beatPrescription(s: Pick<HistorySet, 'reps' | 'prescribedReps' | 'prescribedRepsMax' | 'amrap'>): boolean {
+export function beatPrescription(
+  s: Pick<HistorySet, 'reps' | 'prescribedReps' | 'prescribedRepsMax' | 'amrap' | 'maxOut'>,
+): boolean {
+  // A made 1RM attempt is the lifter's doing: the weight was theirs to go for.
+  if (s.maxOut === 'attempt') return s.reps >= 1
   if (s.prescribedReps === undefined) return true
   const top = s.amrap ? s.prescribedReps : (s.prescribedRepsMax ?? s.prescribedReps)
   return s.reps > top
@@ -290,6 +297,8 @@ export interface EntryPlanInput {
   accessories: ReadonlyArray<AccessoryPick>
   /** Sets left out today, by slot id: set indexes. */
   skips?: Readonly<Record<string, readonly number[]>>
+  /** Main lifts made a 1RM day today, by slot id. Only a TM-driving lift on a normal week takes it. */
+  maxOut?: Readonly<Record<string, MaxOut>>
   weekType: WeekType
   /** A 5/3/1 deload week's style: rep-range work comes down to about 70% (see deload.ts). */
   deloadStyle?: DeloadStyle
@@ -377,7 +386,26 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
     return { ...slot, sets, ...(carried ? { carried } : {}) }
   }
   const planned = planDay(day, ctx)
-  const mains = planned.mains.map(withCarried)
+  const maxedOut = (slot: PlannedSlot): PlannedSlot => {
+    const choice = input.maxOut?.[slot.slotId]
+    const programSlot = programDay.mains.find((m) => m.id === slot.slotId)
+    if (!choice || input.weekType !== 'normal' || !drivesTm(programSlot && input.schemes(programSlot.schemeId))) return slot
+    const best = bestRecentE1rm(input.history, slot.exerciseId, input.deloadWeeks)
+    const target = maxTarget(choice.goal, best, slot.tm)
+    if (target === undefined) return slot
+    const bar = ctx.barFor?.(slot.exerciseId)
+    const sets = maxOutSets(target, bar).map((s) => flagUnloadable(slot.exerciseId, s, ctx))
+    const first = sets[0]?.weight ?? 0
+    const { wave: _wave, ...rest } = slot
+    return {
+      ...rest,
+      // Just the empty bar first: the build-up does the rest of the warming up.
+      warmups: bar !== undefined && first > bar ? [{ weight: bar, reps: 10, amrap: false, progression: false, tmTest: false }] : [],
+      sets,
+      maxOut: { target, ...(choice.goal !== undefined ? { goal: choice.goal } : {}), ...(best !== undefined ? { best } : {}) },
+    }
+  }
+  const mains = planned.mains.map(maxedOut).map(withCarried)
   return {
     day: { ...planned, mains },
     slots: [...mains, ...input.accessories.map((pick) => withCarried(planAccessory(pick, ctx)))],

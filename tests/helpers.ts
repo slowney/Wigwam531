@@ -94,6 +94,7 @@ export async function planFor(
   const entry = (await db.entries.get(entryId))!
   const week = (await db.weeks.get(entry.weekId))!
   const plan = planEntry({
+    maxOut: entry.maxOut,
     program: programFor((await loadProgram(profileId, db))!, week),
     dayId: entry.dayId,
     swaps: entry.swaps,

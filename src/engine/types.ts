@@ -164,6 +164,8 @@ export interface LoggedSet {
   tmExerciseId?: string
   progression?: boolean
   tmTest?: boolean
+  /** A 1RM day's set (see maxout.ts). */
+  maxOut?: 'build' | 'attempt'
   /** Epoch ms. */
   at: number
 }

@@ -125,7 +125,7 @@ export const DELOAD_SETS: PercentSet[] = [
   { pct: 60, reps: 5 },
 ]
 
-// Wendler's TM test from 5/3/1 Forever.
+// Wendler's TM test from 5/3/1 Forever: five crisp reps at 100% of the TM.
 export const TM_TEST_SETS: PercentSet[] = [
   { pct: 70, reps: 5 },
   { pct: 80, reps: 5 },
@@ -133,4 +133,6 @@ export const TM_TEST_SETS: PercentSet[] = [
   { pct: 100, reps: 5, tmTest: true },
 ]
 
-export const TM_TEST_PASS_REPS = 3
+export const TM_TEST_PASS_REPS = 5
+/** Three or four at 100%: close. The TM holds, with the lower one offered. Under this, it comes down. */
+export const TM_TEST_BORDERLINE_REPS = 3

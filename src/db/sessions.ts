@@ -2,6 +2,9 @@ import { FOREVER_ACCESSORIES } from '../data/deload.ts'
 import { findExercise } from '../data/exercises.ts'
 import { DELOAD_ACCESSORY_SETS, dayParts, foreverPicks, lighterPicks } from '../engine/deload.ts'
 import type { AccessoryPick, PlannedSet, PlannedSlot } from '../engine/plan.ts'
+import { findScheme } from '../data/schemes.ts'
+import { findDay } from '../engine/deload.ts'
+import { drivesTm } from '../engine/maxout.ts'
 import type { AccessoryGroup, ProgramDay } from '../engine/program.ts'
 import type { Stars } from '../engine/types.ts'
 import { db as defaultDb, newId, type EntryRow, type SessionRow, type SetRow, type WeekRow, type WigwamDb } from './db.ts'
@@ -175,6 +178,7 @@ export function setFromPlan(
     amrap: planned.amrap,
     progression: planned.progression,
     tmTest: planned.tmTest,
+    ...(planned.maxOut ? { maxOut: planned.maxOut } : {}),
     tmExerciseId: slot.tmExerciseId,
     tm: slot.tm,
     ...actual,
@@ -292,6 +296,46 @@ async function workingSetsLogged(entryId: string, slotId: string, db: WigwamDb):
     .equals(entryId)
     .filter((s) => s.slotId === slotId && !s.warmup)
     .count()
+}
+
+/**
+ * Makes a main lift a 1RM day for today, or puts it back (undefined). Only
+ * the lift that drives a TM, only on a normal week, and not once a working
+ * set is logged on it. The goal can change until the last attempt.
+ */
+export async function setMaxOut(
+  entryId: string,
+  slotId: string,
+  choice: { goal?: number } | undefined,
+  db: WigwamDb = defaultDb,
+): Promise<void> {
+  if (choice?.goal !== undefined && !(choice.goal > 0)) throw new Error('A goal needs to be a weight.')
+  await db.transaction('rw', [db.entries, db.sets, db.weeks, db.programs, db.profiles], async () => {
+    const entry = await db.entries.get(entryId)
+    if (!entry) return
+    const on = entry.maxOut?.[slotId] !== undefined
+    if (on !== (choice !== undefined) && (await workingSetsLogged(entryId, slotId, db))) {
+      throw new Error('Sets are already logged for that lift.')
+    }
+    if (choice) {
+      const week = await db.weeks.get(entry.weekId)
+      if (week?.type !== 'normal') throw new Error('A 1RM day is for a normal week.')
+      const program = await loadWeekProgram(entry.profileId, week, db)
+      const slot = findDay(program, entry.dayId)?.mains.find((m) => m.id === slotId)
+      if (!slot || !drivesTm(findScheme(slot.schemeId))) throw new Error('Only the T1 or main lift can be a 1RM day.')
+    }
+    const maxOut = { ...entry.maxOut }
+    if (choice) maxOut[slotId] = choice.goal !== undefined ? { goal: choice.goal } : {}
+    else delete maxOut[slotId]
+    // The sets are different ones now: a nudge or a skip meant for the old ones goes.
+    const weights = { ...entry.weights }
+    const skips = { ...entry.skips }
+    if (on !== (choice !== undefined)) {
+      delete weights[slotId]
+      delete skips[slotId]
+    }
+    await db.entries.update(entryId, { maxOut, weights, skips })
+  })
 }
 
 /** Today only. Undefined puts the programmed lift back. */

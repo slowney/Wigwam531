@@ -2,6 +2,7 @@
 // here is ever saved: the plan is recalculated each time it's shown, which
 // is what lets an edit to the program or a TM land mid-week.
 import { DELOAD_ACCESSORY_SETS, deloadSets, type DeloadStyle } from './deload.ts'
+import type { MaxOutRole } from './maxout.ts'
 import { slotTmId, type AccessorySlot, type MainSlot, type Program, type ProgramDay, type Tier } from './program.ts'
 import type { DoubleProgression } from './progression.ts'
 import {
@@ -33,6 +34,8 @@ export interface PlannedSet {
   unloadable?: boolean
   /** Left out today. It doesn't count toward the day, and nothing is logged for it. */
   skipped?: boolean
+  /** Part of a 1RM day: the build-up, or one of the attempts. */
+  maxOut?: MaxOutRole
 }
 
 export interface PlannedSlot {
@@ -53,6 +56,8 @@ export interface PlannedSlot {
   carried?: DoubleProgression
   /** A wave scheme's week, as in "3s week". */
   wave?: string
+  /** A 1RM day today: the target its sets are worked out from, and the lifter's goal if they set one. */
+  maxOut?: { target: number; goal?: number; best?: number }
 }
 
 export interface PlannedDay {
@@ -204,7 +209,7 @@ function rangeSets(scheme: RangeScheme, weight: number | undefined, weekType: We
   }))
 }
 
-function flagUnloadable(exerciseId: string, set: PlannedSet, ctx: PlanContext): PlannedSet {
+export function flagUnloadable(exerciseId: string, set: PlannedSet, ctx: PlanContext): PlannedSet {
   if (set.weight === undefined || !ctx.canLoad || ctx.canLoad(exerciseId, set.weight)) return set
   return { ...set, unloadable: true }
 }

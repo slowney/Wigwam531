@@ -102,7 +102,9 @@ interface Choice {
 function initialChoice(item: Item): Choice {
   const tms: Choice['tms'] = {}
   for (const p of item.review.proposals) {
-    tms[p.exerciseId] = { lb: p.proposed, reason: p.reason === 'tmTestFailed' ? 'tmTest' : 'progression' }
+    const reason: TmChangeReason =
+      p.reason === 'tmTestFailed' ? 'tmTest' : p.reason === 'maxTestLowered' ? 'maxTest' : 'progression'
+    tms[p.exerciseId] = { lb: p.proposed, reason }
   }
   // A due deload or TM test comes preselected; it's still one tap to change.
   const deload = item.program && isFiveThreeOne(item.program, findScheme) ? defaultDeload(item.program) : undefined
@@ -129,6 +131,12 @@ function why(p: TmProposal): string {
       return 'Deload week, so it holds'
     case 'tmTestPassed':
       return `${p.reps} at 100%: the TM is right`
+    case 'tmTestBorderline':
+      return `${p.reps} of 5 at 100%: close, so it holds. Lower it if they were a grind`
+    case 'maxTestLowered':
+      return `${p.max} on the 1RM day: lowered to 90% of it`
+    case 'maxTestHeld':
+      return `${p.max} on the 1RM day backs it up, so it holds`
     case 'tmTestFailed':
       return `${p.reps} at 100%: lowered`
     case 'cycle':
@@ -240,7 +248,7 @@ function Review({ items }: { items: Item[] }) {
                     <div key={p.exerciseId} className="tm-line">
                       <div className="grow stack">
                         <strong>{findExercise(p.exerciseId)?.name ?? p.exerciseId}</strong>
-                        <span className={p.reason === 'stall' ? 'small warn-text' : 'muted small'}>
+                        <span className={p.reason === 'stall' || p.reason === 'tmTestBorderline' ? 'small warn-text' : 'muted small'}>
                           {why(p)} · was {p.current}
                         </span>
                         {p.resetTo !== undefined && t.lb !== p.resetTo && (

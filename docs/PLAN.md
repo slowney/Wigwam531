@@ -171,7 +171,7 @@ don't count.
 Picked at Start Week instead of a normal week.
 
 - **Deload:** main lifts at 40/50/60% × 5, 2 accessory slots by default, and no progression.
-- **TM test:** main lifts at 70/80/90/100% × 5. The 100% set should get 3–5 clean reps. If it doesn't, the app suggests a lower TM.
+- **TM test:** main lifts at 70/80/90/100% × 5, as in 5/3/1 Forever. Five reps at 100% passes. Three or four holds the TM, flagged as borderline with the lower TM offered. Under three suggests a TM 10% lower.
 - **5/3/1 programs** (any program with a 5/3/1 wave) get more on these weeks:
   - **No supplemental work** on a deload or TM test: the 5 × 10 sits out, so the lift isn't doubled up.
   - **Deload style**, picked per profile at Start Week (and changeable on the week page until the week is under way):
@@ -181,6 +181,13 @@ Picked at Start Week instead of a normal week.
   - **Days:** 2, 3 or 4. Days fold in program order: three is bench + squat, OHP, deadlift; two is bench + squat, OHP + deadlift. A folded day's id joins its days' ids ("d3+d4").
   - Starting accessories can be removed, swapped or resized like any other. Deload sets are never PRs, never what a working weight carries over from, and never what an accessory's sets × reps are remembered as. Weekly muscle targets are off that week.
   - The week stores only the choice (`WeekRow.deload`); its days and sets are worked out from it.
+
+### 1RM days
+
+- **Make this a 1RM day** on the T1 / main lift (a slot whose scheme drives a TM), on a normal week, for that day only (`EntryRow.maxOut`). It can be undone until a working set is logged on the lift.
+- The target is the lifter's goal if set, else the best e1RM on that lift over the 12 weeks up to its latest set (deload weeks left out), else TM ÷ 0.9. The sets are worked out from it every time: 50% × 5, 60% × 3, 70% × 2, 80/85/90% × 1, then attempts at 93%, 97% and 100%. Attempts take a − / + nudge; a missed one is logged as 0 reps.
+- The rest of the day stays as written.
+- At Start Week, a 1RM day only brings the TM down: to 90% of the best single made, rounded down, when that's under the TM (saved as "maxTest"). Otherwise it holds; raises stay with the program. A made attempt can be a PR.
 
 ### Planning a day ahead
 
