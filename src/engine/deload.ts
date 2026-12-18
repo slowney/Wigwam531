@@ -2,6 +2,7 @@
 // of days at Start Week; the week stores only that choice, and everything
 // below works out the week's days and sets from it each time they're shown.
 // nSuns and custom programs without a 5/3/1 wave keep the plain deload.
+import { extraDay, isExtraDay } from './extra.ts'
 import type { AccessoryPick, WeekType } from './plan.ts'
 import type { Program, ProgramDay } from './program.ts'
 import { DELOAD_SETS, type PercentSet, type SchemeLookup } from './schemes.ts'
@@ -136,7 +137,9 @@ export function weekProgram(
  * A day by id, a deload week's folded days included ("d3+d4"), so a workout
  * from one can still be labelled once the week is over.
  */
-export function findDay(program: Program | undefined, dayId: string): ProgramDay | undefined {
+export function findDay(program: Program | undefined, dayId: string, extraName?: string): ProgramDay | undefined {
+  // An extra day isn't in any program, so one can always be found.
+  if (isExtraDay(dayId)) return extraDay(dayId, extraName)
   if (!program) return undefined
   const direct = program.days.find((d) => d.id === dayId)
   if (direct || !dayId.includes(COMBINED)) return direct

@@ -430,7 +430,7 @@ function Workouts({ profileId }: { profileId: string }) {
       const people = []
       for (const entry of await db.entries.where('sessionId').equals(session.id).toArray()) {
         if (!programs.has(entry.profileId)) programs.set(entry.profileId, await loadProgram(entry.profileId))
-        const day = findDay(programs.get(entry.profileId), entry.dayId)
+        const day = findDay(programs.get(entry.profileId), entry.dayId, entry.extra?.name)
         const profile = profiles.get(entry.profileId)
         people.push({
           id: entry.id,

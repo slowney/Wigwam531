@@ -7,6 +7,7 @@ import { loadRatings, setRating } from '../../db/library.ts'
 import { loadProgram } from '../../db/profiles.ts'
 import { deleteSession, rateEntry, reopenSession } from '../../db/sessions.ts'
 import { programFor } from '../../db/weeks.ts'
+import { isExtraDay } from '../../engine/extra.ts'
 import { findDay } from '../../engine/deload.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { defaultTable, increaseFor } from '../../engine/progression.ts'
@@ -100,7 +101,9 @@ export function SessionSummary() {
       let lastTime: string | undefined
       let lastAt = -Infinity
       for (const other of await db.entries.where('profileId').equals(profileId).toArray()) {
-        if (other.dayId !== entry.dayId || other.status !== 'done' || other.sessionId === id) continue
+        // Each extra day has its own id; the same saved day is what makes two alike.
+        const alike = entry.extra?.savedId ? other.extra?.savedId === entry.extra.savedId : other.dayId === entry.dayId
+        if (!alike || other.status !== 'done' || other.sessionId === id) continue
         const at = (await db.sessions.get(other.sessionId))?.startedAt ?? -Infinity
         if (at < session.startedAt && at > lastAt) [lastTime, lastAt] = [other.sessionId, at]
       }
@@ -134,7 +137,7 @@ export function SessionSummary() {
       {data.people.map(({ entry, profile, program, week, deloads, history, ratings, lastTime }) => {
         const sets = history.filter((s) => s.sessionId === id && !s.warmup).sort((a, b) => a.at - b.at)
         const prs = prChecks(history, deloads)
-        const day = findDay(program && programFor(program, week), entry.dayId)
+        const day = findDay(program && programFor(program, week), entry.dayId, entry.extra?.name)
         const dayName = day ? dayLabel(day, findExercise) : 'Workout'
         const highlights = sets.flatMap((s) => {
           const kind = prKind(prs.get(s.id))
@@ -152,7 +155,7 @@ export function SessionSummary() {
             </div>
             <p className="muted small no-margin">{dayName}</p>
             {sets.length === 0 ? (
-              <p className="muted">Nothing logged, so that day stays open for another time.</p>
+              <p className="muted">Nothing logged{isExtraDay(entry.dayId) ? '.' : ', so that day stays open for another time.'}</p>
             ) : (
               <>
                 <WorkoutRating entry={entry} />

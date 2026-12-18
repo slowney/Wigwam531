@@ -15,6 +15,7 @@ import {
   type WeekRow,
 } from '../../db/db.ts'
 import { loadRatings } from '../../db/library.ts'
+import { deleteSavedDay, loadSavedDays, saveDay } from '../../db/savedDays.ts'
 import { makeSwapPermanent, saveAccessoryGroup } from '../../db/programs.ts'
 import { loadProgram, loadTms } from '../../db/profiles.ts'
 import { loadRestrictions } from '../../db/restrictions.ts'
@@ -38,6 +39,7 @@ import {
   setRest,
   setRotate,
   applyAccessoryGroup,
+  applySavedDay,
   discardPlan,
   leaveSuperset,
   setSlotWeight,
@@ -48,6 +50,8 @@ import {
   updateAccessory,
   updateSet,
 } from '../../db/sessions.ts'
+import { findDay } from '../../engine/deload.ts'
+import { isExtraDay } from '../../engine/extra.ts'
 import { drivesTm } from '../../engine/maxout.ts'
 import { waveIndex, type PlannedSet, type PlannedSlot } from '../../engine/plan.ts'
 import { rankGroups } from '../../engine/groups.ts'
@@ -128,6 +132,8 @@ export interface View {
   person: Person
   slots: PlannedSlot[]
   dayName: string
+  /** A workout on top of the program: just the exercises chosen for it. */
+  extra: boolean
   /** This session's sets for this person. */
   logged: SetRow[]
   next?: { slotId: string; index: number }
@@ -231,7 +237,10 @@ function viewOf(person: Person, gym: Gym, now: number): View {
   const slots = plan(person.entry.dayId, true)?.slots ?? []
   const logged = person.history.filter((s) => s.entryId === person.entry.id)
   // Labelled from the program day, so a swap for today doesn't rename it.
-  const programDay = program?.days.find((d) => d.id === person.entry.dayId)
+  const extra = isExtraDay(person.entry.dayId)
+  const programDay = extra
+    ? findDay(program, person.entry.dayId, person.entry.extra?.name)
+    : program?.days.find((d) => d.id === person.entry.dayId)
 
   const otherPending = (program?.days ?? []).filter(
     (d) => d.id !== person.entry.dayId && (!person.week || statusOf(weekState(person.week), d.id) === 'pending'),
@@ -269,6 +278,7 @@ function viewOf(person: Person, gym: Gym, now: number): View {
     person,
     slots,
     dayName: programDay ? dayLabel(programDay, findExercise) : 'Unknown day',
+    extra,
     logged,
     next: nextSet(slots, logged, person.entry.supersets),
     progress: dayProgress(slots, logged),
@@ -465,7 +475,9 @@ export function Session({ planId }: { planId?: string } = {}) {
   }
 
   const sheetView = sheet ? views.find((v) => v.person.profile.id === sheet.profileId) : undefined
-  const followersOf = (v: View) => views.filter((x) => x.person.followsProfileId === v.person.profile.id)
+  const followersOf = (v: View) => 
+    // Someone on an extra day isn't doing the same workout, so picks stay apart.
+    views.filter((x) => x.person.followsProfileId === v.person.profile.id && x.extra === v.extra)
   const followers = followersOf(active)
   const share = shareWithFollowers && followers.length > 0
   // Pinned accessories come with the day; only picks fill its open slots.
@@ -509,7 +521,7 @@ export function Session({ planId }: { planId?: string } = {}) {
     )
   }
 
-  async function fillAll(v: View) {
+  async function fillAll(v: View, slots: number) {
     const used = v.person.entry.accessories.flatMap((a) =>
       Object.entries(findExercise(a.exerciseId)?.muscles ?? {})
         .filter(([, w]) => w === 1)
@@ -523,7 +535,7 @@ export function Session({ planId }: { planId?: string } = {}) {
         focus: v.focus,
         usedToday: used,
       },
-      emptySlots,
+      slots,
     )
     if (picks.length === 0) throw new Error("Nothing's behind this week, so there's nothing to fill. Pick one by hand.")
     for (const e of picks) await addAccessory(v.person.entry.id, e.id, { forFollowers: share })
@@ -589,7 +601,7 @@ export function Session({ planId }: { planId?: string } = {}) {
 
       {plan && (
         <p className="muted small">
-          Pick the accessories now. Weights are worked out when it starts, so a TM change before then still counts.
+          Pick the {active.extra ? 'exercises' : 'accessories'} now. Weights are worked out when it starts, so a TM change before then still counts.
         </p>
       )}
       <RestBar entry={active.person.entry} now={now} onChange={(ends, secs) => run(() => setRest(active.person.entry.id, ends, secs))} />
@@ -599,12 +611,17 @@ export function Session({ planId }: { planId?: string } = {}) {
 
       <div className="acc-head">
         <h2 className="grow no-margin">
-          Accessories
+          {active.extra ? 'Exercises' : 'Accessories'}
           {active.day !== 'full' && <span className="muted small"> · {DAY_FOCUS_LABELS[active.day]} day</span>}
         </h2>
         {emptySlots > 0 && (
-          <button type="button" className="btn btn-small" onClick={() => run(() => fillAll(active))}>
+          <button type="button" className="btn btn-small" onClick={() => run(() => fillAll(active, emptySlots))}>
             Fill all
+          </button>
+        )}
+        {active.extra && active.slots.length === 0 && active.gaps.length > 0 && (
+          <button type="button" className="btn btn-quiet btn-small" onClick={() => run(() => fillAll(active, SUGGESTED_EXTRA))}>
+            Suggest {SUGGESTED_EXTRA}
           </button>
         )}
       </div>
@@ -613,6 +630,9 @@ export function Session({ planId }: { planId?: string } = {}) {
           <input type="checkbox" checked={shareWithFollowers} onChange={(e) => setShareWithFollowers(e.target.checked)} />{' '}
           Picks also go to {followers.map((f) => f.person.profile.name).join(' and ')}
         </label>
+      )}
+      {active.extra && active.slots.length === 0 && (
+        <SavedDayChoices onApply={(id) => run(() => applySavedDay(active.person.entry.id, id))} />
       )}
       <GroupChoices
         view={active}
@@ -650,7 +670,7 @@ export function Session({ planId }: { planId?: string } = {}) {
           className="btn btn-quiet add-accessory"
           onClick={() => setSheet({ kind: 'accessory', profileId: active.person.profile.id })}
         >
-          + Add another
+          {active.extra && active.slots.length === 0 ? '+ Add an exercise' : '+ Add another'}
         </button>
       )}
 
@@ -660,7 +680,7 @@ export function Session({ planId }: { planId?: string } = {}) {
           className="btn btn-quiet btn-small save-group"
           onClick={() => setSheet({ kind: 'saveGroup', profileId: active.person.profile.id })}
         >
-          Save these accessories as a group
+          {active.extra ? 'Save these exercises for another day' : 'Save these accessories as a group'}
         </button>
       )}
 
@@ -706,10 +726,17 @@ export function Session({ planId }: { planId?: string } = {}) {
               })
             }
           />
-          {!active.logged.some((s) => !s.warmup) && (
+          {/* An extra day isn't in the week, so there's nothing to skip: alone, Cancel does it. */}
+          {!active.logged.some((s) => !s.warmup) && (!active.extra || views.length > 1) && (
             <ConfirmButton
-              label={views.length > 1 ? `Skip ${active.person.profile.name}'s day` : `Skip ${active.dayName}`}
-              confirmLabel="Tap again to skip it"
+              label={
+                active.extra
+                  ? `Drop ${active.person.profile.name}'s extra day`
+                  : views.length > 1
+                    ? `Skip ${active.person.profile.name}'s day`
+                    : `Skip ${active.dayName}`
+              }
+              confirmLabel={active.extra ? 'Tap again to drop it' : 'Tap again to skip it'}
               onConfirm={() =>
                 run(async () => {
                   if ((await skipEntry(active.person.entry.id)) === 'ended') navigate('/', { replace: true })
@@ -1514,7 +1541,7 @@ function SessionSheet(props: {
   if (sheet.kind === 'accessory') {
     return (
       <AccessoryPicker
-        title={`Accessory for ${view.person.profile.name}`}
+        title={`${view.extra ? 'Exercise' : 'Accessory'} for ${view.person.profile.name}`}
         base={suggestBase(view, props.gym)}
         lastTime={(exerciseId) => lastTimeText(view, exerciseId)}
         backDayNext={view.backDayNext}
@@ -1535,19 +1562,22 @@ function SessionSheet(props: {
     const picks = entry.accessories.filter((a) => !a.pinned)
     return (
       <SaveGroupSheet
+        {...(view.extra ? { savedDay: { name: entry.extra?.name ?? '' } } : {})}
         dayName={view.dayName}
         items={picks.map((p) => ({ exerciseId: p.exerciseId, sets: p.sets, reps: p.reps }))}
         onClose={props.onClose}
-        onSave={(name, items) =>
-          saveAccessoryGroup(view.person.profile.id, entry.dayId, {
+        onSave={(name, items) => {
+          const group = {
             name,
             items,
             // Today's supersets among these picks, by position, so they come back with the group.
             supersets: (entry.supersets ?? [])
               .map((g) => g.map((id) => picks.findIndex((p) => p.id === id)).filter((i) => i >= 0))
               .filter((g) => g.length > 1),
-          }).then(props.onClose)
-        }
+          }
+          const saved = view.extra ? saveDay(entry.id, group) : saveAccessoryGroup(view.person.profile.id, entry.dayId, group)
+          return saved.then(props.onClose)
+        }}
       />
     )
   }
@@ -1770,20 +1800,49 @@ function GroupChoices({ view, onApply }: { view: View; onApply: (group: Accessor
   )
 }
 
-/** Names today's picks as a group on this program day, to offer again next time. */
+/** How many exercises "Suggest" puts on an empty extra day. */
+const SUGGESTED_EXTRA = 3
+
+/** Extra days saved before, to fill an empty one with. */
+function SavedDayChoices({ onApply }: { onApply: (id: string) => void }) {
+  const saved = useLiveQuery(() => loadSavedDays(), [])
+  if (!saved?.length) return null
+  return (
+    <div className="group-choices">
+      <span className="label">Saved days</span>
+      {saved.map((day) => (
+        <div key={day.id} className="group-card">
+          <span className="grow stack">
+            <strong>{day.name}</strong>
+            <span className="muted small">{day.items.map((i) => exerciseOf(i.exerciseId)?.name ?? i.exerciseId).join(' · ')}</span>
+          </span>
+          <ConfirmButton small label="Delete" confirmLabel="Delete it?" onConfirm={() => void deleteSavedDay(day.id)} />
+          <button type="button" className="btn btn-small" aria-label={`Use ${day.name}`} onClick={() => onApply(day.id)}>
+            Use
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Names today's picks as a group on this program day, or an extra day's as a saved day, to offer again next time. */
 function SaveGroupSheet(props: {
+  /** An extra day, with the name it goes by already. */
+  savedDay?: { name: string }
   dayName: string
   items: AccessoryGroup['items']
   onSave: (name: string, items: AccessoryGroup['items']) => Promise<void>
   onClose: () => void
 }) {
-  const [name, setName] = useState('')
+  const [name, setName] = useState(props.savedDay?.name ?? '')
   const [error, setError] = useState<string>()
   return (
-    <Sheet title="Save as a group" onClose={props.onClose}>
+    <Sheet title={props.savedDay ? 'Save this day' : 'Save as a group'} onClose={props.onClose}>
       <p className="muted small">
-        Offered on {props.dayName} from now on, ranked by how the workouts that used it went. Anyone following this
-        program gets it too.
+        {props.savedDay
+          ? 'Offered to everyone on this phone whenever they add an extra day. Saving under a name already used replaces that one.'
+          : `Offered on ${props.dayName} from now on, ranked by how the workouts that used it went. Anyone following this program gets it too.`}
       </p>
       <ul className="plain-list small">
         {props.items.map((i) => (
@@ -1800,7 +1859,7 @@ function SaveGroupSheet(props: {
           id="group-name"
           className="input"
           value={name}
-          placeholder="Back & biceps"
+          placeholder={props.savedDay ? 'Arms' : 'Back & biceps'}
           autoComplete="off"
           onChange={(e) => setName(e.target.value)}
         />
@@ -1812,7 +1871,7 @@ function SaveGroupSheet(props: {
           className="btn grow"
           onClick={() => props.onSave(name, props.items).catch((e: unknown) => setError((e as Error).message))}
         >
-          Save group
+          {props.savedDay ? 'Save day' : 'Save group'}
         </button>
       </div>
     </Sheet>

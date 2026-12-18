@@ -13,6 +13,7 @@ import {
 } from './plan.ts'
 import { DELOAD_ACCESSORY_SHARE, type DeloadStyle } from './deload.ts'
 import { bestRecentE1rm, drivesTm, maxOutSets, maxTarget, type MaxOut } from './maxout.ts'
+import { extraDay, isExtraDay } from './extra.ts'
 import type { Program, ProgramDay } from './program.ts'
 import { nextWorkingWeight, type DoubleProgression, type RangeRule } from './progression.ts'
 import { checkPr, type PrCheck } from './records.ts'
@@ -204,6 +205,8 @@ export interface HistorySet {
   prescribedReps?: number
   prescribedRepsMax?: number
   amrap?: boolean
+  /** The share of a TM it was prescribed at, for percentage work. */
+  pct?: number
   maxOut?: 'build' | 'attempt'
 }
 
@@ -325,7 +328,8 @@ export interface EntryPlanInput {
 
 /** One person's plan for today: their day with swaps applied, then their accessories. */
 export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: PlannedSlot[] } | undefined {
-  const programDay = input.program.days.find((d) => d.id === input.dayId)
+  const extra = isExtraDay(input.dayId)
+  const programDay = extra ? extraDay(input.dayId) : input.program.days.find((d) => d.id === input.dayId)
   if (!programDay) return undefined
   const day = applySwaps(programDay, input.swaps, (id) => input.tms[id] !== undefined, input.lookup, input.schemes)
 
@@ -340,9 +344,11 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
   ]
   const progressions = new Map<string, DoubleProgression>()
   const workingWeights: Record<string, number> = {}
-  const carriedFrom = input.deloadWeeks?.size
-    ? input.history.filter((s) => !s.weekId || !input.deloadWeeks!.has(s.weekId))
-    : input.history
+  const carriedFrom = input.history
+    .filter((s) => !s.weekId || !input.deloadWeeks?.has(s.weekId))
+    // A big lift done for reps on an extra day starts from the last time it
+    // was done that way, not from a 95% single off the TM.
+    .filter((s) => !extra || s.pct === undefined)
   const lighter = input.weekType === 'deload' && input.deloadStyle !== undefined
   for (const { slotId, exerciseId, scheme, rule } of ranges) {
     const load = input.lookup(exerciseId)?.load ?? 'barbell'

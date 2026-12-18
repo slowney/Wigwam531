@@ -185,7 +185,7 @@ Picked at Start Week instead of a normal week.
 ### 1RM days
 
 - **Make this a 1RM day** on the T1 / main lift (a slot whose scheme drives a TM), on a normal week, for that day only (`EntryRow.maxOut`). It can be undone until a working set is logged on the lift.
-- The target is the lifter's goal if set, else the best e1RM on that lift over the 12 weeks up to its latest set (deload weeks left out), else TM ÷ 0.9. The sets are worked out from it every time: 50% × 5, 60% × 3, 70% × 2, 80/85/90% × 1, then attempts at 93%, 97% and 100%. Attempts take a − / + nudge; a missed one is logged as 0 reps.
+- The target is the lifter's goal if set, else the best e1RM on that lift over the 12 weeks up to its latest set (deload weeks left out), else TM ÷ 0.9. The sets are worked out from it every time: 50% × 5, 70% × 2, 85% × 1, then attempts at 92%, 97% and 100%. Attempts take a − / + nudge; a missed one is logged as 0 reps.
 - The rest of the day stays as written.
 - At Start Week, a 1RM day only brings the TM down: to 90% of the best single made, rounded down, when that's under the TM (saved as "maxTest"). Otherwise it holds; raises stay with the program. A made attempt can be a PR.
 
@@ -196,6 +196,14 @@ Picked at Start Week instead of a normal week.
 - Starting that day (from Home, Start workout, or the plan's own Start button) picks the plan up, for each person in a group workout. Cancelling that workout makes it a plan again.
 - Home shows "Planned: …" under the day; the week page shows it in place of the accessory summary.
 - A plan doesn't lock a deload's style or days, but changing them drops the plans. Start Week and Restart this week drop plans too. Plans aren't remembered as sets × reps until they're done.
+
+### Extra days
+
+- An **extra day** is a workout on top of the program: pick it in Start workout, or add it from the week page to fill in first (a plan like any other). It starts empty; exercises come from the same picker as accessories, with sets × reps, supersets, notes and rating as usual.
+- It's an entry whose `dayId` is an id of its own (`extra:…`, see `src/engine/extra.ts`), with its name on `EntryRow.extra`. It isn't in the program, so it never counts toward finishing the week, never blocks a deload's style, and can be done after the week is finished (until the next one starts). Its sets count toward that week's volume, history and PRs, and never move a TM.
+- **Saved days** (`savedDays`) keep an extra day's exercises, sets × reps and supersets under a name, shared by everyone on the phone. Saving under the same name replaces it. Weights are never saved: they come from each person's own last sets.
+- A big lift added here runs as sets × reps from the last time it was done that way, ignoring percentage work. In a 5/3/1 deload week everything gets the usual lighter weight and two sets.
+- In a group, an extra day's picks are only shared with followers who are on an extra day too.
 
 ### Restarting a week and lining up
 
@@ -483,6 +491,7 @@ fantasy bot.
 | exercises | custom exercises (built-ins ship in code) |
 | schemes | custom percent schemes (built-ins ship in code) |
 | programs | profileId, followsProfileId, days → main and accessory slots, slot overrides |
+| savedDays | Extra days' exercises, saved by name to use again; shared by everyone on the phone |
 | templates | My programs: saved programs that profiles start from or switch to, each getting its own copy |
 | trainingMaxes | profileId, exerciseId, lb, date, reason |
 | weeks | profileId, number, type, per-day status, when it was completed and ended |

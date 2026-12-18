@@ -2,6 +2,7 @@ import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { weekRecap, type WeekRecap } from '../engine/metrics.ts'
 import { deloadDayOptions, isFiveThreeOne, weekProgram, type DeloadChoice, type DeloadStyle } from '../engine/deload.ts'
+import { isExtraDay } from '../engine/extra.ts'
 import { maxResults } from '../engine/maxout.ts'
 import { cycleWeeks, waveIndex, type WeekType } from '../engine/plan.ts'
 import { requiredTms, type Program, type ProgramDay } from '../engine/program.ts'
@@ -295,9 +296,9 @@ function checkedDeload(choice: DeloadChoice, program: Program): DeloadChoice {
 export async function canChangeDeload(week: WeekRow, db: WigwamDb = defaultDb): Promise<boolean> {
   if (week.type !== 'deload' || !week.deload || week.endedAt !== undefined) return false
   if (Object.keys(week.days).length > 0) return false
-  // A plan isn't under way: it's dropped if the days change.
-  if ((await db.entries.where('weekId').equals(week.id).filter((e) => e.status !== 'planned').count()) > 0) return false
-  return (await db.sets.where('weekId').equals(week.id).count()) === 0
+  // A plan isn't under way: it's dropped if the days change. Extra days aren't tied to the days at all.
+  if ((await db.entries.where('weekId').equals(week.id).filter((e) => e.status !== 'planned' && !isExtraDay(e.dayId)).count()) > 0) return false
+  return (await db.sets.where('weekId').equals(week.id).filter((s) => !isExtraDay(s.dayId)).count()) === 0
 }
 
 /** Changes a deload week's style or day count, before it's under way. */
@@ -310,16 +311,16 @@ export async function setDeloadChoice(weekId: string, choice: DeloadChoice, db: 
     if (!program) return
     await db.weeks.update(weekId, { deload: checkedDeload(choice, program) })
     // Plans were made for the days and preset as they were.
-    await dropPlans(week.profileId, db)
+    await dropPlans(week.profileId, db, { keepExtra: true })
   })
 }
 
 /** Deletes a person's plans: those for a week that's over, or days that are no longer the same. */
-async function dropPlans(profileId: string, db: WigwamDb): Promise<void> {
+async function dropPlans(profileId: string, db: WigwamDb, { keepExtra = false } = {}): Promise<void> {
   await db.entries
     .where('profileId')
     .equals(profileId)
-    .filter((e) => e.status === 'planned')
+    .filter((e) => e.status === 'planned' && !(keepExtra && isExtraDay(e.dayId)))
     .delete()
 }
 

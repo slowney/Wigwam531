@@ -13,12 +13,9 @@ describe('a 1RM day’s sets', () => {
     const sets = maxOutSets(300, 45)
     expect(sets.map((s) => `${s.weight}×${s.reps}`)).toEqual([
       '150×5',
-      '180×3',
       '210×2',
-      '240×1',
       '255×1',
-      '270×1',
-      '280×1', // 93% = 279
+      '275×1', // 92% = 276
       '290×1', // 97% = 291
       '300×1',
     ])
@@ -118,18 +115,18 @@ describe('making a day a 1RM day', () => {
     const bench = (await planFor(db, lead, entry.id)).slots.find((s) => s.slotId === 'd1-t1')!
     let at = 2 * DAY
     for (const [index, set] of bench.sets.entries()) {
-      // Made everything up to 205, then missed 215 and 220.
-      const reps = set.weight! <= 205 ? set.reps : 0
+      // Made everything up to 200, then missed 215 and 220.
+      const reps = set.weight! <= 200 ? set.reps : 0
       await logSet(setFromPlan(entry, bench, index, set, { weight: set.weight!, reps }), undefined, db, ++at)
     }
     await endWeek((await currentWeek(lead, db))!.id, db, 3 * DAY)
     const review = (await loadWeekReview(lead, db))!
-    // 90% of 205 = 184.5, down to 180.
+    // 90% of 200.
     expect(review.proposals.find((p) => p.exerciseId === 'bench-press')).toMatchObject({
       current: 200,
       proposed: 180,
       reason: 'maxTestLowered',
-      max: 205,
+      max: 200,
     })
   })
 })

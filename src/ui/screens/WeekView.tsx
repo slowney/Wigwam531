@@ -3,9 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { HOME_GYM } from '../../data/gym.ts'
 import { findScheme } from '../../data/schemes.ts'
-import { db } from '../../db/db.ts'
+import { db, type EntryRow } from '../../db/db.ts'
 import { loadProgram, loadTms } from '../../db/profiles.ts'
-import { activeSession, loadPlans, planDay } from '../../db/sessions.ts'
+import { activeSession, loadPlans, planDay, planExtraDay } from '../../db/sessions.ts'
 import {
   canChangeDeload,
   endWeek,
@@ -16,6 +16,7 @@ import {
   weekState,
 } from '../../db/weeks.ts'
 import { DELOAD_STYLES } from '../../engine/deload.ts'
+import { EXTRA_DAY_NAME, isExtraDay } from '../../engine/extra.ts'
 import { waveIndex, type PlannedSlot } from '../../engine/plan.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { deloadWeekIds, normalWeekIds, planEntry } from '../../engine/session.ts'
@@ -54,15 +55,19 @@ export function WeekView() {
     const overview = await loadWeekOverview(id)
     // Which workout did each day this week, so a done day can open it.
     const doneIn: Record<string, string> = {}
+    const extras: EntryRow[] = []
     if (overview.week) {
       for (const entry of await db.entries.where('weekId').equals(overview.week.id).toArray()) {
-        if (entry.status === 'done') doneIn[entry.dayId] = entry.sessionId
+        if (isExtraDay(entry.dayId)) {
+          if (entry.status === 'done' || entry.status === 'planned') extras.push(entry)
+        } else if (entry.status === 'done') doneIn[entry.dayId] = entry.sessionId
       }
     }
     return {
       profile,
       overview,
       doneIn,
+      extras: extras.sort((a, b) => Number(a.status === 'planned') - Number(b.status === 'planned')),
       tms: await loadTms(id),
       written: await loadProgram(id),
       canChangeDeload: overview.week ? await canChangeDeload(overview.week) : false,
@@ -198,6 +203,44 @@ export function WeekView() {
           </section>
         )
       })}
+
+      <section className="card">
+        <h2>Extra days</h2>
+        {(data.extras ?? []).map((entry) => (
+          <div key={entry.id} className="day-slot">
+            <div className="title-row">
+              <strong className="grow">{entry.extra?.name ?? EXTRA_DAY_NAME}</strong>
+              <span className={`status status-${entry.status === 'done' ? 'done' : 'pending'}`}>
+                {entry.status === 'done' ? 'Done' : 'Planned'}
+              </span>
+            </div>
+            <p className="muted small no-margin">
+              {entry.accessories.map((a) => findExercise(a.exerciseId)?.name ?? a.exerciseId).join(' · ') || 'No exercises yet'}
+            </p>
+            <div className="swap-row">
+              {entry.status === 'done' ? (
+                <Link to={`/sessions/${entry.sessionId}`} className="btn btn-quiet btn-small">
+                  View workout
+                </Link>
+              ) : (
+                <Link to={`/plan/${entry.id}`} className="btn btn-quiet btn-small">
+                  Edit plan
+                </Link>
+              )}
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="btn btn-quiet btn-wide"
+          onClick={() => void planExtraDay(profile.id).then((entryId) => navigate(`/plan/${entryId}`))}
+        >
+          + Add an extra day
+        </button>
+        <p className="muted small">
+          For anything on top of the program. It counts toward weekly volume, but not toward finishing the week.
+        </p>
+      </section>
 
       {complete ? (
         <Link to={`/start-week?ids=${profile.id}`} className="btn btn-big">

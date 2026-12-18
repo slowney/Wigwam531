@@ -117,7 +117,7 @@ export async function updateCustomExercise(id: string, input: NewExercise, db: W
 }
 
 export interface ExerciseUse {
-  /** Programs and saved programs it's in, by name. */
+  /** Programs, saved programs and saved extra days it's in, by name. */
   programs: string[]
   /** Logged, picked for a workout, or given a TM: it's part of the history. */
   history: boolean
@@ -139,6 +139,7 @@ export async function exerciseUse(id: string, db: WigwamDb = defaultDb): Promise
     }
   }
   for (const t of await db.templates.toArray()) if (inDays(t.days, id)) programs.push(t.name)
+  for (const d of await db.savedDays.toArray()) if (d.items.some((i) => i.exerciseId === id)) programs.push(d.name)
   let history = false
   for (const profile of await db.profiles.toArray()) {
     const key = [profile.id, id]
@@ -157,7 +158,7 @@ export async function exerciseUse(id: string, db: WigwamDb = defaultDb): Promise
 
 /** Only an exercise nothing uses or remembers. Its ratings go with it. */
 export async function deleteCustomExercise(id: string, db: WigwamDb = defaultDb): Promise<void> {
-  const tables = [db.exercises, db.ratings, db.programs, db.templates, db.profiles, db.sets, db.trainingMaxes, db.entries]
+  const tables = [db.exercises, db.ratings, db.programs, db.templates, db.savedDays, db.profiles, db.sets, db.trainingMaxes, db.entries]
   await db.transaction('rw', tables, async () => {
     const use = await exerciseUse(id, db)
     if (use.history) {

@@ -309,6 +309,13 @@ From the list after Phase 6. Built:
 
 **Done when:** accessories picked earlier in the day, then a real workout started from the plan.
 
+## Extra days
+
+- Add a workout on top of the program, pick its exercises, and save them by name for next time.
+- It counts toward weekly volume, but not toward finishing the week.
+
+**Done when:** a real extra day, and one started from a saved day.
+
 ## Restarting and lining up weeks
 
 - Restart this week: undo Start Week (TM changes deleted, workouts kept in history but not counted).

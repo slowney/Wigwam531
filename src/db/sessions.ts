@@ -4,6 +4,7 @@ import { DELOAD_ACCESSORY_SETS, dayParts, foreverPicks, lighterPicks } from '../
 import type { AccessoryPick, PlannedSet, PlannedSlot } from '../engine/plan.ts'
 import { findScheme } from '../data/schemes.ts'
 import { findDay } from '../engine/deload.ts'
+import { extraDayId, isExtraDay } from '../engine/extra.ts'
 import { drivesTm } from '../engine/maxout.ts'
 import type { AccessoryGroup, ProgramDay } from '../engine/program.ts'
 import type { Stars } from '../engine/types.ts'
@@ -21,7 +22,10 @@ export async function activeSession(db: WigwamDb = defaultDb): Promise<SessionRo
 
 export interface Participant {
   profileId: string
-  dayId: string
+  /** A program day, or the id of an extra day they've planned. */
+  dayId?: string
+  /** Instead of a day: a new extra one, filled from a saved day if one's given. */
+  extra?: { savedId?: string }
 }
 
 export async function startSession(
@@ -33,9 +37,21 @@ export async function startSession(
   const first = participants[0]
   if (!first) throw new Error('Pick at least one person.')
   const sessionId = newId()
-  await db.transaction('rw', [db.sessions, db.entries, db.weeks, db.programs, db.profiles], async () => {
+  await db.transaction('rw', [db.sessions, db.entries, db.weeks, db.programs, db.profiles, db.savedDays], async () => {
     if (await activeSession(db)) throw new Error('A workout is already going. Finish it first.')
     for (const p of participants) {
+      if (p.extra) {
+        await db.entries.add(await freshExtra(p.profileId, p.extra.savedId, sessionId, 'active', db, now))
+        continue
+      }
+      if (p.dayId === undefined) throw new Error('Pick a day.')
+      if (isExtraDay(p.dayId)) {
+        const week = await ensureFirstWeek(p.profileId, db, now)
+        const plan = await plannedEntry(p.profileId, week.id, p.dayId, db)
+        if (!plan) throw new Error('That extra day has been started or thrown away.')
+        await db.entries.update(plan.id, { sessionId, status: 'active' })
+        continue
+      }
       const { week, day } = await openDay(p.profileId, p.dayId, db, now)
       // A day planned earlier starts as planned: its accessories, swaps and all.
       const plan = await plannedEntry(p.profileId, week.id, p.dayId, db)
@@ -99,6 +115,68 @@ async function freshEntry(
     accessories: preset ?? pinned,
     status,
   }
+}
+
+/**
+ * An extra day's entry: empty, or a saved day's exercises. It goes by the
+ * week it's done in (for volume), but a finished week can still have one.
+ */
+async function freshExtra(
+  profileId: string,
+  savedId: string | undefined,
+  sessionId: string,
+  status: 'active' | 'planned',
+  db: WigwamDb,
+  now: number,
+): Promise<EntryRow> {
+  const week = await ensureFirstWeek(profileId, db, now)
+  const entry: EntryRow = {
+    id: newId(),
+    sessionId,
+    profileId,
+    weekId: week.id,
+    dayId: extraDayId(newId()),
+    extra: {},
+    swaps: {},
+    accessories: [],
+    status,
+  }
+  const saved = savedId === undefined ? undefined : await db.savedDays.get(savedId)
+  return saved ? { ...entry, extra: { name: saved.name, savedId: saved.id }, ...withGroup(entry, saved, setsCap(week)) } : entry
+}
+
+/**
+ * Plans an extra day, to fill in now and start whenever. One that was
+ * opened and left empty is used again, so they don't pile up.
+ */
+export async function planExtraDay(
+  profileId: string,
+  db: WigwamDb = defaultDb,
+  now = Date.now(),
+): Promise<string> {
+  return db.transaction('rw', [db.entries, db.weeks, db.savedDays], async () => {
+    const week = await ensureFirstWeek(profileId, db, now)
+    const empty = Object.values(await loadPlans(profileId, week.id, db)).find(
+      (e) => isExtraDay(e.dayId) && e.accessories.length === 0 && !e.notes,
+    )
+    if (empty) return empty.id
+    const entry = { ...(await freshExtra(profileId, undefined, '', 'planned', db, now)), plannedAt: now }
+    await db.entries.add(entry)
+    return entry.id
+  })
+}
+
+/** Adds a saved day's exercises to an extra day, which takes its name if it has none yet. */
+export async function applySavedDay(entryId: string, savedId: string, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.entries, db.weeks, db.savedDays], async () => {
+    const entry = await db.entries.get(entryId)
+    const saved = await db.savedDays.get(savedId)
+    if (!entry || !saved) return
+    await db.entries.update(entryId, {
+      ...withGroup(entry, saved, setsCap(await db.weeks.get(entry.weekId))),
+      ...(entry.extra?.name === undefined ? { extra: { name: saved.name, savedId } } : {}),
+    })
+  })
 }
 
 /** This person's plan for a day of a week, if they've made one. */
@@ -381,6 +459,7 @@ export async function addAccessory(
       (await db.programs.where('followsProfileId').equals(entry.profileId).toArray()).map((p) => p.profileId),
     )
     for (const other of await db.entries.where('sessionId').equals(entry.sessionId).toArray()) {
+      if (isExtraDay(other.dayId) !== isExtraDay(entry.dayId)) continue // different workouts altogether
       if (!followers.has(other.profileId) || other.accessories.some((a) => a.exerciseId === exerciseId)) continue
       await db.entries.update(other.id, { accessories: [...other.accessories, await pick(other.profileId)] })
     }
@@ -402,40 +481,43 @@ export async function applyAccessoryGroup(
   await db.transaction('rw', [db.entries, db.programs, db.weeks], async () => {
     const entry = await db.entries.get(entryId)
     if (!entry) return
-    const add = async (target: EntryRow) => {
-      const have = new Set(target.accessories.map((a) => a.exerciseId))
-      const cap = setsCap(await db.weeks.get(target.weekId))
-      const picks: AccessoryPick[] = group.items
-        .filter((i) => !have.has(i.exerciseId) && findExercise(i.exerciseId))
-        .map((i) => ({ id: newId(), exerciseId: i.exerciseId, sets: Math.min(i.sets, cap), reps: [i.reps[0], i.reps[1]] }))
-      const accessories = [...target.accessories, ...picks]
-      // The group's supersets come with it, joining whatever pick each item
-      // ended up as, so long as none of them is in a superset already.
-      const taken = new Set((target.supersets ?? []).flat())
-      const pickOf = (i: number) => {
-        const item = group.items[i]
-        return item && [...accessories].reverse().find((a) => a.exerciseId === item.exerciseId)?.id
-      }
-      const fresh = (group.supersets ?? []).flatMap((indexes) => {
-        const ids = indexes.map(pickOf)
-        const whole = ids.every((id): id is string => id !== undefined && !taken.has(id))
-        return whole && ids.length > 1 ? [ids as string[]] : []
-      })
-      await db.entries.update(target.id, {
-        accessories,
-        groups: [...new Set([...(target.groups ?? []), group.id])],
-        ...(fresh.length ? { supersets: [...(target.supersets ?? []), ...fresh] } : {}),
-      })
-    }
+    const add = async (target: EntryRow) =>
+      db.entries.update(target.id, withGroup(target, group, setsCap(await db.weeks.get(target.weekId))))
     await add(entry)
     if (!options.forFollowers || !entry.sessionId) return
     const followers = new Set(
       (await db.programs.where('followsProfileId').equals(entry.profileId).toArray()).map((p) => p.profileId),
     )
     for (const other of await db.entries.where('sessionId').equals(entry.sessionId).toArray()) {
-      if (followers.has(other.profileId)) await add(other)
+      if (followers.has(other.profileId) && isExtraDay(other.dayId) === isExtraDay(entry.dayId)) await add(other)
     }
   })
+}
+
+/** What a workout becomes with a group added: its picks, its supersets, and a note that it was used. */
+function withGroup(target: EntryRow, group: AccessoryGroup, cap: number): Partial<EntryRow> {
+  const have = new Set(target.accessories.map((a) => a.exerciseId))
+  const picks: AccessoryPick[] = group.items
+    .filter((i) => !have.has(i.exerciseId) && findExercise(i.exerciseId))
+    .map((i) => ({ id: newId(), exerciseId: i.exerciseId, sets: Math.min(i.sets, cap), reps: [i.reps[0], i.reps[1]] }))
+  const accessories = [...target.accessories, ...picks]
+  // The group's supersets come with it, joining whatever pick each item
+  // ended up as, so long as none of them is in a superset already.
+  const taken = new Set((target.supersets ?? []).flat())
+  const pickOf = (i: number) => {
+    const item = group.items[i]
+    return item && [...accessories].reverse().find((a) => a.exerciseId === item.exerciseId)?.id
+  }
+  const fresh = (group.supersets ?? []).flatMap((indexes) => {
+    const ids = indexes.map(pickOf)
+    const whole = ids.every((id): id is string => id !== undefined && !taken.has(id))
+    return whole && ids.length > 1 ? [ids as string[]] : []
+  })
+  return {
+    accessories,
+    groups: [...new Set([...(target.groups ?? []), group.id])],
+    ...(fresh.length ? { supersets: [...(target.supersets ?? []), ...fresh] } : {}),
+  }
 }
 
 /** Most sets a new pick starts with this week: two on a 5/3/1 deload. */
@@ -630,7 +712,8 @@ export async function finishSession(sessionId: string, db: WigwamDb = defaultDb,
         .equals(entry.id)
         .filter((s) => !s.warmup)
         .count()
-      const week = worked > 0 ? await db.weeks.get(entry.weekId) : undefined
+      // An extra day is on top of the week, so it finishes nothing in it.
+      const week = worked > 0 && !isExtraDay(entry.dayId) ? await db.weeks.get(entry.weekId) : undefined
       if (week) {
         const days = { ...week.days, [entry.dayId]: 'done' as const }
         const program = await loadProgram(entry.profileId, db)
@@ -649,7 +732,8 @@ export async function finishSession(sessionId: string, db: WigwamDb = defaultDb,
 /**
  * Skips one person's day from inside a workout: the day is marked skipped
  * (its lifts keep their TMs) and they leave the workout. Refused once they've
- * logged a working set; warm-ups alone go with them. Returns whether the
+ * logged a working set; warm-ups alone go with them. An extra day just goes:
+ * there's no day in the week to skip. Returns whether the
  * workout is still going, since it ends when nobody's left.
  */
 export async function skipEntry(entryId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<'continues' | 'ended'> {
@@ -659,7 +743,7 @@ export async function skipEntry(entryId: string, db: WigwamDb = defaultDb, now =
     const sets = await db.sets.where('entryId').equals(entryId).toArray()
     if (sets.some((s) => !s.warmup)) throw new Error('Sets are logged for this day. Finish the workout instead.')
     await db.sets.bulkDelete(sets.map((s) => s.id))
-    const week = await db.weeks.get(entry.weekId)
+    const week = isExtraDay(entry.dayId) ? undefined : await db.weeks.get(entry.weekId)
     if (week) {
       const days = { ...week.days, [entry.dayId]: 'skipped' as const }
       const program = await loadProgram(entry.profileId, db)
@@ -712,7 +796,7 @@ export async function deleteSession(sessionId: string, db: WigwamDb = defaultDb,
     if (!session) return
     if (session.status === 'active') throw new Error('This workout is still going. Finish or discard it instead.')
     for (const entry of await db.entries.where('sessionId').equals(sessionId).toArray()) {
-      const week = entry.status === 'done' ? await db.weeks.get(entry.weekId) : undefined
+      const week = entry.status === 'done' && !isExtraDay(entry.dayId) ? await db.weeks.get(entry.weekId) : undefined
       if (!week) continue
       const days = { ...week.days }
       if (week.endedAt === undefined) {
@@ -744,9 +828,12 @@ export async function reopenSession(sessionId: string, db: WigwamDb = defaultDb,
     for (const entry of entries) {
       const name = (await db.profiles.get(entry.profileId))?.name ?? 'Someone'
       const week = await currentWeek(entry.profileId, db)
-      if (week?.id !== entry.weekId || week.endedAt !== undefined) {
+      const extra = isExtraDay(entry.dayId)
+      // An extra day can be done after End week, so only a new week closes it.
+      if (week?.id !== entry.weekId || (week.endedAt !== undefined && !extra)) {
         throw new Error(`${name}'s week has ended since, so this workout can't be reopened.`)
       }
+      if (extra) continue
       if (!(await loadWeekProgram(entry.profileId, week, db))?.days.some((d) => d.id === entry.dayId)) {
         throw new Error(`That day isn't in ${name}'s program any more.`)
       }
@@ -756,7 +843,7 @@ export async function reopenSession(sessionId: string, db: WigwamDb = defaultDb,
       }
     }
     for (const entry of entries) {
-      const week = entry.status === 'done' ? await db.weeks.get(entry.weekId) : undefined
+      const week = entry.status === 'done' && !isExtraDay(entry.dayId) ? await db.weeks.get(entry.weekId) : undefined
       if (week) {
         const days = { ...week.days }
         delete days[entry.dayId]

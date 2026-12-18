@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { DeloadChoice } from '../engine/deload.ts'
 import type { AccessoryPick, WeekType } from '../engine/plan.ts'
-import type { Program, ProgramOverrides } from '../engine/program.ts'
+import type { AccessoryGroup, Program, ProgramOverrides } from '../engine/program.ts'
 import type { ProgressionTable } from '../engine/progression.ts'
 import type { Scheme } from '../engine/schemes.ts'
 import type { Sex } from '../engine/metrics.ts'
@@ -92,6 +92,11 @@ export interface TemplateRow extends Program {
   createdAt: number
 }
 
+/** An extra day's exercises, saved to use again. Shared by everyone on this phone. */
+export interface SavedDayRow extends AccessoryGroup {
+  createdAt: number
+}
+
 /** One pass through a profile's program. Not a calendar week. */
 export interface WeekRow {
   id: string
@@ -143,7 +148,10 @@ export interface EntryRow {
   sessionId: string
   profileId: string
   weekId: string
+  /** A program day, or an extra day's own id (see extra.ts). */
   dayId: string
+  /** An extra day's name, and the saved day it came from. */
+  extra?: { name?: string; savedId?: string }
   /** Today-only swaps: main slot id → exercise id. */
   swaps: Record<string, string>
   accessories: AccessoryPick[]
@@ -227,10 +235,11 @@ export type WigwamDb = Dexie & {
   restrictions: EntityTable<RestrictionRow, 'id'>
   schemes: EntityTable<CustomSchemeRow, 'id'>
   templates: EntityTable<TemplateRow, 'id'>
+  savedDays: EntityTable<SavedDayRow, 'id'>
 }
 
 /** The latest db.version() below. Backups carry it so old ones can be upgraded. */
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 export function openDb(name = 'wigwam531'): WigwamDb {
   const db = new Dexie(name) as WigwamDb
@@ -257,6 +266,7 @@ export function openDb(name = 'wigwam531'): WigwamDb {
   })
   db.version(4).stores({ restrictions: 'id, profileId' })
   db.version(5).stores({ schemes: 'id', templates: 'id' })
+  db.version(6).stores({ savedDays: 'id' })
   return db
 }
 
