@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /** Re-renders on a fixed beat, for countdowns. */
 export function useNow(intervalMs = 1000, enabled = true): number {
@@ -9,6 +9,22 @@ export function useNow(intervalMs = 1000, enabled = true): number {
     return () => clearInterval(timer)
   }, [intervalMs, enabled])
   return now
+}
+
+const TAP_GUARD_MS = 400
+
+/**
+ * Tells a real tap from the second half of a double tap. That second tap
+ * lands on whatever has just appeared under the finger: the next lifter's
+ * check mark, or "Tap again to delete". Pass a key that changes whenever the
+ * buttons do; for a moment after each change, the returned check says no.
+ */
+export function useTapGuard(key: string): () => boolean {
+  const changedAt = useRef(-Infinity)
+  useLayoutEffect(() => {
+    changedAt.current = performance.now()
+  }, [key])
+  return useCallback(() => performance.now() - changedAt.current >= TAP_GUARD_MS, [])
 }
 
 /**

@@ -263,15 +263,28 @@ export function setFromPlan(
   }
 }
 
-/** Logs a set and starts that person's rest in one write, so neither is ever saved without the other. */
+const setKey = (s: Pick<SetRow, 'slotId' | 'index' | 'warmup'>) => `${s.warmup ? 'warmup' : 'work'}:${s.slotId}:${s.index}`
+
+/** Which sets one person's workout already has saved. */
+async function savedKeys(entryId: string, db: WigwamDb): Promise<Set<string>> {
+  return new Set((await db.sets.where('entryId').equals(entryId).toArray()).map(setKey))
+}
+
+/**
+ * Logs a set and starts that person's rest in one write, so neither is ever
+ * saved without the other. Each set is saved once: a second tap before the
+ * screen catches up changes nothing, and returns undefined. The screen only
+ * shows one row per set, so a second one would count in volume unseen.
+ */
 export async function logSet(
   set: NewSet,
   restSeconds: number | undefined,
   db: WigwamDb = defaultDb,
   now = Date.now(),
-): Promise<string> {
+): Promise<string | undefined> {
   const id = newId()
-  await db.transaction('rw', [db.sets, db.entries], async () => {
+  return db.transaction('rw', [db.sets, db.entries], async () => {
+    if ((await savedKeys(set.entryId, db)).has(setKey(set))) return undefined
     await db.sets.add({ ...set, id, at: now })
     if (restSeconds) await db.entries.update(set.entryId, { restEndsAt: now + restSeconds * 1000, restSeconds })
     // 0 is "straight on" (into a superset partner): any rest still showing is over.
@@ -283,8 +296,8 @@ export async function logSet(
       delete weights[set.slotId]
       await db.entries.update(set.entryId, { weights })
     }
+    return id
   })
-  return id
 }
 
 /** Leaves a set out of today's workout, or puts it back. Not once it's logged. */
@@ -330,12 +343,18 @@ export async function setSlotWeight(
   })
 }
 
-/** All of a lift's warm-ups in one tap. */
+/** All of a lift's warm-ups in one tap. Any already saved are left as they are. */
 export async function logWarmups(sets: NewSet[], db: WigwamDb = defaultDb, now = Date.now()): Promise<string[]> {
-  // A millisecond apart, so they keep their order in history.
-  const rows = sets.map((s, i) => ({ ...s, id: newId(), at: now + i }))
-  await db.sets.bulkAdd(rows)
-  return rows.map((r) => r.id)
+  return db.transaction('rw', db.sets, async () => {
+    const saved = new Map<string, Set<string>>()
+    for (const entryId of new Set(sets.map((s) => s.entryId))) saved.set(entryId, await savedKeys(entryId, db))
+    const rows = sets
+      .filter((s) => !saved.get(s.entryId)?.has(setKey(s)))
+      // A millisecond apart, so they keep their order in history.
+      .map((s, i) => ({ ...s, id: newId(), at: now + i }))
+    await db.sets.bulkAdd(rows)
+    return rows.map((r) => r.id)
+  })
 }
 
 export async function updateSet(

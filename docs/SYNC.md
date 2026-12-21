@@ -1,157 +1,414 @@
-# Partners on their own phones: sync plan
+# Several phones: sync, shared workouts and friendly competition
 
-**Status:** a draft to go over together. Nothing here is scheduled yet. The
-"Decisions" section at the end lists what has to be settled before any of
-it is built.
+**Status:** a plan only. Nothing here is built or scheduled. The main
+choices were settled in December 2026 and are listed under "Decisions".
+**The focus for now is the garage;** tracking groups come later.
 
-Today every workout for the whole group is logged on one iPhone, and the
-data lives only in that phone's storage (plus manual backups). This plan
-adds an account for the garage group and a server that keeps everyone's
-phones in step, without giving up what makes the app work in the garage:
-it runs with no signal, and it never loses a logged set.
+Today one iPhone logs the whole group, and the data lives only on that
+phone (plus backups). This plan adds a group with an account and a server,
+so people can use their own phones, start a workout that others join, and
+see each other's progress. Two things must survive it: the app works with no
+signal, and it never loses a logged set.
 
 ## What it should do
 
 - **Each person can log on their own phone,** and one phone can still log
-  the whole group, as now. Both can happen in the same week.
-- **A leader's program edits reach followers' phones.** So do saved
-  programs, custom exercises and set schemes.
-- **Offline first.** Everything is written to the phone first, exactly as
-  now, and synced whenever there's a connection. The garage having no
-  signal changes nothing about logging.
-- **Never lose a logged set,** on any phone, whatever order the phones
-  sync in.
+  everyone. Both can happen in the same workout.
+- **Start a workout and have others join,** seeing each other's sets as
+  they're logged.
+- **Shared exercises:** one person's accessory picks can go to everyone in
+  the workout, and custom exercises, schemes, saved days and programs reach
+  every phone in the group.
+- **A leader's program edits reach followers' phones.**
+- **Offline first.** Everything is written to the phone first, as now, and
+  sent when there's a connection.
 - **A safe copy off the phone.** iOS can clear a home-screen app's storage,
-  and deleting the icon deletes everything. The server becomes the copy
-  that survives that, so manual backups become a nice-to-have.
+  and deleting the icon deletes everything. The server's copy survives both.
+- **Friendly competition that rewards training well,** not just lifting more.
 
-## How it would look
+## Two ways to train together
 
-1. **Solo on your own phone:** sign in once, pick which profile is you, and
-   log as now. Your data is also on the server.
-2. **The group on one phone (today):** unchanged. Whoever's phone it is
-   logs everyone, and it all syncs later.
-3. **Everyone on their own phone:** each phone runs its own workout for its
-   own person. Rotation and the shared tab bar don't apply across phones;
-   each person sees their own sets and rest. Accessory picks shared with
-   followers work only for people logged on the same phone, until a later
-   step adds a live group view.
-4. **Mixed:** two people on one phone, a third on their own. It works,
-   because sets are tied to a person, not to a phone.
+| | Garage workout | Tracking group |
+|---|---|---|
+| **When** | First | Later expansion |
+| **Who** | The regulars, in the same room | Friends anywhere, each on their own program |
+| **Shares** | One plan, accessory picks, live sets | e1RMs, TMs, PRs, finished weeks |
+| **Lasts** | One workout | Until you leave |
+| **Where it shows** | The workout screen | Progress, where group members can be picked in Compare |
 
-## Constraints
+They're separate on purpose. Being in a tracking group doesn't put you in
+anyone's workout, and training together doesn't add you to a group.
 
-- **Hosting:** GitHub Pages only serves static files, so the server is a
-  separate service. The app stays on Pages.
-- **The repo is public.** The app can only carry public keys. The server
-  must enforce who can see what (a group's data is visible only to its
-  members).
-- **No push notifications needed.** Syncing on open, on finishing a
-  workout and every few minutes while open is enough.
-- **Cost:** a garage of three should fit a free or near-free tier. Pricing
-  has to be checked at decision time, not taken from this document.
-- **Health data:** bodyweights and training history would sit on a third
-  party's server. Members should know that, and be able to export and
-  delete their data.
+Regulars follow the same program, so picks go to everyone in the workout by
+default. The design still has to allow someone on a different plan: they get
+the shared picks, and their own main lifts.
 
-## Options for the server
+**A group's leader** owns it, invites people, and can hand it to someone
+else.
 
-| Option | What it is | For | Against |
+## Joining a workout
+
+### What people would see
+
+1. **Start.** Someone starts a workout as now, for themselves or several
+   people. It shows up for the group: "Garage workout, started 5:42".
+2. **Join.** On another phone, Home shows it with a Join button. What
+   happens depends on who's joining:
+   - **Already being logged on the first phone:** their tab moves to their
+     own phone. Sets already logged stay, and the workout carries on from
+     the next one.
+   - **Not in it yet:** they pick their day, as at Start workout, and are added.
+3. **Train.** Your phone opens on you. The others are tabs, showing their
+   sets, rest and whose turn it is.
+4. **Leave.** Each person finishes their own part. The workout ends when the
+   last one does.
+
+### What it needs
+
+**Plans don't have to be sent.** They're calculated, so a phone with the same
+program, TMs and history works out the same sets. Only choices and logged
+sets travel. That's the biggest advantage the app already has here.
+
+It holds only if the phones run the same rules, though, and updates wait for
+a tap. So phones on different versions can disagree. Joining has to compare
+versions and ask the older phone to update first. Logging alone always works.
+
+**Live is just sync, sooner.** A logged set is saved on the phone, then sent
+straight away while there's a connection. If a message is lost, normal sync
+delivers the same change later. There is no second copy of the workout to
+keep right.
+
+**No connection, no live view.** The garage has signal, so this is the
+exception there. Two phones without internet can't see each
+other; a web app on an iPhone has no practical way to talk to a phone next
+to it. Each keeps logging its own person, and it comes together later. The
+others' tabs should say "last seen 5 min ago" instead of looking current.
+
+### Who controls what
+
+Today one row holds both what the workout is and what this phone is showing.
+They have to come apart:
+
+| Shared by everyone in the workout | Stays on each phone |
+|---|---|
+| Who's in it, their days, gym, start time | Which tab is open |
+| Sets, swaps, skips, picks, supersets | Which exercises are folded |
+| When each rest started and its length | Whether this phone jumps to the next lifter |
+| Whose turn it is | Who this phone belongs to |
+
+**Rest countdowns** are saved today as an end time on this phone's clock.
+Another phone's clock may differ, so what's shared is the length and how long
+ago it started.
+
+### When two phones do the same thing
+
+| Case | What happens |
+|---|---|
+| Both log the same set | One set, not two. The later entry shows, and the other is kept so it can be brought back |
+| One undoes while the other logs | Undo removes only the entry it was aimed at |
+| Both add the same accessory | One pick |
+| Both fill the last open slot differently | Both are kept |
+| The first phone dies | Nothing depends on it. The others carry on, and any of them can take over its people |
+| Someone finishes while offline | Their part closes when their phone is back |
+
+## Shared exercises
+
+Three separate things, all needed:
+
+1. **The group's library:** custom exercises, schemes, saved days and saved
+   programs. An exercise has to arrive before a pick that names it, so a
+   shared pick carries the exercise with it.
+2. **Picks during a workout.** Today, "share with followers" copies a pick
+   to followers logged on the same phone. Across phones it works the same
+   way, with each person keeping their own weight and reps.
+3. **Personal fit.** A pick that goes against someone's restrictions, or that
+   they've hidden, arrives as a suggestion to accept, not an addition. The
+   sender isn't told why.
+
+Ratings, hidden exercises and targets stay personal.
+
+## Friendly competition
+
+Both kinds are wanted: goals the group shares, and head-to-head between
+friends. Challenges can be ready-made or set up by hand.
+
+### The main one: a goal duel
+
+> "I challenge you to a bench press competition."
+
+1. **Set it up.** Pick a lift, a friend and an end date. Each person sets
+   their own goal weight.
+2. **Fairness check.** The app compares how hard each goal is and offers a
+   more even one. It's a suggestion; anyone can ignore it.
+3. **Accept.** Nothing starts until the friend agrees. Both starting e1RMs
+   are saved at that moment.
+4. **Train as normal.** Progress is measured from planned sets, so nobody
+   has to max out to compete.
+5. **Finish.** First to their goal wins. If the date comes first, whoever
+   got further toward their goal wins. If both make it, both are told so.
+6. **Record.** Your total wins, losses and draws, and your record against
+   each friend.
+
+**How fairness works.** What matters is how big a stretch each goal is, not
+how heavy it is. The app already estimates how long a goal should take, on
+plan and at your own pace. So:
+
+- stretch = the gain the goal asks for ÷ the gain expected by the end date;
+- 1.0 is right on pace. The duel is even when both stretches are close;
+- the check says it plainly: "Your goal is right on pace. Theirs needs
+  almost twice theirs. 205 instead of 215 would even it up."
+
+Someone with only a few weeks of history has no pace of their own yet, so
+the plan's pace is used, and the app says it's a rougher guess.
+
+### More competitions
+
+| Idea | How you win | Why it works | Watch for |
 |---|---|---|---|
-| **A. Dexie Cloud** | A sync service built for Dexie, the database library the app already uses | Least rewriting: the same tables and live queries, with sync and sign-in added | A paid service, and a vendor tie. Its id, permission and conflict rules need checking against this app's before committing |
-| **B. Supabase** (Postgres, sign-in, row-level security) with a sync layer written for this app | Local Dexie stays the source of truth; a queue of changes goes up, newer rows come down | Full control of conflict rules; generous free tier; plain SQL to inspect | More code to write and test: the sync layer is the hard part |
-| **C. A small custom server** (for example Cloudflare Workers with a SQLite database) | Everything written for this app | Most control, cheapest at this size | Most work, and sign-in and security become our job |
-| **D. CRDT libraries** (Automerge, Yjs) | Merge-anything documents | Conflicts are handled for us | Overkill for mostly append-only data, and a big change to how data is stored |
+| **Percent race** | Biggest % gain in e1RM on one lift by a date | No goals to argue over | Newer lifters gain faster, so use the fairness check |
+| **Call your shot** | Before a 1+ set, everyone guesses their own reps. Closest wins | Quick, funny, done in one workout, and rewards knowing yourself over grinding | Sandbagging: ties go to more reps |
+| **Rep-out** | Same % of your own TM, most reps on the 1+ set | Uses a set that's already planned | Grinding, so stop counting at the reps the program can use |
+| **Weak-link duel** | Each brings up their own weakest lift | Rewards fixing a gap, not favouring a strength | Needs all four lifts logged |
+| **Best of five** | Over a cycle, win the most of: days done, % gain, reps over target, accessories finished, PRs | Different people win different parts | Only planned days and sets count |
+| **Mock meet** | Three attempts each at squat, bench and deadlift on a chosen day | Builds on the 1RM days already in the app | Rare by design, with a deload after |
+| **Ghost** | Beat yourself from last cycle, set by set | Works alone | |
+| **Group week** | Everyone finishes their own planned week | Everyone counts the same, whatever they lift | Planned rest counts as done |
+| **Garage total** | The group's e1RMs added up reach a target by a date | Everyone's gains help | |
+| **Boss fight** | Together, beat target reps by 100 in a cycle | A shared goal with a countdown | Same cap as Rep-out |
+| **Two on two** | Teams' average % gain | Fun with four or more | |
+| **Seasons** | Points across all of these for one cycle, then start fresh | Nobody stays behind for long | |
 
-**Recommendation:** prototype with **A** for a week of real use, since it's
-the smallest change. If its rules don't fit (ids, permissions, conflicts),
-fall back to **B**. Either way, the groundwork below is the same.
+**I'd build first:** Goal duel, Call your shot and Group week. They're one of
+each kind: long, instant and shared.
 
-## Groundwork the app needs whichever option wins
+**These don't need a server.** The garage's regulars are all on one phone
+already, so duels between them could be built before any syncing exists.
 
-**Rows that are only ever added** merge cleanly: two phones' sets simply
-combine. These are logged sets, TM history, bodyweights and ratings
-history. Ids are already random UUIDs, so two phones never clash.
+### Rules for anything built here
 
-**Rows that change** need a conflict rule:
+- **Score people against themselves.** Never raw weight or total pounds:
+  those reward size, junk sets and risky attempts.
+- **Following the plan counts as success.** Deloads, planned rest and lighter
+  TMs score full marks.
+- **An injury never costs anything.** Either person can pause a duel, and a
+  paused one isn't a loss. Skipped days pause a streak; they don't break it.
+- **Count weeks, not days.** Daily streaks punish rest.
+- **More isn't better.** Extra days and extra sets don't score.
+- **Opt in each time, leave any time,** and nobody is shown as last.
+- **Share scores, not data.** Each phone works out its own person's score and
+  sends only that.
+
+**What to store:** the challenge (what, who, goals, dates, starting e1RMs)
+and, once it's over, the result. Progress along the way is calculated. The
+result is saved because correcting an old set later shouldn't quietly change
+who won.
+
+**What the research suggests** is mixed. In one university trial of about
+800 people, competing groups' attendance at classes was 90% higher than the
+control group's
+([Penn](https://penntoday.upenn.edu/research/online-competition-not-online-social-support-motivates-people-to-exercise)).
+Another study found competition better for performance but cooperation better
+at keeping people going
+([Göttingen](https://www.uni-goettingen.de/de/document/download/667a3a4f8069f383e554a71a4dc07d35.pdf/IJRM-D-19-00500_manuscript_preprint.pdf)),
+and in a third app, working together raised activity more than competing did
+([HealthyTogether](https://hai.ics.uci.edu/papers/HealthyTogether.pdf)).
+That's from summaries, not the full papers, and nothing I found was about
+following a lifting program. It supports having both kinds.
+
+## Notifications
+
+A server can send real ones. iPhones allow them from iOS 16.4 for
+home-screen apps, after the person taps to agree
+([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados)).
+
+| Notification | For |
+|---|---|
+| A friend hit a new e1RM or PR | Tracking group |
+| Someone started a workout you can join | Garage |
+| A challenge arrived, was accepted, or finished | Both |
+| Rest is over | You, which the app can't do today with the screen off |
+
+Each is off until chosen, group by group. A busy day is one message, not
+ten. Never for guilt ("you haven't trained in 3 days").
+
+## Who sees what
+
+| | Seen by |
+|---|---|
+| Name, colour, program, finished weeks | Your groups |
+| e1RMs, TMs and PRs | Your groups. This is what a tracking group compares |
+| Sets in a workout you're in together | Those in it |
+| Missed sets, other workouts, goals outside a challenge | Only you |
+| Bodyweight, DOTS, restrictions, notes | Only you |
+
+**Who can log:** the group's leader can log for anyone in the group. Everyone
+else logs only for themselves.
+
+**The catch:** planning someone's workout needs their restrictions and full
+history, which are private. So the leader's phone gets them for the people it
+logs for, and each member is told that when they join. The leader's screens
+still don't show other people's bodyweight or notes.
+
+The server has to enforce all of this. Hiding things on screen isn't enough:
+the repo is public, and so are the keys inside the app.
+
+## Merging changes from different phones
+
+**Added, never changed:** logged sets, TM history and bodyweights. Two
+phones' rows simply combine. Ids are random, so they don't clash.
+
+**Changed in place,** so each needs a rule:
 
 | Data | Rule |
 |---|---|
-| Profile settings, targets, focuses, restrictions | Newest change per field wins |
-| A program | Merged per day and per lift, not as one document, so two edits to different days both survive. Program edits are already small steps applied to the stored program (`editProgram`), so they can travel as steps |
-| Followers' changes to lifts | Per lift, newest wins |
-| A week's day statuses | Per day. *Done* (a set was logged) beats *to do*; otherwise newest wins |
-| Workouts and their entries | Each entry belongs to one phone while it's in progress, so there's no conflict until it's finished; after that, newest wins |
-| Saved programs, schemes, custom exercises | Newest wins per item |
+| Profile settings, targets, focuses, goals, restrictions, ratings | Newest change wins, field by field |
+| A program | Per day and per lift, so edits to different days both survive. Edits are already small steps (`editProgram`), so they can travel as steps |
+| A follower's own changes | Per lift, newest wins |
+| A week's days | Per day. *Done* beats *to do*; otherwise newest wins |
+| A week's type, deload choice, cycle week, restart | Newest wins, and a restart beats changes made before it |
+| A workout entry (picks, skips, supersets, swaps, 1RM day) | Per pick and per lift, not the whole row |
+| Plans made ahead | One per person and day; newest wins. Starting the day beats editing the plan |
+| Extra days, saved days, saved programs, schemes, custom exercises | Newest wins per item |
 
-**Deletes become tombstones.** Deleting a workout, a saved program, a
-scheme, a custom exercise or a bodyweight marks it deleted instead of
-removing it, so the deletion reaches other phones. The app hides tombstones
-everywhere.
+**Corrections to a logged set** keep the earlier version, so a bad merge can
+always be undone.
 
-**Every changing row gets an updated time and the phone that changed it.**
-The clock comes from the app's own counter, not the phone's clock alone, so
-a phone set to the wrong time can't win every conflict.
+**Deletes leave a marker.** The app really deletes rows today: undone sets,
+cancelled plans, skipped entries, deleted workouts, cleared ratings, and the
+TM changes Restart this week takes back. If another phone still has the row,
+it would come back. A marker carries the deletion instead.
 
-**Week ids become predictable** (profile + week number). Then two phones
-that both run Start Week for the same person end up with the same week
-instead of two.
+**Start Week must not count twice.** If two phones start the same person's
+week, there would be two weeks and two raises. So the week and its TM changes
+get ids worked out from the person, the week number and how many times it's
+been restarted. (Number alone isn't enough: a restarted week keeps its
+number.) Weeks already logged keep their ids.
 
-**Schema:** this is a new Dexie version that only adds fields and indexes,
-and a new export version; old exports keep importing. That fits the
-"schema changes add" rule.
+**Order comes from a counter the app keeps,** not the phone's clock alone,
+so a phone set to the wrong time can't win every argument. The current TM is
+"the latest by clock" today, so it needs this too.
+
+**Restoring a backup** replaces everything on the phone. In a group, that
+must not quietly roll everyone else back. The simplest rule is that a phone
+leaves the group before restoring.
+
+## The server
+
+- GitHub Pages can't run one, so it's a separate service. The app stays put.
+- A garage-sized group should fit a free or near-free tier. **Check prices
+  when deciding.** The figures below were looked up in December 2026, and
+  some couldn't be confirmed.
+
+| Option | For | Against |
+|---|---|---|
+| **A. [Dexie Cloud](https://dexie.org/cloud)**, made for the database library the app uses | Least new code. Sign-in, private data and [shared groups](https://old.dexie.org/cloud/docs/access-control) are built in | Vendor tie. Its merge rules must fit ours. An older price page says 3 users free, then $0.12 a user a month; not confirmed as current |
+| **B. Supabase**, plus a sync layer written here | Full control. Sign-in and live messages included: [200 connections and 100 messages a second](https://supabase.com/docs/guides/realtime/limits) on the free plan, far more than needed | The sync layer is the hard part, and it would be ours |
+| **C. Cloudflare Durable Objects**, one small server object per workout | A natural fit for live workouts. [Included in the free plan](https://developers.cloudflare.com/durable-objects/platform/pricing) | Most work, and sign-in and security become our job |
+| **D. Merge-anything libraries** (Automerge, Yjs) | Handles conflicts | A big change to how data is stored, for data that's mostly just added |
+
+**Recommendation:** try **A** first and fall back to **B**. Joining live is
+now a core need, so the trial has to cover it. A passes only if:
+
+1. a set logged on one phone shows on another within about 2 seconds;
+2. a whole workout logged with no signal arrives complete;
+3. the same set logged on both phones ends up as one, with neither lost;
+4. private things can't be read by other members, even outside the app;
+5. all the data can be taken out again.
 
 ## Accounts and the group
 
-- **A group** is the garage: one owner, and members invited with a link or
-  code. Profiles belong to the group.
-- **Sign-in** is by email one-time code: no passwords to forget.
-- **"Who am I"** is picked once per phone and becomes the default
-  participant. Anyone can still log for anyone in the group, as now (see
-  Decisions).
-- **Joining with data already on the phone:** the first phone uploads its
-  data to start the group. A phone joining later starts empty and downloads
-  the group's data. Merging two phones' existing histories is risky (the
-  same person could exist twice), so that would be a one-time, by-hand
-  merge of profiles (see Decisions).
+- **A group** has a leader and members, invited with a link or code.
+- **Sign-in** is a one-time code by email, so no passwords.
+- **"Who am I"** is picked once per phone.
+- **Joining with data already on the phone:** the first phone's data starts
+  the group. If a second phone already has its own history for someone, that
+  has to be matched up by hand, once.
+- **Leaving:** you take a full copy with you, and can have the server's copy
+  deleted. Profiles can only be archived today, so a real delete is needed.
 
-## Phases
+## What to change in today's code
 
-1. **Groundwork, no server:** tombstones, updated times, predictable week
-   ids, the new schema and export version. The merge rules go in the
-   engine as pure functions, with tests showing that two copies of the data
-   changed in different orders end up identical. This is shippable on its
-   own and changes nothing visible.
-2. **Server and sign-in, one phone:** create a group and sync the one
-   phone up and down. In practice it's an automatic cloud backup, and it
-   fixes iOS clearing storage.
-3. **More phones:** join a group, choose "who am I", sync in both
-   directions, apply the conflict rules, and show a "changed on another
-   phone" note when a program edit merged.
-4. **Live group view (optional):** while online, see the others' progress
-   in the same workout, and share accessory picks across phones.
+**Worth doing anyway.** These are already in [AUDIT.md](AUDIT.md), and each
+fixes something today:
+
+| Change | Today | For several phones |
+|---|---|---|
+| One row per set, enforced where it's saved | Stops double taps logging twice | Two phones can't duplicate a set |
+| Logging speed doesn't depend on history | Faster taps | Every set from every phone triggers the same work |
+| Plans built in one place | Screens can't disagree | Phones can't either |
+| Split `Session.tsx` and `sessions.ts` | Safer to edit | Joining touches exactly this code |
+| Screens read through `src/db/` | Tidier | One place to hide deleted and private rows |
+| Workouts keep their own name | Old workouts stay readable | Others don't have your program |
+| Check a backup's contents | Safer restore | The same checks guard what arrives from other phones |
+
+**Leave until this starts,** since they do nothing useful on one phone:
+deletion markers, change counters, worked-out week ids, splitting the workout
+row into shared and per-phone parts, finishing one person at a time, and
+allowing more than one workout at once (`activeSession` assumes one).
+
+**Habits for new features until then:**
+
+- Give new rows random ids, and never reuse one.
+- Store choices, not results.
+- Keep "what this phone is showing" out of rows that describe training.
+- Change one field or item at a time, not a whole row from the screen.
+- Keep all reads and writes in `src/db/`.
+
+## Order of work
+
+**Now, for the garage**
+
+1. **Clean up:** the first table above, as part of the audit fixes.
+2. **Challenges between regulars, on one phone** (optional, whenever wanted):
+   Goal duel, Call your shot, Group week. No server needed.
+
+**When people want their own phones**
+
+3. **Server trial:** a throwaway app with two phones and one workout, against
+   the five tests above. It comes first because it's the biggest unknown.
+4. **Groundwork, no server:** markers, counters, ids, and the merge rules as
+   pure functions in the engine. Nothing visible changes.
+5. **One phone and a server:** sign in and sync. In practice, an automatic
+   backup, useful on its own.
+6. **More phones:** join the garage's group, pick who you are, sync both ways.
+7. **Garage workouts:** join, live sets, shared picks, taking over a tab.
+
+**Later expansion**
+
+8. **Tracking groups:** friends on their own programs, picked in Compare.
+9. **Notifications,** and challenges with friends outside the garage.
+10. **Other gyms,** with their own equipment.
+
+Each step is usable without the next.
 
 ## Testing
 
-- **Merge rules** are tested in Node: random sequences of edits on two
-  simulated phones, synced in every order, must end identical, and must
-  never drop a logged set.
-- **The sync layer** is tested against a fake server.
-- **On the phones:** log in the garage with no signal, then sync at home;
-  edit the same program on two phones offline; delete a workout on one
-  phone while the other is offline.
+- **Merge rules,** in Node: random edits on two pretend phones, synced in
+  every order, must end up identical and never drop a set.
+- **Privacy:** ask the server for another member's private data directly, and
+  expect a refusal.
+- **Versions:** an older phone must not drop fields it doesn't know.
+- **On real phones:** airplane mode mid-workout; both logging the same set;
+  the first phone switched off; one person finishing early; a workout deleted
+  on one phone while the other is offline.
 
-## Decisions for later
+## Decisions
 
-1. **Server:** Dexie Cloud, Supabase or a custom server, after a prototype
-   and a price check.
-2. **Permissions:** can anyone in the group log and edit for anyone (as
-   now), or only for themselves plus whoever they're training with?
-3. **Phones that already have data:** start fresh on join, or a by-hand
-   merge of profiles?
-4. **Workouts across phones:** is each phone's own workout enough, or is a
-   live shared workout (rotation, shared accessory picks) needed from the
-   start?
-5. **Cost ceiling:** what's acceptable per month?
-6. **Backups:** keep the manual file backups once the server holds a copy,
-   or demote them to an occasional export?
+**Settled, December 2026**
+
+1. **Who joins:** two separate things, garage workouts and tracking groups.
+   The garage comes first.
+2. **Who can log for whom:** the group's leader for anyone; everyone else
+   only for themselves.
+3. **What the group sees:** the table under "Who sees what".
+4. **Competition:** both shared and head-to-head, ready-made or custom, with
+   a fairness check and a record against each friend.
+5. **Signal in the garage:** yes, so live sets can work there.
+6. **Other gyms:** later. Only the garage's equipment matters for now.
+
+**Still open**
+
+1. **Which server,** after the trial and a price check.
+2. **Existing data on other phones:** does anyone have their own to bring in?
+3. **Cost:** what's acceptable a month?
+4. **Backups:** keep the reminders once the server has a copy?

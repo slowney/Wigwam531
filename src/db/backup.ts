@@ -1,4 +1,24 @@
-import { db as defaultDb, getSetting, SCHEMA_VERSION, type WigwamDb } from './db.ts'
+import {
+  db as defaultDb,
+  getSetting,
+  SCHEMA_VERSION,
+  type BodyweightRow,
+  type CustomExerciseRow,
+  type EntryRow,
+  type ProfileRow,
+  type ProgramRow,
+  type RatingRow,
+  type RestrictionRow,
+  type SavedDayRow,
+  type SessionRow,
+  type SetRow,
+  type Setting,
+  type TemplateRow,
+  type TrainingMaxRow,
+  type WeekRow,
+  type WigwamDb,
+} from './db.ts'
+import type { Gym } from '../engine/types.ts'
 
 // A backup is every table, verbatim. Restoring replaces everything on the
 // phone, all or nothing: there is no merge, so there's nothing to get wrong.
@@ -53,6 +73,111 @@ function upgradeBackup(file: BackupFile): BackupFile {
   // Versions 2 to 6 only added tables, so older files restore as they are
   // and the new tables start empty.
   return { ...file, schemaVersion: SCHEMA_VERSION }
+}
+
+type Test = (value: unknown) => boolean
+const text: Test = (v) => typeof v === 'string' && v !== ''
+const anyText: Test = (v) => typeof v === 'string'
+const number: Test = (v) => typeof v === 'number' && Number.isFinite(v)
+const list: Test = Array.isArray
+const map: Test = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
+const programDays: Test = (v) =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.every((d: unknown) => {
+    const day = d as Record<string, unknown> | null
+    return map(day) && text(day?.id) && list(day?.mains) && list(day?.accessories)
+  })
+const program: Test = (v) => map(v) && programDays((v as Record<string, unknown>).days)
+
+interface Shape {
+  one: string
+  many: string
+  fields: Record<string, Test>
+}
+/** The row type is only there to catch a misspelt field. */
+const shape = <Row>(one: string, many: string, fields: { [K in keyof Row]?: Test }): Shape => ({
+  one,
+  many,
+  fields: fields as Record<string, Test>,
+})
+
+// What each row can't do without. Only what a screen would fail on belongs
+// here: a field that's merely new or optional must never make an old backup
+// look damaged.
+const SHAPES: Record<string, Shape> = {
+  settings: shape<Setting>('setting', 'settings', { key: text }),
+  profiles: shape<ProfileRow>('profile', 'profiles', { id: text, name: anyText }),
+  programs: shape<ProgramRow>('program', 'programs', {
+    profileId: text,
+    program: (v) => v === undefined || program(v),
+    overrides: (v) => v === undefined || (map(v) && map((v as Record<string, unknown>).slots)),
+  }),
+  trainingMaxes: shape<TrainingMaxRow>('training max', 'training maxes', {
+    id: text,
+    profileId: text,
+    exerciseId: text,
+    lb: number,
+    at: number,
+  }),
+  bodyweights: shape<BodyweightRow>('bodyweight', 'bodyweights', { id: text, profileId: text, lb: number, at: number }),
+  gyms: shape<Gym>('gym', 'gyms', { id: text, bars: map, plates: list, dumbbells: list, kettlebells: list }),
+  exercises: shape<CustomExerciseRow>('exercise', 'exercises', {
+    id: text,
+    name: anyText,
+    equipment: list,
+    muscles: map,
+    reps: list,
+  }),
+  ratings: shape<RatingRow>('rating', 'ratings', { profileId: text, exerciseId: text }),
+  weeks: shape<WeekRow>('week', 'weeks', { id: text, profileId: text, number, startedAt: number, days: map }),
+  sessions: shape<SessionRow>('workout', 'workouts', { id: text, status: text, startedAt: number, participants: list }),
+  entries: shape<EntryRow>("person's workout", "people's workouts", {
+    id: text,
+    // Empty for a day planned ahead.
+    sessionId: anyText,
+    profileId: text,
+    weekId: text,
+    dayId: text,
+    swaps: map,
+    accessories: list,
+  }),
+  sets: shape<SetRow>('logged set', 'logged sets', {
+    id: text,
+    profileId: text,
+    sessionId: text,
+    entryId: text,
+    weekId: text,
+    slotId: text,
+    exerciseId: text,
+    index: number,
+    weight: number,
+    reps: number,
+    at: number,
+  }),
+  restrictions: shape<RestrictionRow>('restriction', 'restrictions', {
+    id: text,
+    profileId: text,
+    muscles: list,
+    patterns: list,
+    tags: list,
+  }),
+  schemes: { one: 'scheme', many: 'schemes', fields: { id: text, name: anyText, kind: text } },
+  templates: shape<TemplateRow>('saved program', 'saved programs', { id: text, days: programDays }),
+  savedDays: shape<SavedDayRow>('saved day', 'saved days', { id: text, items: list }),
+}
+
+/**
+ * Rows in a backup that don't look right, as "2 logged sets". A warning, not
+ * a refusal: a slightly damaged backup may be the only copy there is.
+ */
+export function damagedRows(file: BackupFile): string[] {
+  return Object.entries(SHAPES).flatMap(([table, { one, many, fields }]) => {
+    const bad = (file.tables[table] ?? []).filter(
+      (row) => !map(row) || Object.entries(fields).some(([key, test]) => !test((row as Record<string, unknown>)[key])),
+    ).length
+    return bad ? [`${bad} ${bad === 1 ? one : many}`] : []
+  })
 }
 
 export async function importBackup(file: BackupFile, db: WigwamDb = defaultDb): Promise<void> {

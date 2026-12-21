@@ -4,6 +4,7 @@ import {
   activeSession,
   addAccessory,
   deleteSession,
+  deleteSets,
   discardSession,
   finishSession,
   logSet,
@@ -76,7 +77,7 @@ describe('logging', () => {
     const bench = slots[0]!
 
     const setId = await logSet(setFromPlan(entry, bench, 0, bench.sets[0]!, { weight: 170, reps: 5 }), 120, db, 1000)
-    expect(await db.sets.get(setId)).toMatchObject({
+    expect(await db.sets.get(setId!)).toMatchObject({
       exerciseId: 'bench-press',
       schemeId: 'nsuns-t1-bench', // what a build-up counts its weeks by
       prescribedWeight: 170,
@@ -90,6 +91,44 @@ describe('logging', () => {
     expect(await db.entries.get(entry.id)).toMatchObject({ restEndsAt: 121_000, restSeconds: 120 })
     await setRest(entry.id, undefined, undefined, db)
     expect((await db.entries.get(entry.id))?.restEndsAt).toBeUndefined()
+  })
+
+  it('saves a set once, however many times the button is tapped', async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    const id = await startSession([{ profileId: lead, dayId: 'd1' }], 'home', db)
+    const entry = await entryOf(db, id, lead)
+    const { slots } = await planFor(db, lead, entry.id)
+    const bench = slots[0]!
+    const set = (index: number, reps = 5) =>
+      setFromPlan(entry, bench, index, bench.sets[index]!, { weight: 170, reps })
+
+    // Both taps land before the first has saved.
+    const ids = await Promise.all([logSet(set(0), 120, db, 1000), logSet(set(0, 3), 120, db, 1200)])
+    expect(ids.filter((x) => x !== undefined)).toHaveLength(1)
+    expect((await db.sets.toArray()).map((s) => [s.index, s.reps])).toEqual([[0, 5]])
+    // The second tap doesn't restart the rest either.
+    expect((await db.entries.get(entry.id))?.restEndsAt).toBe(121_000)
+
+    // The next set, another lift's first set, and this one again after an undo are all new.
+    expect(await logSet(set(1), 120, db)).toBeDefined()
+    expect(await logSet(setFromPlan(entry, slots[1]!, 0, slots[1]!.sets[0]!, { weight: 95, reps: 6 }), 120, db)).toBeDefined()
+    await deleteSets([ids[0]!], db)
+    expect(await logSet(set(0), 120, db)).toBeDefined()
+    expect(await db.sets.count()).toBe(3)
+  })
+
+  it('saves warm-ups once, and apart from the working sets', async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    const id = await startSession([{ profileId: lead, dayId: 'd1' }], 'home', db)
+    const entry = await entryOf(db, id, lead)
+    const bench = (await planFor(db, lead, entry.id)).slots[0]!
+    const warmups = bench.warmups.map((w, i) => setFromPlan(entry, bench, i, w, { weight: w.weight!, reps: w.reps }, true))
+    await Promise.all([logWarmups(warmups, db), logWarmups(warmups, db)])
+    expect(await db.sets.count()).toBe(warmups.length)
+    // Working set 1 shares its number with warm-up 1, but isn't it.
+    expect(await logSet(setFromPlan(entry, bench, 0, bench.sets[0]!, { weight: 170, reps: 5 }), 120, db)).toBeDefined()
   })
 
   it('logs all of a lift\'s warm-ups in one go, in order', async () => {
@@ -206,7 +245,7 @@ describe('finishing', () => {
     const bench = (await planFor(db, lead, entry.id)).slots[0]!
     const setId = await logSet(setFromPlan(entry, bench, 0, bench.sets[0]!, { weight: 170, reps: 5 }), undefined, db)
     await expect(discardSession(id, db)).rejects.toThrow('Finish it instead')
-    await db.sets.delete(setId)
+    await db.sets.delete(setId!)
     await discardSession(id, db)
     expect(await db.sessions.count()).toBe(0)
     expect(await db.entries.count()).toBe(0)
@@ -315,7 +354,7 @@ describe('a failed set', () => {
     const bench = (await planFor(db, lead, entry.id)).slots[0]!
     const triple = bench.sets.findIndex((s) => s.reps === 3 && !s.amrap)
     const id = await logSet(setFromPlan(entry, bench, triple, bench.sets[triple]!, { weight: 190, reps: 2 }), undefined, db)
-    expect(await db.sets.get(id)).toMatchObject({ reps: 2, prescribedReps: 3 })
+    expect(await db.sets.get(id!)).toMatchObject({ reps: 2, prescribedReps: 3 })
     await finishSession(session, db)
     expect((await loadWeekOverview(lead, db)).week?.days).toEqual({ d1: 'done' })
   })

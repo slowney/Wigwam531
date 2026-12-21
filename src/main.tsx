@@ -4,6 +4,7 @@ import { HashRouter } from 'react-router'
 import { requestPersistence } from './db/db.ts'
 import { ensureSeeded } from './db/seed.ts'
 import { App } from './ui/App.tsx'
+import { AppGuard } from './ui/CrashScreen.tsx'
 import './ui/styles.css'
 
 void requestPersistence()
@@ -14,7 +15,9 @@ createRoot(document.getElementById('root')!).render(
     {/* Hash routing: GitHub Pages has no fallback, so a deep link like
         /Wigwam531/settings would 404 on a cold launch. */}
     <HashRouter>
-      <App />
+      <AppGuard>
+        <App />
+      </AppGuard>
     </HashRouter>
   </StrictMode>,
 )

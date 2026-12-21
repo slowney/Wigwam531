@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { useTapGuard } from '../hooks.ts'
 
 export const PROFILE_COLORS = [
   { value: '#f2a33a', name: 'Amber' },
@@ -156,6 +157,8 @@ export function ConfirmButton(props: {
   small?: boolean
 }) {
   const [armed, setArmed] = useState(false)
+  // One double tap must not both arm it and fire it.
+  const isRealTap = useTapGuard(String(armed))
   useEffect(() => {
     if (!armed) return
     const t = setTimeout(() => setArmed(false), 4000)
@@ -168,6 +171,7 @@ export function ConfirmButton(props: {
       className={(armed ? 'btn btn-danger' : 'btn btn-quiet') + size}
       onClick={() => {
         if (!armed) return setArmed(true)
+        if (!isRealTap()) return
         setArmed(false)
         props.onConfirm()
       }}

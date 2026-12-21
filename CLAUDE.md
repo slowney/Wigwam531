@@ -18,7 +18,7 @@ writing code.
 - Phase 5 (program editor and custom programs) is built and was clicked through in the phone-size preview. It's waiting on the user restructuring something real and training a week on it.
 - Phase 5b (feedback from the garage) is built and was clicked through in the phone-size preview. On the phone, the user still needs to check that the tab bar stays put after a workout resumes, and that the set editor fits.
 - Phase 6 (progress and metrics) is built and was checked in the phone-size preview against six months of demo data. It's waiting on the user looking at their real data on the phone, plus the trimmed space under the tab bar.
-- Phase 7 (skipping sets, accessory groups, deload and TM-test suggestions, workout and weekly numbers, comparing on exercise pages) is built and was checked in the preview. It's waiting on real use. Phase 8 (5/3/1 waves with BBB and BBS) is built and tested, waiting on a real cycle; partners on their own phones is planned in `docs/SYNC.md`.
+- Phase 7 (skipping sets, accessory groups, deload and TM-test suggestions, workout and weekly numbers, comparing on exercise pages) is built and was checked in the preview. It's waiting on real use. Phase 8 (5/3/1 waves with BBB and BBS) is built and tested, waiting on a real cycle; partners on their own phones, shared workouts and challenges are planned in `docs/SYNC.md` (nothing built; the garage comes first).
 - Day focus (accessories follow each day's Upper/Lower/Posterior lean) is built and checked in the preview, waiting on a real week.
 - T2s are a ramp plus 3 × 6–8, PRs need a beaten prescription, and BBB has alternates and a build-up scheme. All checked in the preview, waiting on real use.
 - Supersets (accessories only), skipping a day, and goals (target e1RMs with on-plan and at-your-pace estimates) are built and checked in the preview, waiting on real use.
@@ -27,6 +27,7 @@ writing code.
 - Planning a day ahead (Plan on Home and the week page) is built and checked in the preview, waiting on real use.
 - 1RM days (a T1 / main lift swapped for a build-up to singles, for one day) and the stricter TM test pass mark (5 reps) are built and checked in the preview, waiting on real use.
 - Extra days (a workout on top of the program, with saved days to reuse) and the shorter 1RM build-up are built and checked in the preview, waiting on real use.
+- A full audit is in `docs/AUDIT.md`, with numbered gaps. The safety ones (double taps, the crash screen, notes saved while typing) are fixed and checked in the preview.
 - **Demo data:** in the dev build only, Progress has "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules
@@ -47,6 +48,16 @@ Node. If the engine needs data, the caller passes it in.
 **Never lose a logged set.** Write every set to IndexedDB the moment it's
 logged. Nothing about an in-progress workout lives only in React state. A
 reload, a crash or an update mid-workout must resume exactly where it was.
+
+**Every set is saved once.** `logSet` refuses a second row for the same entry,
+slot and index, and returns undefined. Buttons that log, delete or confirm
+use `useTapGuard` (sheets and `ConfirmButton` already do), because the second
+half of a double tap lands on whatever just appeared.
+
+**A crash must never hide the backup button.** `ScreenGuard` wraps the screens
+and `AppGuard` the app (`src/ui/CrashScreen.tsx`). When a table or a field a
+screen can't do without is added, add it to `SHAPES` in `src/db/backup.ts`,
+but never one that older backups lack.
 
 **Schema changes add; they never rename or repurpose.**
 - Dexie versions only add tables or indexes. Never edit a version that has shipped; add a new one.

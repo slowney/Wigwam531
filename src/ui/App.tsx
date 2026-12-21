@@ -24,6 +24,7 @@ import { StartWorkout } from './screens/StartWorkout.tsx'
 import { StyleGuide } from './screens/StyleGuide.tsx'
 import { WeekView } from './screens/WeekView.tsx'
 import { Icon, type IconName } from './icons.tsx'
+import { ScreenGuard } from './CrashScreen.tsx'
 import { UpdateBanner } from './UpdateBanner.tsx'
 
 const TABS: Array<{ to: string; label: string; icon: IconName; end: boolean }> = [
@@ -66,6 +67,7 @@ function useScrollReset() {
 export function App() {
   useResumeWorkout()
   const scroller = useScrollReset()
+  const { pathname } = useLocation()
   // Custom exercises and schemes live in IndexedDB; the lookups every screen
   // uses keep a copy. Refreshing them here, above every screen, means they all
   // re-render with them when one is added.
@@ -78,29 +80,31 @@ export function App() {
       <UpdateBanner />
       <main className="scroller" ref={scroller}>
         <div className="screen">
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/workout" element={<StartWorkout />} />
-            <Route path="/session" element={<Session />} />
-            <Route path="/plan/:id" element={<PlanWorkout />} />
-            <Route path="/sessions/:id" element={<SessionSummary />} />
-            <Route path="/start-week" element={<StartWeek />} />
-            <Route path="/progress" element={<Progress />} />
-            <Route path="/progress/:profileId/:exerciseId" element={<ExerciseDetail />} />
-            <Route path="/profiles" element={<Profiles />} />
-            <Route path="/profiles/new" element={<ProfileCreate />} />
-            <Route path="/profiles/:id" element={<ProfileDetail />} />
-            <Route path="/profiles/:id/edit" element={<ProfileEdit />} />
-            <Route path="/profiles/:id/week" element={<WeekView />} />
-            <Route path="/profiles/:id/program" element={<ProgramEditor />} />
-            <Route path="/profiles/:id/targets" element={<ProfileTargets />} />
-            <Route path="/profiles/:id/exercises" element={<ExerciseRatings />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/settings/exercises" element={<ExerciseLibrary />} />
-            <Route path="/settings/schemes" element={<SchemeLibrary />} />
-            <Route path="/settings/programs" element={<ProgramLibrary />} />
-            {import.meta.env.DEV && <Route path="/style" element={<StyleGuide />} />}
-          </Routes>
+          <ScreenGuard path={pathname}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/workout" element={<StartWorkout />} />
+              <Route path="/session" element={<Session />} />
+              <Route path="/plan/:id" element={<PlanWorkout />} />
+              <Route path="/sessions/:id" element={<SessionSummary />} />
+              <Route path="/start-week" element={<StartWeek />} />
+              <Route path="/progress" element={<Progress />} />
+              <Route path="/progress/:profileId/:exerciseId" element={<ExerciseDetail />} />
+              <Route path="/profiles" element={<Profiles />} />
+              <Route path="/profiles/new" element={<ProfileCreate />} />
+              <Route path="/profiles/:id" element={<ProfileDetail />} />
+              <Route path="/profiles/:id/edit" element={<ProfileEdit />} />
+              <Route path="/profiles/:id/week" element={<WeekView />} />
+              <Route path="/profiles/:id/program" element={<ProgramEditor />} />
+              <Route path="/profiles/:id/targets" element={<ProfileTargets />} />
+              <Route path="/profiles/:id/exercises" element={<ExerciseRatings />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/settings/exercises" element={<ExerciseLibrary />} />
+              <Route path="/settings/schemes" element={<SchemeLibrary />} />
+              <Route path="/settings/programs" element={<ProgramLibrary />} />
+              {import.meta.env.DEV && <Route path="/style" element={<StyleGuide />} />}
+            </Routes>
+          </ScreenGuard>
         </div>
       </main>
       <nav className="tabbar">

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { allExercises, findExercise } from '../../data/exercises.ts'
 import { HOME_GYM } from '../../data/gym.ts'
@@ -107,7 +107,7 @@ import { Sheet } from '../components/Sheet.tsx'
 import { RepPicker, SetEditor, type SetValues } from '../components/SetEditor.tsx'
 import { formatDate, repRange, setsLine } from '../format.ts'
 import { Icon } from '../icons.tsx'
-import { useNow, useWakeLock } from '../hooks.ts'
+import { useNow, useTapGuard, useWakeLock } from '../hooks.ts'
 
 interface Person {
   entry: EntryRow
@@ -407,6 +407,12 @@ export function Session({ planId }: { planId?: string } = {}) {
     [data],
   )
 
+  const active = views.find((v) => v.person.profile.id === data?.session?.activeProfileId) ?? views[0]
+  // Logging a set moves the check mark to the next set, or to the next lifter with Rotate on.
+  const isRealTap = useTapGuard(
+    [active?.person.entry.id, active?.logged.length, active?.next?.slotId, active?.next?.index, sheet?.kind].join(':'),
+  )
+
   if (!data) return null
   const { session, plan } = data
   if (planId !== undefined && !plan) {
@@ -431,7 +437,6 @@ export function Session({ planId }: { planId?: string } = {}) {
   }
 
   const order = views.map((v) => v.person.profile.id)
-  const active = views.find((v) => v.person.profile.id === session?.activeProfileId) ?? views[0]
   if (!active) return null
   const anyLogged = views.some((v) => v.logged.length > 0)
 
@@ -448,7 +453,11 @@ export function Session({ planId }: { planId?: string } = {}) {
     const setId = await logSet(
       setFromPlan(v.person.entry, slot, index, planned, values),
       straightOn ? 0 : restSeconds(planned, slot.role),
-    )
+    ).catch((e: unknown) => {
+      throw new Error(`That set wasn't saved. Try again. (${(e as Error).message})`)
+    })
+    // Already saved by an earlier tap, which has moved things on too.
+    if (setId === undefined) return
     const exercise = exerciseOf(slot.exerciseId)
     setToast({
       text: `${v.person.profile.name}: ${weightText(values.weight, exercise)} × ${values.reps}`,
@@ -496,9 +505,12 @@ export function Session({ planId }: { planId?: string } = {}) {
         gym={data!.gym!}
         onNudge={(weight) => run(() => setSlotWeight(active!.person.entry.id, slot.slotId, weight))}
         onSkip={(index, skipped) => run(() => skipSet(active!.person.entry.id, slot.slotId, index, skipped))}
-        onLog={(index, planned, values) => run(() => log(active!, slot, index, planned, values))}
-        onSheet={(s) => setSheet(s)}
+        onLog={(index, planned, values) => {
+          if (isRealTap()) run(() => log(active!, slot, index, planned, values))
+        }}
+        onSheet={(s) => isRealTap() && setSheet(s)}
         onWarmups={(done) =>
+          isRealTap() &&
           run(async () => {
             const existing = active!.logged.filter((s) => s.warmup && s.slotId === slot.slotId)
             if (done) await deleteSets(existing.map((s) => s.id))
@@ -605,7 +617,6 @@ export function Session({ planId }: { planId?: string } = {}) {
         </p>
       )}
       <RestBar entry={active.person.entry} now={now} onChange={(ends, secs) => run(() => setRest(active.person.entry.id, ends, secs))} />
-      {error && <p className="error">{error}</p>}
 
       {active.slots.filter((s) => s.role === 'main').map((slot) => renderSlot(slot))}
 
@@ -684,7 +695,7 @@ export function Session({ planId }: { planId?: string } = {}) {
         </button>
       )}
 
-      <NotesField key={active.person.entry.id} entry={active.person.entry} />
+      <NotesField key={active.person.entry.id} entry={active.person.entry} onError={setError} />
 
       {plan && (
         <div className="session-foot">
@@ -759,7 +770,16 @@ export function Session({ planId }: { planId?: string } = {}) {
         </div>
       )}
 
-      {toast && (
+      {/* Down here where Undo goes, not at the top: a set that didn't save has to be noticed. */}
+      {error && (
+        <div className="toast toast-end" role="alert">
+          <span className="grow error">{error}</span>
+          <button type="button" className="btn btn-quiet btn-small" onClick={() => setError(undefined)}>
+            OK
+          </button>
+        </div>
+      )}
+      {toast && !error && (
         <div className="toast toast-end" role="status">
           <span className="grow">{toast.text}</span>
           <button type="button" className="btn btn-quiet btn-small" onClick={() => run(() => undo(toast))}>
@@ -1501,8 +1521,36 @@ function GoalSheet(props: {
   )
 }
 
-function NotesField({ entry }: { entry: EntryRow }) {
+/**
+ * Saved as it's typed, a moment after each pause: iOS can close the app
+ * without warning, so leaving the box may never happen.
+ */
+function NotesField({ entry, onError }: { entry: EntryRow; onError: (message: string) => void }) {
   const [text, setText] = useState(entry.notes ?? '')
+  const typed = useRef(text)
+  const saved = useRef(text)
+  const save = useCallback(() => {
+    const notes = typed.current.trim()
+    if (notes === saved.current) return
+    const before = saved.current
+    saved.current = notes
+    setEntryNotes(entry.id, notes).catch((e: unknown) => {
+      saved.current = before
+      onError(`That note wasn't saved. (${(e as Error).message})`)
+    })
+  }, [entry.id, onError])
+  useEffect(() => {
+    const timer = setTimeout(save, 500)
+    return () => clearTimeout(timer)
+  }, [text, save])
+  useEffect(() => {
+    // Switching apps, or to another lifter, doesn't wait for the pause.
+    document.addEventListener('visibilitychange', save)
+    return () => {
+      document.removeEventListener('visibilitychange', save)
+      save()
+    }
+  }, [save])
   return (
     <div className="field notes">
       <label className="label" htmlFor="entry-notes">
@@ -1513,8 +1561,11 @@ function NotesField({ entry }: { entry: EntryRow }) {
         className="input textarea"
         rows={2}
         value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => void setEntryNotes(entry.id, text.trim())}
+        onChange={(e) => {
+          typed.current = e.target.value
+          setText(e.target.value)
+        }}
+        onBlur={save}
       />
     </div>
   )

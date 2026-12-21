@@ -1,0 +1,204 @@
+# Audit: December 2026
+
+A check of the whole app against what [PLAN.md](PLAN.md) and
+[PHASES.md](PHASES.md) promise: every feature, whether it holds up, what's
+missing, and how the code is laid out. The gaps are numbered so they can be
+picked from.
+
+**Fixed so far:** 1, 2 and 9, the safety ones.
+
+**How it was checked:** all of the engine and database code and nearly all
+the screens were read, suspected bugs were run as throwaway tests or clicked
+through at phone size, and the built app was timed with up to two years of
+made-up data. Each gap says whether it was **seen** (reproduced) or **read**
+(clear from the code, not reproduced). Baseline: 383 tests pass and the
+build is clean.
+
+## Gaps, worst first
+
+### High
+
+**1. A double tap on ✓ can log a set nobody did.** *Seen. Fixed.*
+With Rotate on, the second tap landed on the next lifter's ✓ and logged
+their set. Nothing in the database stops one set being saved twice either:
+two quick saves made two rows, and the screen only ever shows one of them,
+while volume and weight moved count both. Undo covers only the last tap.
+*Fixed:* one row per set, enforced where it's saved. Buttons that have just
+appeared ignore taps for 0.4 s, which covers ✓, the rep buttons, warm-ups and
+anything in a sheet. Two related problems turned up and were fixed with it:
+one double tap could both arm and fire "Delete workout", and a set that
+failed to save said so at the top of the screen, out of sight.
+*Left:* copies saved by a double tap before the fix are still in the history.
+
+**2. A crash locks everyone out.** *Seen. Fixed.*
+There's no error screen. One bad record blanked the whole app, tab bar
+included, and because a relaunch goes straight back to the workout, it
+blanked again. The data is safe, but there's no way to reach "Save a
+backup" to get it out. Unlikely, but the worst thing that could happen
+here. Restoring a backup can cause it, since only the file's outline is
+checked.
+*Fixed:* a crashed screen now shows Try again, Home, Save a backup and
+Restore, and the tab bar stays. Reopening to a broken workout is no longer a
+trap, so the app still resumes it. A backup's contents are checked before it
+replaces anything: damage is a warning, not a refusal, since a damaged backup
+may be the only one.
+
+**3. Logging slows down as history grows.** *Seen.*
+Time from tapping ✓ to seeing it, three people, built app, on this desktop
+(the iPhone hasn't been timed):
+
+| History | Time per tap |
+|---|---|
+| 6 months | about 0.15 s |
+| 1 year | about 0.3 s |
+| 2 years | about 0.7 s |
+
+Every tap reloads everyone's entire history and re-checks every PR ever set.
+The PR check grows with the square of the history: 4 ms a person at 1,000
+sets, over 300 ms at 12,000. A slower screen also widens the window for gap 1, and
+live updates from other phones would trigger the same reload.
+*Fix:* check PRs in one pass, and stop reloading history that hasn't changed.
+
+### Medium
+
+**4. A set from a past week can't be corrected.** *Read.*
+PLAN.md says any past session can be edited. In practice a workout can be
+reopened only until the next week starts; after that the only choice is
+deleting all of it. A 500 typed for a 50 stays as a PR and bends the charts
+and goals for good.
+
+**5. A 5/3/1 lift that keeps failing is never offered a lower TM.** *Seen.*
+Three cycles in a row at 0 reps: the TM held each time and nothing was
+suggested. nSuns lifts get a 10% reset after two bad weeks, and two stalled
+lifts bring up a deload. Neither rule sees 5/3/1 lifts. The TM test is the
+only thing that would catch it.
+
+**6. "Every 1+ set made" isn't what's checked.** *Seen.*
+One rep on both the 5+ and 3+ weeks still ended in "5/3/1 cycle done, every
+1+ set made: +5". Only the last week's sets are looked at. PLAN.md says
+that's the rule.
+*Decided:* the TM can still go up, but Start Week warns which 1+ sets were
+missed and asks before raising it.
+
+**7. Old workouts lose their names after a program switch.** *Seen.*
+Labels come from the current program, so after switching, past workouts read
+"a day no longer in the program". Renaming a day renames its past too. The
+sets themselves are fine.
+*Fix:* name them from what was logged ("Bench/OHP").
+
+**8. Skipped sets still count as coming up.** *Seen.*
+With six of nine bench sets skipped, the week's projection still counted all
+nine, so accessory suggestions think chest is covered.
+
+**9. The workout note is only saved when you leave the box.** *Read. Fixed.*
+If iOS closes the app mid-note, the note is gone. That breaks the rule that
+nothing about a workout lives only on screen.
+*Fixed:* it saves half a second after each pause in typing, and on leaving.
+
+**10. One gym, and it can't be changed.** *Read.*
+PLAN.md promises editable equipment, more gyms, and picking the gym at Start
+workout. Settings only shows the Home gym. Every new plate or dumbbell needs
+a code change.
+*Decided:* editing the garage's equipment is enough for now. Other gyms come
+later.
+
+**11. Swapping a lift ignores restrictions.** *Read.*
+A restricted main lift gets a warning and a Swap button, but the list that
+opens includes other lifts the same restriction covers, unmarked.
+
+### Low
+
+| # | Gap | |
+|---|---|---|
+| 12 | Duplicating a day drops an accessory focus set by hand | Seen |
+| 13 | Rest times and warm-up defaults aren't in Settings, as promised; they're fixed in code | Read |
+| 14 | The 5/3/1 step (+5 / +10 a cycle) can't be changed; nSuns increases can | Read |
+| 15 | The workout summary explains what an nSuns 1+ set means for the TM, but says nothing for 5/3/1 | Read |
+| 16 | A plain deload still offers three open accessory slots; PLAN.md says two | Read |
+| 17 | The "lower back, squat day next" note never shows before a 5/3/1 squat day | Read |
+| 18 | No weekly tonnage on exercise pages, as promised | Read |
+| 19 | "lb moved" counts one dumbbell, not the pair, and nothing for bodyweight work. Fine against yourself, unfair between people | Read |
+| 20 | Switching programs leaves plans for the old days behind, hidden until the next Start Week | Seen |
+| 21 | Stale words: PLAN.md still says "once Phase 0 ships", 10 lb cable steps and "sound cues"; a code comment says 3–5 reps passes a TM test (it's 5) | Read |
+
+## Every feature
+
+**OK** means the code was read, it does what PLAN.md says, and tests cover
+its rules. Numbers point at the gaps above. Things only the iPhone can show
+are listed at the end.
+
+| Area | Feature | State |
+|---|---|---|
+| **Program** | nSuns 4-day, with or without the heavy row | OK, matches the nSuns app set by set |
+| | 5/3/1 waves with BBB or BBS, alternates, BBB build-up | OK |
+| | Program editor: days, lifts, schemes, TM sources, warm-ups, pins, open slots | OK, 12 |
+| | Edits apply straight away; today's workout is protected; history untouched | OK, 7 |
+| | My programs, custom schemes, switch program | OK, 20 |
+| **Group** | Following a leader, own TMs, per-lift changes, unfollow | OK |
+| | Everyone on one phone, a tab and rest countdown each, Rotate | OK, 1 |
+| | Accessory picks shared with followers | OK |
+| **Weeks** | Skipping, any order, End Week, Start Week for several people | OK |
+| | Restart this week, Line up, cycle week picker | OK |
+| | Deloads (plain and three 5/3/1 styles, 2–4 days) | OK, 16 |
+| | TM test, 1RM days | OK |
+| | Plan ahead, extra days, saved days | OK |
+| **Progression** | nSuns weekly increases, editable per lift; stalls and resets | OK |
+| | 5/3/1 cycle increases | Partly: 5, 6, 14 |
+| | Deload and TM-test suggestions | Partly: 5 |
+| | Double progression on rep ranges | OK |
+| **Workout** | Logging, misses, rep buttons, weight nudges, RPE, set notes | OK, 1 |
+| | Every set saved at once; resumes after a restart | OK, 2, 9 |
+| | Warm-ups, rest countdown, screen stays awake | OK, 13 |
+| | Swaps, make permanent, supersets, skipping sets, folding | OK, 8, 11 |
+| | Summary, PRs, workout rating, reopen or delete | OK, 4, 7, 15 |
+| **Accessories** | Suggestions, targets, focus, day focus, Fill all, groups | OK, 8, 17 |
+| | Ratings, hiding, presets, adding exercises | OK |
+| | Restrictions | OK, 11 |
+| **Progress** | Charts, PR board, volume, bodyweight, DOTS, compare, goals | OK, 18, 19 |
+| **Phone** | Offline, updates wait for a tap, backup and restore, reminders | OK, 2 |
+| | Gyms and equipment | Missing: 10 |
+
+**Waiting on the phone, not checked here:** the tab bar after resuming, the
+set editor's fit, the share sheet, staying awake, tap speed, and real use of
+everything CLAUDE.md lists as waiting.
+
+## How it's laid out
+
+**What's right and should stay:** the engine has no React, database or
+clock in it. No screen writes to the database directly. Plans are
+calculated everywhere, and nothing prescribed is stored early. The app is
+190 kB to download.
+
+**What should change:**
+
+1. **Split `Session.tsx` (1,900 lines)** into loading, the set and lift
+   cards, the sheets, and the screen. It's the riskiest file to edit, and
+   the one live workouts would touch most.
+2. **Build the plan in one place.** The workout screen, the week page and
+   the test helper each assemble the same dozen inputs by hand. Missing one
+   shows different weights on different screens.
+3. **Split `sessions.ts` (857 lines)** into starting and finishing, logging,
+   accessories, and planned or extra days.
+4. **Move reads into `src/db/`.** Screens read tables directly in about 70
+   places across 22 files. It works today, but sync needs one place to
+   decide what's visible.
+5. **Fold the redesign into `styles.css` (2,252 lines).** The new look sits
+   on top of the old rules, so some things are styled twice.
+6. **Small tidying:** helpers copied between screens (`nameOf` five times,
+   `primaryMuscle` three), two near-identical lift lists in the engine, five
+   functions only tests or nothing use (`nextDay`, `loadFocuses`,
+   `saveProgram`, `saveOverrides`, `removeAccessoryGroup`), and two unused
+   styles.
+
+## Suggested order
+
+1. ~~**Safety:** 1, 2 and 9.~~ Done.
+2. **Speed and structure together:** 3, with splits 1 to 3 above. Fixing the
+   reload means reworking that code anyway.
+3. **Training logic:** 5, 6, 8, 11, 12, 15, 16, 17.
+4. **History:** 4 and 7.
+5. **Settings:** 10, 13 and 14, as far as they're wanted.
+6. **The rest:** 18 to 21 and the small tidying.
+
+Steps 1 and 2 are also the first groundwork for other phones joining in
+([SYNC.md](SYNC.md)).

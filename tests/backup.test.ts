@@ -3,6 +3,7 @@ import { HOME_GYM } from '../src/data/gym.ts'
 import {
   backupFileName,
   backupReminder,
+  damagedRows,
   describeBackup,
   exportBackup,
   importBackup,
@@ -13,7 +14,9 @@ import {
 } from '../src/db/backup.ts'
 import { SCHEMA_VERSION, getSetting, openDb, setSetting } from '../src/db/db.ts'
 import { addBodyweight, archiveProfile, createProfile, setTm } from '../src/db/profiles.ts'
+import { loadDemo } from '../src/db/demo.ts'
 import { ensureSeeded } from '../src/db/seed.ts'
+import { planDay } from '../src/db/sessions.ts'
 
 let dbCount = 0
 const freshName = () => `backup-test-${dbCount++}`
@@ -150,6 +153,39 @@ describe('reading a backup file', () => {
     const summary = describeBackup(await exportBackup(db, Date.UTC(2026, 9, 23)))
     expect(summary.profiles).toEqual(['Lead', 'Partner'])
     expect(summary.exportedAt.toISOString()).toBe('2026-10-23T00:00:00.000Z')
+  })
+})
+
+describe('checking a backup before it replaces anything', () => {
+  it('finds nothing wrong with a healthy one', async () => {
+    expect(damagedRows(await exportBackup(await seededDb(freshName())))).toEqual([])
+    // Six months of training, through JSON as a file would be.
+    const db = openDb(freshName())
+    await ensureSeeded(db)
+    await loadDemo(db, Date.UTC(2026, 9, 24))
+    expect(damagedRows(parseBackup(JSON.stringify(await exportBackup(db))))).toEqual([])
+  })
+
+  it('takes a planned day and an old backup with fewer tables as healthy', async () => {
+    const db = await seededDb(freshName())
+    const lead = (await db.profiles.toArray()).find((p) => p.name === 'Lead')!
+    await planDay(lead.id, 'd1', db)
+    const file = await exportBackup(db)
+    expect(damagedRows(file)).toEqual([])
+    const { savedDays: _, templates: __, schemes: ___, ...older } = file.tables
+    expect(damagedRows({ ...file, tables: older })).toEqual([])
+  })
+
+  it('counts what looks wrong, by kind', async () => {
+    const file = await exportBackup(await seededDb(freshName()))
+    const [first, ...rest] = file.tables['programs'] as Array<Record<string, unknown>>
+    const tables = {
+      ...file.tables,
+      // The record that blanked the whole app in the December audit.
+      programs: [{ ...first, program: { id: 'p', name: 'Empty', days: [] } }, ...rest],
+      trainingMaxes: [...file.tables['trainingMaxes']!, { id: 'a', profileId: 'p', exerciseId: 'squat', lb: null, at: 1 }, null],
+    }
+    expect(damagedRows({ ...file, tables })).toEqual(['1 program', '2 training maxes'])
   })
 })
 

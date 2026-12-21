@@ -1002,6 +1002,10 @@ h2 {
   margin-top: var(--s4);
 }
 
+.crash-actions {
+  margin: var(--s4) 0;
+}
+
 .pr-list {
   margin: 8px 0 0;
   padding-left: 0;

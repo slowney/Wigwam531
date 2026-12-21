@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type ChangeEvent } from 'react'
-import { describeBackup, importBackup, parseBackup, type BackupFile } from '../db/backup.ts'
+import { damagedRows, describeBackup, importBackup, parseBackup, type BackupFile } from '../db/backup.ts'
 import { getSetting, setSetting } from '../db/db.ts'
 import { ensureSeeded } from '../db/seed.ts'
 import { useBackupSaver } from './backupFile.ts'
@@ -48,6 +48,7 @@ export function BackupSection() {
   }
 
   const summary = pending ? describeBackup(pending) : undefined
+  const damaged = pending ? damagedRows(pending) : []
 
   return (
     <section className="card">
@@ -86,6 +87,12 @@ export function BackupSection() {
             It has {summary.profiles.length ? summary.profiles.join(', ') : 'no profiles'}. Anything logged since then
             will be gone.
           </p>
+          {damaged.length > 0 && (
+            <p className="warn-text small">
+              Part of this backup looks damaged: {damaged.join(', ')}. Some screens may not open after restoring it. If
+              what's on this phone still works, save a backup of that first.
+            </p>
+          )}
           <div className="actions">
             <button type="button" className="btn btn-danger" onClick={() => void restore(pending)}>
               Replace everything
