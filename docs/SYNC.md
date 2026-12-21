@@ -144,9 +144,10 @@ friends. Challenges can be ready-made or set up by hand.
    are saved at that moment.
 4. **Train as normal.** Progress is measured from planned sets, so nobody
    has to max out to compete.
-5. **Finish.** First to their goal wins. If the date comes first, whoever
-   got further toward their goal wins. If both make it, both are told so.
-6. **Record.** Your total wins, losses and draws, and your record against
+5. **Finish.** It's settled on the end date. If only one of you made your
+   goal, that's a win. If both did, or neither did, it's a tie. Getting
+   there early doesn't end it: the other can still make it a tie.
+6. **Record.** Your total wins, losses and ties, and your record against
    each friend.
 
 **How fairness works.** What matters is how big a stretch each goal is, not
@@ -329,7 +330,8 @@ now a core need, so the trial has to cover it. A passes only if:
 ## What to change in today's code
 
 **Worth doing anyway.** These are already in [AUDIT.md](AUDIT.md), and each
-fixes something today:
+fixes something today. The first four and the last are done; reading
+through `src/db/` has started with the workout screen:
 
 | Change | Today | For several phones |
 |---|---|---|
@@ -402,7 +404,8 @@ Each step is usable without the next.
    only for themselves.
 3. **What the group sees:** the table under "Who sees what".
 4. **Competition:** both shared and head-to-head, ready-made or custom, with
-   a fairness check and a record against each friend.
+   a fairness check and a record against each friend. A duel can be a tie:
+   when both reach their goals, and when neither does.
 5. **Signal in the garage:** yes, so live sets can work there.
 6. **Other gyms:** later. Only the garage's equipment matters for now.
 
