@@ -4,12 +4,13 @@ import { MAX_SUPERSET } from '../../db/accessories.ts'
 import type { SetRow } from '../../db/db.ts'
 import { weekState } from '../../db/weeks.ts'
 import type { PastTraining, WorkoutPerson } from '../../db/workout.ts'
-import { findDay } from '../../engine/deload.ts'
+import type { WarmupPlan } from '../../engine/defaults.ts'
+import { findDay, openSlots } from '../../engine/deload.ts'
 import { isExtraDay } from '../../engine/extra.ts'
 import { drivesTm } from '../../engine/maxout.ts'
 import type { PlannedSlot } from '../../engine/plan.ts'
 import { planFor } from '../../engine/planner.ts'
-import { dayFocus, dayLabel, focusMuscles, type DayFocus, type MainSlot } from '../../engine/program.ts'
+import { dayFocus, dayLabel, focusMuscles, hardOnBack, type DayFocus, type MainSlot } from '../../engine/program.ts'
 import type { PrCheck } from '../../engine/records.ts'
 import { schemeShape } from '../../engine/schemes.ts'
 import {
@@ -76,9 +77,9 @@ export interface View {
   backDayNext?: string
 }
 
-export function viewOf(person: Person, gym: Gym, now: number): View {
+export function viewOf(person: Person, gym: Gym, now: number, warmups?: WarmupPlan): View {
   const { program, week, weeks, tms, history, entry } = person
-  const source = program && { program, week, weeks, tms, history, gym, lookup: findExercise, schemes: findScheme }
+  const source = program && { program, week, weeks, tms, history, gym, warmups, lookup: findExercise, schemes: findScheme }
   const slots = (source && planFor(source, entry.dayId, entry)?.slots) ?? []
   const logged = person.today
   // Labelled from the program day, so a swap for today doesn't rename it.
@@ -117,7 +118,6 @@ export function viewOf(person: Person, gym: Gym, now: number): View {
   // Today's accessory lean, from the program day as written (a swap doesn't change it).
   const day: DayFocus = programDay ? dayFocus(programDay, findExercise) : 'full'
   const nextDay = otherPending[0]
-  const hardOnBack = nextDay?.mains.some((m) => findExercise(m.exerciseId)?.lowerBack === 'high')
 
   return {
     person,
@@ -128,7 +128,7 @@ export function viewOf(person: Person, gym: Gym, now: number): View {
     next: nextSet(slots, logged, entry.supersets),
     progress: dayProgress(slots, logged),
     prs: prChecks(history, deloadWeekIds(weeks)),
-    flexSlots: programDay?.accessories.filter((a) => a.kind === 'flex').length ?? 0,
+    flexSlots: programDay ? openSlots(programDay, week?.type ?? 'normal') : 0,
     // A 5/3/1 deload isn't chasing weekly targets.
     gaps: week?.deload ? [] : behind(projected, person.targets, focus, focusMuscles(day)),
     day,
@@ -141,7 +141,7 @@ export function viewOf(person: Person, gym: Gym, now: number): View {
         ? (programDay?.mains ?? []).filter((m) => drivesTm(findScheme(m.schemeId))).map((m) => m.id)
         : [],
     ),
-    backDayNext: nextDay && hardOnBack ? dayLabel(nextDay, findExercise) : undefined,
+    backDayNext: nextDay && hardOnBack(nextDay, findExercise) ? dayLabel(nextDay, findExercise) : undefined,
   }
 }
 

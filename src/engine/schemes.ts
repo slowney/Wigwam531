@@ -7,7 +7,7 @@ export interface PercentSet {
   amrap?: boolean
   /** The 1+ set whose reps decide next week's TM. */
   progression?: boolean
-  /** The 100% set of a TM-test week: 3-5 clean reps means the TM is right. */
+  /** The 100% set of a TM-test week: 5 clean reps means the TM is right. */
   tmTest?: boolean
 }
 
@@ -34,7 +34,7 @@ export interface PercentScheme {
   waveNames?: string[]
   /**
    * Classic 5/3/1 progression: the TM moves once a cycle, after the last
-   * wave week, by a fixed step, and only if every 1+ set made its reps.
+   * wave week, by a fixed step, and only if every + set in the cycle made its reps.
    * No ★ set drives it week to week.
    */
   cycle?: boolean

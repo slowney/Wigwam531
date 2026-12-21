@@ -1,11 +1,9 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
-import { db, type EntryRow } from '../../db/db.ts'
-import { loadPlans, planDay } from '../../db/plans.ts'
-import { activeSession } from '../../db/sessions.ts'
-import { loadWeekOverview, skipDay, weekState, type WeekOverview } from '../../db/weeks.ts'
+import { loadHome } from '../../db/overview.ts'
+import { planDay } from '../../db/plans.ts'
+import { skipDay, weekState, type WeekOverview } from '../../db/weeks.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { statusOf } from '../../engine/week.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
@@ -14,6 +12,7 @@ import { Sheet } from '../components/Sheet.tsx'
 import { plannedLine } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { Mark } from '../Mark.tsx'
+import { useLive } from '../hooks.ts'
 
 function weekLine(o: WeekOverview | undefined): string {
   if (!o?.program) return 'No program'
@@ -41,19 +40,7 @@ export function Home() {
   const navigate = useNavigate()
   /** Whose day has its options open. */
   const [openFor, setOpenFor] = useState<string>()
-  const data = useLiveQuery(async () => {
-    const profiles = (await db.profiles.toArray())
-      .filter((p) => !p.archived)
-      .sort((a, b) => a.createdAt - b.createdAt)
-    const overviews: Record<string, WeekOverview> = {}
-    const plans: Record<string, Record<string, EntryRow>> = {}
-    for (const p of profiles) {
-      overviews[p.id] = await loadWeekOverview(p.id)
-      const week = overviews[p.id]?.week
-      plans[p.id] = week ? await loadPlans(p.id, week.id) : {}
-    }
-    return { profiles, overviews, plans, active: await activeSession() }
-  }, [])
+  const data = useLive(() => loadHome(), [])
   if (!data) return null
   const { profiles, overviews, plans, active } = data
   const finished = profiles.filter((p) => overviews[p.id]?.complete)

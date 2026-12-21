@@ -171,6 +171,15 @@ export async function deleteCustomExercise(id: string, db: WigwamDb = defaultDb)
   await syncCustomExercises(db)
 }
 
+export async function loadRating(profileId: string, exerciseId: string, db: WigwamDb = defaultDb): Promise<Rating | undefined> {
+  return db.ratings.get([profileId, exerciseId])
+}
+
+/** What this person never wants suggested. */
+export async function loadHidden(profileId: string, db: WigwamDb = defaultDb): Promise<ReadonlySet<string>> {
+  return new Set([...(await loadRatings(profileId, db)).values()].filter((r) => r.hidden).map((r) => r.exerciseId))
+}
+
 export async function loadRatings(profileId: string, db: WigwamDb = defaultDb): Promise<Map<string, Rating>> {
   const rows = await db.ratings.where('profileId').equals(profileId).toArray()
   return new Map(rows.map((r) => [r.exerciseId, { exerciseId: r.exerciseId, stars: r.stars, hidden: r.hidden }]))

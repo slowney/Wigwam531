@@ -4,7 +4,7 @@ import { FIVE_THREE_ONE_BBB, NSUNS_4DAY, NSUNS_4DAY_ROW } from '../src/data/pres
 import { findScheme } from '../src/data/schemes.ts'
 import { dayLabel, progressedTms, resolveProgram, type Program, type ProgramOverrides } from '../src/engine/program.ts'
 import type { LoggedSet } from '../src/engine/types.ts'
-import { isWeekComplete, nextDay, progressionReps, tmTestReps, type WeekState } from '../src/engine/week.ts'
+import { isWeekComplete, pendingDays, progressionReps, tmTestReps, type WeekState } from '../src/engine/week.ts'
 
 const slot = (program: Program, id: string) =>
   program.days.flatMap((d) => d.mains).find((m) => m.id === id)
@@ -33,6 +33,7 @@ describe('day labels', () => {
 describe('TMs a program moves', () => {
   it("are the ones with a ★ set, not the ones only borrowed", () => {
     expect(progressedTms(NSUNS_4DAY_ROW, findScheme)).toEqual(['bench-press', 'squat', 'overhead-press', 'deadlift'])
+    expect(progressedTms(FIVE_THREE_ONE_BBB, findScheme)).toEqual(['bench-press', 'squat', 'overhead-press', 'deadlift'])
     // Drop the T1 deadlift: sumo still borrows the deadlift TM, but nothing moves it.
     const noDeadlift = { ...NSUNS_4DAY, days: NSUNS_4DAY.days.slice(0, 3) }
     expect(progressedTms(noDeadlift, findScheme)).toEqual(['bench-press', 'squat', 'overhead-press'])
@@ -77,12 +78,12 @@ describe('weeks', () => {
   const week = (days: WeekState['days']): WeekState => ({ number: 7, type: 'normal', days })
 
   it('offers the first pending day next', () => {
-    expect(nextDay(NSUNS_4DAY, week({}))?.id).toBe('d1')
-    expect(nextDay(NSUNS_4DAY, week({ d1: 'done', d2: 'skipped' }))?.id).toBe('d3')
+    expect(pendingDays(NSUNS_4DAY, week({}))[0]?.id).toBe('d1')
+    expect(pendingDays(NSUNS_4DAY, week({ d1: 'done', d2: 'skipped' }))[0]?.id).toBe('d3')
   })
 
   it('lets days be done out of order', () => {
-    expect(nextDay(NSUNS_4DAY, week({ d1: 'done', d3: 'done' }))?.id).toBe('d2')
+    expect(pendingDays(NSUNS_4DAY, week({ d1: 'done', d3: 'done' }))[0]?.id).toBe('d2')
   })
 
   it('is complete once every day is done or skipped', () => {
@@ -97,7 +98,7 @@ describe('weeks', () => {
     }
     const done = week({ d1: 'done', d2: 'done', d3: 'done', d4: 'done' })
     expect(isWeekComplete(NSUNS_4DAY, done)).toBe(true)
-    expect(nextDay(fiveDay, done)?.id).toBe('d5')
+    expect(pendingDays(fiveDay, done)[0]?.id).toBe('d5')
   })
 })
 

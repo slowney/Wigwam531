@@ -1,15 +1,13 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { findExercise } from '../../data/exercises.ts'
-import { findScheme } from '../../data/schemes.ts'
-import { db, type ProfileRow, type SetRow, type TrainingMaxRow } from '../../db/db.ts'
-import { loadBodyweights, loadProgram, loadTargets } from '../../db/profiles.ts'
-import { loadDeloadWeekIds, loadWeeks } from '../../db/weeks.ts'
+import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
+import type { ProfileRow, SetRow } from '../../db/db.ts'
+import { loadPastWorkouts } from '../../db/history.ts'
+import { loadProfiles } from '../../db/profiles.ts'
+import { loadTraining, type Training } from '../../db/progress.ts'
 import {
   bests,
   dots,
-  e1rmPrs,
   e1rmSeries,
   outsideWeeks,
   rangeStart,
@@ -17,16 +15,15 @@ import {
   weeklyVolume,
   type Range,
 } from '../../engine/metrics.ts'
-import { findDay } from '../../engine/deload.ts'
-import { dayLabel, requiredTms, type Program } from '../../engine/program.ts'
 import { MUSCLE_LABELS, MUSCLES, type Muscle, type MuscleTargets } from '../../engine/types.ts'
 import { LineChart } from '../charts/LineChart.tsx'
+import { MiniChart } from '../charts/MiniChart.tsx'
 import { TargetBars, WeekColumns } from '../charts/VolumeCharts.tsx'
 import { Segmented } from '../components/forms.tsx'
 import { compared, formatSlots, MAX_COMPARED, parseSlots, toggleSlot } from '../compare.ts'
-import { formatDate } from '../format.ts'
-import { Tile, Tiles } from '../Tiles.tsx'
+import { formatDate, signed } from '../format.ts'
 import { COMPARE_COLORS, CompareView } from './ProgressCompare.tsx'
+import { useLive } from '../hooks.ts'
 
 const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
   { value: '3M', label: '3M' },
@@ -35,7 +32,6 @@ const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
   { value: 'All', label: 'All' },
 ]
 
-const nameOf = (id: string) => findExercise(id)?.name ?? id
 const lb = (n: number) => `${Math.round(n)}`
 const SBD = ['squat', 'bench-press', 'deadlift']
 
@@ -43,48 +39,35 @@ export function Progress() {
   const [params, setParams] = useSearchParams()
   const [range, setRange] = useState<Range>('6M')
   const chosen = params.get('p') ?? undefined
-  const data = useLiveQuery(async () => {
-    const profiles = (await db.profiles.toArray()).filter((p) => !p.archived).sort((a, b) => a.createdAt - b.createdAt)
+  const data = useLive(async () => {
+    const profiles = await loadProfiles()
     const profile = profiles.find((p) => p.id === chosen) ?? profiles[0]
-    if (!profile) return { profiles }
-    const id = profile.id
-    return {
-      profiles,
-      profile,
-      program: await loadProgram(id),
-      sets: await db.sets.where('profileId').equals(id).toArray(),
-      tmHistory: await db.trainingMaxes.where('profileId').equals(id).toArray(),
-      bodyweights: await loadBodyweights(id),
-      weeks: await loadWeeks(id),
-      deloads: await loadDeloadWeekIds(id),
-      targets: await loadTargets(id),
-    }
+    return { profiles, training: profile && (await loadTraining(profile.id)) }
   }, [chosen])
   if (!data) return null
-  const { profiles, profile } = data
+  const { profiles, training } = data
+  const profile = training?.profile
   // Read the clock once per render, so every chart shares the same "now".
   const now = Date.now()
   const slots = params.has('c') ? parseSlots(params.get('c')) : undefined
+  const mode = slots ? 'compare' : params.has('w') ? 'workouts' : 'one'
+  const show = (next: 'one' | 'compare' | 'workouts', id = compared(slots ?? [])[0] ?? profile?.id ?? '') =>
+    setParams(next === 'compare' ? { c: id } : { p: id, ...(next === 'workouts' ? { w: '1' } : {}) }, { replace: true })
 
-  const modes =
-    profiles.length > 1 ? (
-      <div className="range-picker">
-        <Segmented
-          label="Show"
-          value={slots ? 'compare' : 'one'}
-          onChange={(mode) =>
-            setParams(
-              mode === 'compare' ? { c: profile?.id ?? '' } : { p: compared(slots ?? [])[0] ?? profile?.id ?? '' },
-              { replace: true },
-            )
-          }
-          options={[
-            { value: 'one', label: 'One person' },
-            { value: 'compare', label: 'Compare' },
-          ]}
-        />
-      </div>
-    ) : null
+  const modes = profile && (
+    <div className="range-picker">
+      <Segmented
+        label="Show"
+        value={mode}
+        onChange={(next) => show(next)}
+        options={[
+          { value: 'one', label: profiles.length > 1 ? 'One person' : 'Charts' },
+          ...(profiles.length > 1 ? [{ value: 'compare' as const, label: 'Compare' }] : []),
+          { value: 'workouts', label: 'Workouts' },
+        ]}
+      />
+    </div>
+  )
 
   if (slots) {
     const full = compared(slots).length >= MAX_COMPARED
@@ -120,7 +103,7 @@ export function Progress() {
           <Segmented label="Range" value={range} onChange={setRange} options={RANGES} />
         </div>
         <CompareView slots={slots} from={rangeStart(range, now)} to={now} />
-        <p className="muted small">Volume, bodyweight and workouts are per person: switch to One person for those.</p>
+        <p className="muted small">Volume and bodyweight are per person: switch to One person for those.</p>
       </>
     )
   }
@@ -138,7 +121,7 @@ export function Progress() {
               role="radio"
               aria-checked={p.id === profile?.id}
               className={p.id === profile?.id ? 'chip chip-on' : 'chip'}
-              onClick={() => setParams({ p: p.id }, { replace: true })}
+              onClick={() => show(mode, p.id)}
             >
               <span className="dot" style={{ background: p.color }} />
               {p.name}
@@ -146,26 +129,22 @@ export function Progress() {
           ))}
         </div>
       )}
-      {!profile || !data.sets ? (
+      {!training ? (
         <p className="muted">Add a profile to see progress here.</p>
+      ) : mode === 'workouts' ? (
+        <Workouts key={training.profile.id} profileId={training.profile.id} />
       ) : (
         <>
           <div className="range-picker">
             <Segmented label="Range" value={range} onChange={setRange} options={RANGES} />
           </div>
-          <MainLifts
-            profile={profile}
-            program={data.program}
-            sets={outsideWeeks(data.sets, data.deloads ?? new Set())}
-            tmHistory={data.tmHistory}
-            from={rangeStart(range, now)}
-            to={now}
-          />
-          <PrBoard profile={profile} program={data.program} sets={data.sets} tmHistory={data.tmHistory} />
-          <Volume sets={data.sets} weeks={data.weeks} targets={data.targets} />
-          <Bodyweight entries={data.bodyweights} from={rangeStart(range, now)} to={now} />
-          {profile.advanced && <Advanced profile={profile} sets={data.sets} bodyweight={data.bodyweights[0]?.lb} />}
-          <Workouts profileId={profile.id} />
+          <MainLifts training={training} from={rangeStart(range, now)} to={now} />
+          <PrBoard training={training} />
+          <Volume sets={training.sets} weeks={training.weeks} targets={training.targets} />
+          <Bodyweight entries={training.bodyweights} from={rangeStart(range, now)} to={now} />
+          {training.profile.advanced && (
+            <Advanced profile={training.profile} sets={training.sets} bodyweight={training.bodyweights[0]?.lb} />
+          )}
         </>
       )}
       {import.meta.env.DEV && <DemoButton onLoaded={(id) => setParams({ p: id }, { replace: true })} />}
@@ -173,115 +152,95 @@ export function Progress() {
   )
 }
 
-/** The lifts with a TM, in program order, then any others that still have TM history. */
-function tmLifts(program: Program | undefined, tmHistory: TrainingMaxRow[]): string[] {
-  const ids = program ? requiredTms(program, findScheme) : []
-  for (const t of tmHistory) if (!ids.includes(t.exerciseId)) ids.push(t.exerciseId)
-  return ids
-}
-
-function MainLifts(props: {
-  profile: ProfileRow
-  program?: Program
-  sets: SetRow[]
-  tmHistory: TrainingMaxRow[]
-  from: number
-  to: number
-}) {
-  const lifts = tmLifts(props.program, props.tmHistory)
-  if (lifts.length === 0) return null
-  const tops = lifts.flatMap((id) => {
-    const best = bests(props.sets, id).e1rm
-    return best ? [{ id, best }] : []
-  })
+/** Each main lift at a glance: its latest e1RM, which way it's going, and the TM under it. */
+function MainLifts({ training, from, to }: { training: Training; from: number; to: number }) {
+  const { profile, lifts, tmHistory } = training
+  // Deload weeks are light on purpose, so they'd read as a drop.
+  const sets = outsideWeeks(training.sets, training.deloads)
+  const shown = lifts.map((id) => ({ id, series: e1rmSeries(sets, id, 'week'), steps: tmSteps(tmHistory, id) }))
+  if (shown.length === 0) return null
   return (
     <>
-      {tops.length > 0 && (
-        <>
-          <span className="label">Best e1RMs</span>
-          <Tiles>
-            {tops.map(({ id, best }) => (
-              <Tile key={id} value={Math.round(best.e1rm)} label={findExercise(id)?.short ?? nameOf(id)} />
-            ))}
-          </Tiles>
-        </>
-      )}
-      {lifts.map((id) => {
-        const series = e1rmSeries(props.sets, id, 'week')
-        const steps = tmSteps(props.tmHistory, id)
-        const prs = e1rmPrs(series)
-        const pointAt = (x: number) => series.find((p) => p.at === x)
-        const tmAt = (x: number) => steps.filter((s) => s.at <= x).at(-1)?.lb
-        return (
-          <section key={id} className="card">
-            <div className="title-row">
-              <h2 className="grow no-margin">{nameOf(id)}</h2>
-              <Link to={`/progress/${props.profile.id}/${id}`} className="btn btn-quiet btn-small">
-                Details
-              </Link>
-            </div>
-            <LineChart
-              label={`${nameOf(id)}: e1RM and TM over time`}
-              from={props.from}
-              to={props.to}
-              marked={prs}
-              goal={props.profile.goals?.[id]}
-              series={[
-                {
-                  name: 'TM',
-                  color: 'var(--chart-2)',
-                  step: true,
-                  points: steps.map((s, i) => ({ x: s.at, y: s.lb, key: `tm${i}` })),
-                },
-                {
-                  name: 'e1RM',
-                  color: 'var(--chart-1)',
-                  dots: true,
-                  points: series.map((p) => ({ x: p.at, y: p.e1rm, key: p.setId })),
-                },
-              ]}
-              readout={(x) => {
-                const p = pointAt(x)
-                const tm = tmAt(x)
-                if (!p) return tm !== undefined ? <>TM <strong>{tm}</strong></> : null
-                return (
-                  <>
-                    {formatDate(p.at)} · e1RM <strong>{lb(p.e1rm)}</strong> ({p.weight} × {p.reps})
-                    {tm !== undefined ? ` · TM ${tm}` : ''}
-                    {prs.has(p.setId) ? ' · PR' : ''}
-                  </>
-                )
-              }}
-            />
-          </section>
-        )
-      })}
+      <div className="lift-tiles">
+        {shown.map(({ id, series, steps }) => {
+          const inRange = series.filter((p) => p.at >= from)
+          const [first, last] = [inRange[0], inRange.at(-1)]
+          const by = first && last ? Math.round(last.e1rm) - Math.round(first.e1rm) : 0
+          return (
+            <Link key={id} to={`/progress/${profile.id}/${id}`} className="lift-tile">
+              <span className="lift-tile-name">{shortName(id)}</span>
+              <span className="tile-value">
+                {last ? lb(last.e1rm) : '–'} <span className="tile-label">e1RM</span>
+              </span>
+              <MiniChart
+                label={`${exerciseName(id)}: e1RM and TM over time`}
+                e1rm={series.map((p) => ({ x: p.at, y: p.e1rm, key: p.setId }))}
+                tm={steps.map((p, i) => ({ x: p.at, y: p.lb, key: `tm${i}` }))}
+                from={from}
+                to={to}
+              />
+              <span className={`tile-change${by > 0 ? ' tile-up' : by < 0 ? ' tile-down' : ''}`}>
+                {!first || first === last ? 'Nothing to compare yet' : by ? `${signed(by)} lb since ${formatDate(first.at)}` : `Same as ${formatDate(first.at)}`}
+              </span>
+            </Link>
+          )
+        })}
+      </div>
+      <div className="chart-legend lift-legend">
+        <span className="chart-key">
+          <svg width="18" height="10" aria-hidden="true">
+            <path d="M1,5H17" stroke="var(--chart-1)" strokeWidth="2" fill="none" />
+          </svg>
+          e1RM, best each week
+        </span>
+        <span className="chart-key">
+          <svg width="18" height="10" aria-hidden="true">
+            <path d="M1,8H9V2H17" stroke="var(--chart-2)" strokeWidth="2" fill="none" />
+          </svg>
+          TM
+        </span>
+      </div>
     </>
   )
 }
 
-function PrBoard(props: { profile: ProfileRow; program?: Program; sets: SetRow[]; tmHistory: TrainingMaxRow[] }) {
-  const lifts = tmLifts(props.program, props.tmHistory).filter((id) => props.sets.some((s) => s.exerciseId === id))
+/** Best sets by lift. Each part is kept whole, so a line never breaks inside "245 × 1". */
+function PrBoard({ training }: { training: Training }) {
+  const { profile, sets } = training
+  const lifts = training.lifts.filter((id) => sets.some((s) => s.exerciseId === id))
   // Everything else that's been logged, for the rest of the history.
-  const others = [...new Set(props.sets.filter((s) => !s.warmup).map((s) => s.exerciseId))]
+  const others = [...new Set(sets.filter((s) => !s.warmup).map((s) => s.exerciseId))]
     .filter((id) => !lifts.includes(id))
-    .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+    .sort((a, b) => exerciseName(a).localeCompare(exerciseName(b)))
   if (lifts.length + others.length === 0) return null
-  const link = (id: string) => `/progress/${props.profile.id}/${id}`
+  const link = (id: string) => `/progress/${profile.id}/${id}`
   return (
     <section className="card">
       <h2>PRs</h2>
       <ul className="list">
         {lifts.map((id) => {
-          const best = bests(props.sets, id)
+          const best = bests(sets, id)
           return (
             <li key={id}>
               <Link to={link(id)} className="list-row">
                 <span className="grow stack">
-                  <strong>{nameOf(id)}</strong>
-                  <span className="muted small">
-                    {best.e1rm ? `e1RM ${lb(best.e1rm.e1rm)} (${best.e1rm.weight} × ${best.e1rm.reps}, ${formatDate(best.e1rm.at)})` : 'No e1RM yet'}
-                    {best.heaviest ? ` · heaviest ${best.heaviest.weight} × ${best.heaviest.reps}` : ''}
+                  <strong>{exerciseName(id)}</strong>
+                  <span className="muted small facts-line">
+                    {best.e1rm ? (
+                      <>
+                        <span>e1RM {lb(best.e1rm.e1rm)}</span>
+                        <span>
+                          from {best.e1rm.weight} × {best.e1rm.reps}, {formatDate(best.e1rm.at)}
+                        </span>
+                      </>
+                    ) : (
+                      <span>No e1RM yet</span>
+                    )}
+                    {best.heaviest && (
+                      <span>
+                        heaviest {best.heaviest.weight} × {best.heaviest.reps}
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className="chev">›</span>
@@ -295,12 +254,12 @@ function PrBoard(props: { profile: ProfileRow; program?: Program; sets: SetRow[]
           <summary>Every other exercise ({others.length})</summary>
           <ul className="list">
             {others.map((id) => {
-              const best = bests(props.sets, id)
+              const best = bests(sets, id)
               return (
                 <li key={id}>
                   <Link to={link(id)} className="list-row">
                     <span className="grow stack">
-                      <span>{nameOf(id)}</span>
+                      <span>{exerciseName(id)}</span>
                       {best.heaviest && (
                         <span className="muted small">
                           Heaviest {best.heaviest.weight} × {best.heaviest.reps}, {formatDate(best.heaviest.at)}
@@ -339,6 +298,7 @@ function Volume(props: { sets: SetRow[]; weeks: { id: string; number: number }[]
         <WeekColumns
           label={`${MUSCLE_LABELS[muscle]} sets, last 8 weeks`}
           target={props.targets[muscle]}
+          unit="sets"
           weeks={weeks.map((w) => ({ number: w.number, value: w.counts[muscle] ?? 0, deload: w.deload }))}
         />
       )}
@@ -384,7 +344,7 @@ function Advanced(props: { profile: ProfileRow; sets: SetRow[]; bodyweight?: num
         {props.bodyweight !== undefined &&
           lifts.map((id) => (
             <div key={id} className="contents">
-              <dt>{nameOf(id)} ÷ bodyweight</dt>
+              <dt>{exerciseName(id)} ÷ bodyweight</dt>
               <dd>{(best(id)! / props.bodyweight!).toFixed(2)}×</dd>
             </div>
           ))}
@@ -419,37 +379,11 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour:
  */
 function Workouts({ profileId }: { profileId: string }) {
   const [all, setAll] = useState(false)
-  const data = useLiveQuery(async () => {
-    const sessions = (await db.sessions.where('status').equals('done').toArray())
-      .filter((s) => s.participants.includes(profileId))
-      .sort((a, b) => b.startedAt - a.startedAt)
-    const profiles = new Map((await db.profiles.toArray()).map((p) => [p.id, p]))
-    const programs = new Map<string, Program | undefined>()
-    const rows = []
-    for (const session of all ? sessions : sessions.slice(0, SHOWN)) {
-      const people = []
-      for (const entry of await db.entries.where('sessionId').equals(session.id).toArray()) {
-        if (!programs.has(entry.profileId)) programs.set(entry.profileId, await loadProgram(entry.profileId))
-        const day = findDay(programs.get(entry.profileId), entry.dayId, entry.extra?.name)
-        const profile = profiles.get(entry.profileId)
-        people.push({
-          id: entry.id,
-          name: profile?.name ?? 'Someone',
-          color: profile?.color ?? 'var(--muted)',
-          // A day since removed from the program, or a program since switched, has no label to show.
-          day: day ? dayLabel(day, findExercise) : 'a day no longer in the program',
-          empty: entry.status === 'empty',
-        })
-      }
-      rows.push({ session, people })
-    }
-    return { rows, total: sessions.length }
-  }, [all, profileId])
+  const data = useLive(() => loadPastWorkouts(profileId, all ? Infinity : SHOWN), [all, profileId])
   if (!data) return null
 
   return (
     <section>
-      <h2>Workouts</h2>
       {data.total === 0 && <p className="muted">None finished yet.</p>}
       {data.rows.length > 0 && (
         <ul className="list card">

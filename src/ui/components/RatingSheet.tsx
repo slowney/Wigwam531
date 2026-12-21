@@ -1,9 +1,8 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { findExercise } from '../../data/exercises.ts'
-import { db } from '../../db/db.ts'
-import { setRating } from '../../db/library.ts'
+import { loadRating, setRating } from '../../db/library.ts'
 import type { Stars } from '../../engine/types.ts'
 import { Sheet } from './Sheet.tsx'
+import { useLive } from '../hooks.ts'
 
 const STARS: Stars[] = [1, 2, 3, 4, 5]
 
@@ -29,8 +28,8 @@ export function StarPicker(props: { stars?: Stars; onChange: (stars: Stars | nul
 }
 
 export function RatingSheet(props: { profileId: string; exerciseId: string; onClose: () => void }) {
-  const rating = useLiveQuery(
-    async () => (await db.ratings.get([props.profileId, props.exerciseId])) ?? null,
+  const rating = useLive(
+    async () => (await loadRating(props.profileId, props.exerciseId)) ?? null,
     [props.profileId, props.exerciseId],
   )
   const exercise = findExercise(props.exerciseId)

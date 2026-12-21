@@ -5,9 +5,8 @@
 // slow down, so later dates are more likely to be optimistic.
 import type { E1rmPoint, TmStep } from './metrics.ts'
 import { slotTmId, type Program } from './program.ts'
-import { WEEKS_BETWEEN_RESETS, cycleStep, increaseFor, type ProgressionTable } from './progression.ts'
-import type { SchemeLookup } from './schemes.ts'
-import type { Exercise } from './types.ts'
+import { WEEKS_BETWEEN_RESETS, increaseFor, type ProgressionTable } from './progression.ts'
+import { BUILD_WEEKS, type SchemeLookup } from './schemes.ts'
 
 const DAY = 86_400_000
 /** A TM is 90% of a max, so a max moves 1/0.9 as fast as the TM under it. */
@@ -48,34 +47,20 @@ export function planTmPerWeek(args: {
   program: Program
   schemes: SchemeLookup
   exerciseId: string
-  region: Exercise['region']
+  /** What a finished 5/3/1 cycle adds (see `cycleStep`). */
+  cycleStep: number
   table: ProgressionTable
   /** Reps on this lift's recent 1+ (★) sets, newest last. */
   recentStarReps: ReadonlyArray<number>
 }): number | undefined {
   const slots = args.program.days.flatMap((d) => d.mains).filter((s) => slotTmId(s) === args.exerciseId)
   const schemes = slots.map((s) => args.schemes(s.schemeId)).filter((s) => s?.kind === 'percent')
-  if (schemes.some((s) => s.cycle)) return cycleStep(args.region) / 3
+  if (schemes.some((s) => s.cycle)) return args.cycleStep / BUILD_WEEKS
   if (!schemes.some((s) => s.sets.some((x) => x.progression))) return undefined
   const recent = args.recentStarReps.slice(-4)
   const sorted = [...recent].sort((a, b) => a - b)
   const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)]! : 2
   return increaseFor(median, args.table)
-}
-
-/**
- * The lifts a goal can be set on: every TM the program moves, whether by an
- * nSuns 1+ set or a 5/3/1 cycle step, in program order.
- */
-export function goalLifts(program: Program, schemes: SchemeLookup): string[] {
-  const ids: string[] = []
-  for (const slot of program.days.flatMap((d) => d.mains)) {
-    const scheme = schemes(slot.schemeId)
-    if (scheme?.kind !== 'percent' || !(scheme.cycle || scheme.sets.some((s) => s.progression))) continue
-    const id = slotTmId(slot)
-    if (!ids.includes(id)) ids.push(id)
-  }
-  return ids
 }
 
 /**

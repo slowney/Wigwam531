@@ -1,11 +1,10 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { findExercise } from '../../data/exercises.ts'
+import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
-import { db, newId, type ProfileRow } from '../../db/db.ts'
-import { loadRatings } from '../../db/library.ts'
-import { loadProgram, loadTms } from '../../db/profiles.ts'
+import { newId, type ProfileRow } from '../../db/db.ts'
+import { loadHidden } from '../../db/library.ts'
+import { loadProfile, loadSetup, loadTms } from '../../db/profiles.ts'
 import { editProgram, overrideSlot, saveTemplate, unfollow } from '../../db/programs.ts'
 import {
   DAY_FOCUS_LABELS,
@@ -46,6 +45,7 @@ import { SlotSheet } from '../components/SlotSheet.tsx'
 import { SwitchProgramSheet } from '../components/SwitchProgramSheet.tsx'
 import { accessoryText, schemeSummary } from '../format.ts'
 import { Icon } from '../icons.tsx'
+import { useLive } from '../hooks.ts'
 
 type Tms = Readonly<Record<string, number>>
 
@@ -56,8 +56,6 @@ type SheetState =
   | { kind: 'pin'; dayId: string }
   | { kind: 'switch' }
   | { kind: 'save' }
-
-const nameOf = (id: string) => findExercise(id)?.name ?? id
 
 // What each accessory focus does to suggestions, in a line.
 const FOCUS_HELP: Record<DayFocus, string> = {
@@ -80,7 +78,7 @@ function SlotMeta({ slot, tms }: { slot: MainSlot; tms: Tms }) {
   if (scheme?.kind !== 'percent') return <span className="muted small">{`${slot.tier} · ${how}`}</span>
   const tmId = slotTmId(slot)
   const missing = tms[tmId] === undefined
-  const borrowed = tmId !== slot.exerciseId ? ` · ${findExercise(tmId)?.short ?? nameOf(tmId)} TM` : ''
+  const borrowed = tmId !== slot.exerciseId ? ` · ${shortName(tmId)} TM` : ''
   return (
     <span className="muted small">
       {`${slot.tier} · ${how}${borrowed}`}
@@ -138,32 +136,14 @@ function useNotice() {
 
 export function ProgramEditor() {
   const { id = '' } = useParams()
-  const data = useLiveQuery(async () => {
-    const profile = await db.profiles.get(id)
-    if (!profile) return { profile }
-    const row = await db.programs.get(id)
-    const leaderRow = row?.followsProfileId ? await db.programs.get(row.followsProfileId) : undefined
-    const followerNames: string[] = []
-    for (const f of await db.programs.where('followsProfileId').equals(id).toArray()) {
-      const p = await db.profiles.get(f.profileId)
-      if (p && !p.archived) followerNames.push(p.name)
-    }
-    const ratings = await loadRatings(id)
-    return {
-      profile,
-      overrides: row?.overrides,
-      follows: Boolean(row?.followsProfileId),
-      program: await loadProgram(id),
-      leader: row?.followsProfileId ? await db.profiles.get(row.followsProfileId) : undefined,
-      leaderProgram: leaderRow?.program,
-      followerNames,
-      tms: await loadTms(id),
-      hidden: new Set([...ratings.values()].filter((r) => r.hidden).map((r) => r.exerciseId)),
-    }
+  const data = useLive(async () => {
+    const profile = await loadProfile(id)
+    return { profile, setup: await loadSetup(id), tms: await loadTms(id), hidden: await loadHidden(id) }
   }, [id])
   if (!data) return null
 
-  const { profile, program } = data
+  const { profile, setup, tms, hidden } = data
+  const { program, follows } = setup
   if (!profile || !program) {
     return (
       <>
@@ -172,11 +152,11 @@ export function ProgramEditor() {
       </>
     )
   }
-  const common = { profile, program, tms: data.tms ?? {}, hidden: data.hidden ?? new Set<string>() }
-  return data.follows && data.leaderProgram ? (
-    <FollowedProgram {...common} leader={data.leader} leaderProgram={data.leaderProgram} overrides={data.overrides} />
+  const common = { profile, program, tms, hidden }
+  return follows ? (
+    <FollowedProgram {...common} leader={follows.leader} leaderProgram={follows.program} overrides={follows.overrides} />
   ) : (
-    <OwnProgram {...common} followerNames={data.followerNames ?? []} />
+    <OwnProgram {...common} followerNames={setup.followers.map((p) => p.name)} />
   )
 }
 
@@ -192,6 +172,9 @@ function OwnProgram(props: ViewProps & { followerNames: string[] }) {
   const [sheet, setSheet] = useState<SheetState>()
   const [notice, setNotice] = useNotice()
   const [renaming, setRenaming] = useState<string>()
+  // A program with nothing in it yet starts with its first day open, ready to fill.
+  const [open, setOpen] = useState(() => (program.days.every((d) => d.mains.length === 0) ? program.days[0]?.id : undefined))
+  const [reordering, setReordering] = useState(false)
   const hasTm = (exerciseId: string) => tms[exerciseId] !== undefined
 
   /** Rejects with the reason when the edit is refused; `edit` shows it instead. */
@@ -247,6 +230,12 @@ function OwnProgram(props: ViewProps & { followerNames: string[] }) {
         )}
       </section>
 
+      <div className="title-row days-head">
+        <span className="label grow">{reordering ? 'Move days, and the lifts in the open one' : 'Tap a day to change it'}</span>
+        <button type="button" className="btn btn-quiet btn-small" onClick={() => setReordering(!reordering)}>
+          {reordering ? 'Done' : 'Reorder'}
+        </button>
+      </div>
       {program.days.map((day, i) => (
         <DayCard
           key={day.id}
@@ -254,6 +243,9 @@ function OwnProgram(props: ViewProps & { followerNames: string[] }) {
           index={i}
           count={program.days.length}
           tms={tms}
+          open={open === day.id}
+          reordering={reordering}
+          onToggle={() => setOpen(open === day.id ? undefined : day.id)}
           onEdit={edit}
           onSheet={setSheet}
         />
@@ -286,7 +278,7 @@ function OwnProgram(props: ViewProps & { followerNames: string[] }) {
           if (!slot) return null
           return (
             <SlotSheet
-              title={nameOf(slot.exerciseId)}
+              title={exerciseName(slot.exerciseId)}
               initial={slot}
               tms={tms}
               hidden={props.hidden}
@@ -375,13 +367,17 @@ function DayCard(props: {
   index: number
   count: number
   tms: Tms
+  open: boolean
+  /** Arrows show only while putting things in order, so there's less to hit by mistake. */
+  reordering: boolean
+  onToggle: () => void
   onEdit: (fn: (p: Program) => Program) => void
   onSheet: (sheet: SheetState) => void
 }) {
-  const { day, index, count, onEdit } = props
+  const { day, index, count, onEdit, reordering } = props
   const [renaming, setRenaming] = useState<string>()
   const pinned = day.accessories.flatMap((a) => (a.kind === 'pinned' ? [a] : []))
-  const open = day.accessories.filter((a) => a.kind === 'flex').length
+  const slots = day.accessories.filter((a) => a.kind === 'flex').length
 
   return (
     <section className="card day-edit">
@@ -409,16 +405,43 @@ function DayCard(props: {
           </>
         ) : (
           <>
-            <h2 className="grow no-margin">{day.name}</h2>
-            <MoveButtons
-              label={day.name}
-              first={index === 0}
-              last={index === count - 1}
-              onMove={(delta) => onEdit((p) => moveDay(p, day.id, delta))}
-            />
+            <button type="button" className="edit-main grow" aria-expanded={props.open} onClick={props.onToggle}>
+              <strong>{day.name}</strong>
+              <span className="muted small">
+                {day.mains.map((m) => shortName(m.exerciseId)).join(' / ') || 'No main lifts yet'} · {accessoryText(day, findExercise)}
+              </span>
+            </button>
+            {reordering ? (
+              <MoveButtons
+                label={day.name}
+                first={index === 0}
+                last={index === count - 1}
+                onMove={(delta) => onEdit((p) => moveDay(p, day.id, delta))}
+              />
+            ) : (
+              <span className="chevron" aria-hidden="true">
+                {props.open ? '▾' : '▸'}
+              </span>
+            )}
           </>
         )}
       </div>
+      {props.open && <DayBody {...props} pinned={pinned} slots={slots} onRename={() => setRenaming(day.name)} />}
+    </section>
+  )
+}
+
+/** An open day: its lifts, accessories and what can be done with it. */
+function DayBody(
+  props: Omit<Parameters<typeof DayCard>[0], 'open' | 'onToggle' | 'index'> & {
+    pinned: Extract<ProgramDay['accessories'][number], { kind: 'pinned' }>[]
+    slots: number
+    onRename: () => void
+  },
+) {
+  const { day, count, pinned, slots, reordering, onEdit } = props
+  return (
+    <>
 
       <span className="label section-label">Main lifts</span>
       {day.mains.length === 0 && <p className="muted small no-margin">None yet.</p>}
@@ -426,15 +449,21 @@ function DayCard(props: {
         {day.mains.map((slot, j) => (
           <li key={slot.id} className="edit-row">
             <button type="button" className="edit-main grow" onClick={() => props.onSheet({ kind: 'slot', slotId: slot.id })}>
-              <strong>{nameOf(slot.exerciseId)}</strong>
+              <strong>{exerciseName(slot.exerciseId)}</strong>
               <SlotMeta slot={slot} tms={props.tms} />
             </button>
-            <MoveButtons
-              label={nameOf(slot.exerciseId)}
-              first={j === 0}
-              last={j === day.mains.length - 1}
-              onMove={(delta) => onEdit((p) => moveMainSlot(p, slot.id, delta))}
-            />
+            {reordering ? (
+              <MoveButtons
+                label={exerciseName(slot.exerciseId)}
+                first={j === 0}
+                last={j === day.mains.length - 1}
+                onMove={(delta) => onEdit((p) => moveMainSlot(p, slot.id, delta))}
+              />
+            ) : (
+              <span className="chev" aria-hidden="true">
+                ›
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -469,7 +498,7 @@ function DayCard(props: {
           {pinned.map((a) => (
             <li key={a.id} className="row">
               <span className="grow stack">
-                <span>{nameOf(a.exerciseId)}</span>
+                <span>{exerciseName(a.exerciseId)}</span>
                 <span className="muted small">Pinned: in every {day.name} workout</span>
               </span>
               <ConfirmButton
@@ -492,7 +521,7 @@ function DayCard(props: {
       <div className="counts counts-spaced">
         <Stepper
           label="Open slots, picked at the workout"
-          value={open}
+          value={slots}
           min={0}
           max={MAX_FLEX}
           onChange={(n) => onEdit((p) => setFlexSlots(p, day.id, n, newId))}
@@ -507,7 +536,7 @@ function DayCard(props: {
               <li key={g.id} className="row">
                 <span className="grow stack">
                   <span>{g.name}</span>
-                  <span className="muted small">{g.items.map((i) => nameOf(i.exerciseId)).join(' · ')}</span>
+                  <span className="muted small">{g.items.map((i) => exerciseName(i.exerciseId)).join(' · ')}</span>
                 </span>
                 <ConfirmButton
                   small
@@ -523,7 +552,7 @@ function DayCard(props: {
       )}
 
       <div className="actions day-actions">
-        <button type="button" className="btn btn-quiet btn-small" onClick={() => setRenaming(day.name)}>
+        <button type="button" className="btn btn-quiet btn-small" onClick={props.onRename}>
           Rename
         </button>
         <button
@@ -543,7 +572,7 @@ function DayCard(props: {
           />
         )}
       </div>
-    </section>
+    </>
   )
 }
 
@@ -582,7 +611,7 @@ function FollowedProgram(
               <li key={slot.id} className="edit-row">
                 <button type="button" className="edit-main grow" onClick={() => setSheet({ kind: 'slot', slotId: slot.id })}>
                   <strong>
-                    {nameOf(slot.exerciseId)}
+                    {exerciseName(slot.exerciseId)}
                     {props.overrides?.slots[slot.id] && <span className="badge badge-star">Just for {profile.name}</span>}
                   </strong>
                   <SlotMeta slot={slot} tms={tms} />
@@ -630,7 +659,7 @@ function FollowedProgram(
           const changed = Boolean(props.overrides?.slots[slot.id])
           return (
             <SlotSheet
-              title={nameOf(slot.exerciseId)}
+              title={exerciseName(slot.exerciseId)}
               note={`Just for ${profile.name}: ${leaderName}'s program stays as it is.`}
               initial={slot}
               tms={tms}

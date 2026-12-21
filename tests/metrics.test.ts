@@ -6,15 +6,19 @@ import {
   dots,
   e1rmPrs,
   e1rmSeries,
+  loadOf,
   rangeStart,
   repMaxes,
   tmSteps,
   tonnage,
   weekRecap,
   weeklyVolume,
+  weeklyWork,
   workoutStats,
   type MetricSet,
 } from '../src/engine/metrics.ts'
+
+const load = loadOf([], findExercise)
 
 let n = 0
 const set = (sessionId: string, at: number, weight: number, reps: number, extra: Partial<MetricSet> = {}): MetricSet => ({
@@ -135,13 +139,42 @@ describe('ranges', () => {
 
 describe('workout and week numbers', () => {
   it('count weight moved over working sets only', () => {
-    expect(tonnage([set('a', 1, 200, 5), set('a', 2, 100, 10, { warmup: true }), set('a', 3, 0, 12)])).toBe(1000)
+    expect(tonnage([set('a', 1, 200, 5), set('a', 2, 100, 10, { warmup: true }), set('a', 3, 0, 12)], load)).toBe(1000)
+  })
+
+  it('count both dumbbells, unless the exercise uses one', () => {
+    const of = (exerciseId: string, weight: number, reps: number) => tonnage([set('a', 1, weight, reps, { exerciseId })], load)
+    expect(of('db-bench-press', 50, 10)).toBe(1000)
+    expect(of('db-row', 50, 10)).toBe(1000) // one arm, but both sides do it
+    expect(of('goblet-squat', 50, 10)).toBe(500)
+    expect(of('cable-fly', 30, 10)).toBe(300)
+    expect(of('farmers-carry', 50, 30)).toBe(0) // seconds, not reps
+  })
+
+  it('count the lifter on pull-ups and the like, at their bodyweight that day', () => {
+    const at = loadOf([{ lb: 200, at: 100 }, { lb: 180, at: 10 }], findExercise)
+    const chin = (when: number, added = 0) => at({ exerciseId: 'chin-up', weight: added, at: when })
+    expect([chin(5), chin(50), chin(150), chin(150, 25)]).toEqual([180, 180, 200, 225])
+    expect(at({ exerciseId: 'push-up', weight: 0, at: 150 })).toBe(130)
+    // No fair share for these, or no weigh-in at all: only what's added.
+    expect(at({ exerciseId: 'plank', weight: 0, at: 150 })).toBe(0)
+    expect(load({ exerciseId: 'chin-up', weight: 10, at: 150 })).toBe(10)
+  })
+
+  it('add up an exercise week by week, empty weeks and all', () => {
+    const weeks = [{ id: 'w1', number: 1 }, { id: 'w2', number: 2, type: 'deload' }, { id: 'w3', number: 3 }]
+    const at = (weekId: string, weight: number, reps: number) => ({ ...set('a', 1, weight, reps), weekId })
+    expect(weeklyWork([at('w1', 200, 5), at('w1', 100, 10), at('w3', 210, 5)], weeks, load)).toEqual([
+      { number: 1, deload: false, lb: 2000, reps: 15 },
+      { number: 2, deload: true, lb: 0, reps: 0 },
+      { number: 3, deload: false, lb: 1050, reps: 5 },
+    ])
   })
 
   it('compare a workout with the last time its day was done, and each lift with its last workout', () => {
     const earlier = [set('old', 1, 200, 5), set('old', 2, 210, 3)]
     const today = [set('now', 10, 205, 5), set('now', 11, 215, 3)]
-    const stats = workoutStats({ today, lastTime: earlier, earlier, mainLifts: ['bench-press', 'squat'] })
+    const stats = workoutStats({ today, lastTime: earlier, earlier, mainLifts: ['bench-press', 'squat'], load })
     expect(stats).toMatchObject({ tonnage: 205 * 5 + 215 * 3, sets: 2, reps: 8, lastTime: 200 * 5 + 210 * 3 })
     expect(stats.lifts).toHaveLength(1)
     expect(stats.lifts[0]!.e1rm).toBeGreaterThan(stats.lifts[0]!.before!)
@@ -157,6 +190,7 @@ describe('workout and week numbers', () => {
       targets: { chest: 2, biceps: 4, calves: 0 },
       lookup: findExercise,
       mainLifts: ['bench-press'],
+      load,
     })
     expect(recap).toMatchObject({ tonnage: 2000, lastWeek: 950, prs: 1, musclesOnTarget: 1, musclesWithTarget: 2 })
   })

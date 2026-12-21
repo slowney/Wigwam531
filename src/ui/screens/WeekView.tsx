@@ -1,23 +1,17 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate, useParams } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
-import { HOME_GYM } from '../../data/gym.ts'
 import { findScheme } from '../../data/schemes.ts'
-import { db, type EntryRow } from '../../db/db.ts'
-import { loadProgram, loadTms } from '../../db/profiles.ts'
-import { loadPlans, planDay, planExtraDay } from '../../db/plans.ts'
-import { activeSession } from '../../db/sessions.ts'
+import { loadWeekPage } from '../../db/overview.ts'
+import { planDay, planExtraDay } from '../../db/plans.ts'
 import {
-  canChangeDeload,
   endWeek,
   ensureFirstWeek,
-  loadWeekOverview,
   setDayStatus,
   setDeloadChoice,
   weekState,
 } from '../../db/weeks.ts'
 import { DELOAD_STYLES } from '../../engine/deload.ts'
-import { EXTRA_DAY_NAME, isExtraDay } from '../../engine/extra.ts'
+import { EXTRA_DAY_NAME } from '../../engine/extra.ts'
 import type { PlannedSlot } from '../../engine/plan.ts'
 import { planFor } from '../../engine/planner.ts'
 import { dayLabel } from '../../engine/program.ts'
@@ -27,6 +21,7 @@ import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
 import { LineUpCard, RestartCard } from '../components/WeekPlace.tsx'
 import { accessoryText, plannedLine } from '../format.ts'
+import { useLive } from '../hooks.ts'
 
 const STATUS_LABEL: Record<DayStatus, string> = { pending: 'To do', done: 'Done', skipped: 'Skipped' }
 
@@ -50,38 +45,10 @@ function setsText(slot: PlannedSlot): string {
 export function WeekView() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
-  const data = useLiveQuery(async () => {
-    const profile = await db.profiles.get(id)
-    if (!profile) return { profile }
-    const overview = await loadWeekOverview(id)
-    // Which workout did each day this week, so a done day can open it.
-    const doneIn: Record<string, string> = {}
-    const extras: EntryRow[] = []
-    if (overview.week) {
-      for (const entry of await db.entries.where('weekId').equals(overview.week.id).toArray()) {
-        if (isExtraDay(entry.dayId)) {
-          if (entry.status === 'done' || entry.status === 'planned') extras.push(entry)
-        } else if (entry.status === 'done') doneIn[entry.dayId] = entry.sessionId
-      }
-    }
-    return {
-      profile,
-      overview,
-      doneIn,
-      extras: extras.sort((a, b) => Number(a.status === 'planned') - Number(b.status === 'planned')),
-      tms: await loadTms(id),
-      written: await loadProgram(id),
-      canChangeDeload: overview.week ? await canChangeDeload(overview.week) : false,
-      plans: overview.week ? await loadPlans(id, overview.week.id) : {},
-      inWorkout: (await activeSession())?.participants.includes(id) ?? false,
-      weeks: await db.weeks.where('profileId').equals(id).toArray(),
-      history: await db.sets.where('profileId').equals(id).toArray(),
-      gym: (await db.gyms.get('home')) ?? HOME_GYM,
-    }
-  }, [id])
+  const data = useLive(async () => ({ page: await loadWeekPage(id) }), [id])
   if (!data) return null
-  const { profile, overview } = data
-  if (!profile || !overview?.program || !data.gym) {
+  const { page } = data
+  if (!page?.overview.program) {
     return (
       <>
         <BackLink to="/profiles" label="Profiles" />
@@ -90,12 +57,14 @@ export function WeekView() {
     )
   }
 
-  const { week, program, complete } = overview
+  const { profile, overview } = page
+  const { week, complete } = overview
+  const program = page.overview.program
   const number = week?.number ?? 1
   const label = week?.type === 'deload' ? ' · Deload' : week?.type === 'tmTest' ? ' · TM test' : ''
 
   async function setStatus(dayId: string, status: DayStatus) {
-    const w = week ?? (await ensureFirstWeek(profile!.id))
+    const w = week ?? (await ensureFirstWeek(profile.id))
     await setDayStatus(w.id, dayId, status)
   }
 
@@ -108,13 +77,18 @@ export function WeekView() {
       </h1>
       <p className="muted">{profile.name}</p>
       <BackupReminder only="weekDone" />
+      {complete && (
+        <Link to={`/start-week?ids=${profile.id}`} className="btn btn-big">
+          Start Week {number + 1}
+        </Link>
+      )}
 
       {week?.deload && (
         <section className="card">
           <h2>Deload</h2>
-          {data.canChangeDeload && data.written ? (
+          {page.canChangeDeload && page.written ? (
             <DeloadPicker
-              program={data.written}
+              program={page.written}
               value={week.deload}
               onChange={(choice) => void setDeloadChoice(week.id, choice)}
             />
@@ -129,19 +103,55 @@ export function WeekView() {
         </section>
       )}
 
-      {week && <LineUpCard week={week} program={program} weeks={data.weeks ?? []} inWorkout={data.inWorkout ?? false} />}
-
       {program.days.map((day) => {
         const status = week ? statusOf(weekState(week), day.id) : 'pending'
-        const planned = data.plans?.[day.id]
+        const label = dayLabel(day, findExercise)
+        // A day that's over is one line, so the ones still to do aren't pushed down the page.
+        if (status === 'done') {
+          const workout = page.doneIn[day.id]
+          const line = (
+            <>
+              <span className="grow">{label}</span>
+              <span className="status status-done">{STATUS_LABEL.done}</span>
+            </>
+          )
+          return workout ? (
+            <Link key={day.id} to={`/sessions/${workout}`} className="card day-line">
+              {line}
+              <span className="chev" aria-hidden="true">
+                ›
+              </span>
+            </Link>
+          ) : (
+            <div key={day.id} className="card day-line">
+              {line}
+            </div>
+          )
+        }
+        if (status === 'skipped') {
+          return (
+            <div key={day.id} className="card day-line">
+              <span className="grow muted">{label}</span>
+              {complete ? (
+                <span className="status status-skipped">{STATUS_LABEL.skipped}</span>
+              ) : (
+                <button type="button" className="btn btn-quiet btn-small" onClick={() => void setStatus(day.id, 'pending')}>
+                  Unskip
+                </button>
+              )}
+            </div>
+          )
+        }
+        const planned = page.plans[day.id]
         const plan = planFor(
           {
             program,
             week,
-            weeks: data.weeks ?? [],
-            tms: data.tms ?? {},
-            history: data.history ?? [],
-            gym: data.gym!,
+            weeks: page.weeks,
+            tms: page.tms,
+            history: page.history,
+            gym: page.gym,
+            warmups: page.warmups,
             lookup: findExercise,
             schemes: findScheme,
           },
@@ -150,7 +160,7 @@ export function WeekView() {
         return (
           <section key={day.id} className={`card day day-${status}`}>
             <div className="title-row">
-              <h2 className="grow no-margin">{dayLabel(day, findExercise)}</h2>
+              <h2 className="grow no-margin">{label}</h2>
               <span className={`status status-${status}`}>{STATUS_LABEL[status]}</span>
             </div>
             {plan?.day.mains.map((slot) => (
@@ -164,15 +174,15 @@ export function WeekView() {
               </div>
             ))}
             <p className="muted small day-slot">
-              {planned && status === 'pending'
+              {planned
                 ? plannedLine(planned.accessories, findExercise)
                 : `Accessories: ${
                     week?.deload?.style === 'forever'
                       ? 'band and stability work, two sets each'
-                      : `${accessoryText(day, findExercise)}${week?.deload ? ', lighter, two sets each' : ''}`
+                      : `${accessoryText(day, findExercise, week?.type)}${week?.deload ? ', lighter, two sets each' : ''}`
                   }`}
             </p>
-            {!complete && status === 'pending' && (
+            {!complete && (
               <div className="swap-row">
                 <button
                   type="button"
@@ -186,23 +196,13 @@ export function WeekView() {
                 </button>
               </div>
             )}
-            {!complete && status === 'skipped' && (
-              <button type="button" className="btn btn-quiet btn-small" onClick={() => void setStatus(day.id, 'pending')}>
-                Unskip
-              </button>
-            )}
-            {status === 'done' && data.doneIn?.[day.id] && (
-              <Link to={`/sessions/${data.doneIn[day.id]}`} className="btn btn-quiet btn-small">
-                View workout
-              </Link>
-            )}
           </section>
         )
       })}
 
       <section className="card">
         <h2>Extra days</h2>
-        {(data.extras ?? []).map((entry) => (
+        {page.extras.map((entry) => (
           <div key={entry.id} className="day-slot">
             <div className="title-row">
               <strong className="grow">{entry.extra?.name ?? EXTRA_DAY_NAME}</strong>
@@ -238,23 +238,14 @@ export function WeekView() {
         </p>
       </section>
 
-      {complete ? (
-        <Link to={`/start-week?ids=${profile.id}`} className="btn btn-big">
-          Start Week {number + 1}
-        </Link>
-      ) : (
-        week && (
-          <section className="card">
-            <ConfirmButton
-              label="End this week"
-              confirmLabel="Tap again to end it"
-              onConfirm={() => void endWeek(week.id)}
-            />
-            <p className="muted small">Skips any days left, so you can review TMs and start the next week.</p>
-          </section>
-        )
+      {!complete && week && (
+        <section className="card">
+          <ConfirmButton label="End this week" confirmLabel="Tap again to end it" onConfirm={() => void endWeek(week.id)} />
+          <p className="muted small">Skips any days left, so you can review TMs and start the next week.</p>
+        </section>
       )}
-      {week && <RestartCard week={week} profileId={profile.id} inWorkout={data.inWorkout ?? false} />}
+      {week && <LineUpCard week={week} program={program} weeks={page.weeks} inWorkout={page.inWorkout} />}
+      {week && <RestartCard week={week} profileId={profile.id} inWorkout={page.inWorkout} />}
     </>
   )
 }

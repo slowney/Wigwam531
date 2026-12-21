@@ -1,4 +1,7 @@
+import { findExercise } from '../data/exercises.ts'
+import { findDay } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
+import { dayLabel } from '../engine/program.ts'
 import type { Stars } from '../engine/types.ts'
 import { db as defaultDb, newId, type SessionRow, type WigwamDb } from './db.ts'
 import { freshEntry, freshExtra, openDay, plannedEntry } from './plans.ts'
@@ -113,7 +116,11 @@ export async function finishSession(sessionId: string, db: WigwamDb = defaultDb,
         const program = await loadProgram(entry.profileId, db)
         await db.weeks.update(week.id, { days, completedAt: completedAtFor(week, days, program, now) })
       }
+      const day = isExtraDay(entry.dayId)
+        ? undefined
+        : findDay(await loadWeekProgram(entry.profileId, await db.weeks.get(entry.weekId), db), entry.dayId)
       await db.entries.update(entry.id, {
+        ...(day ? { label: dayLabel(day, findExercise) } : {}),
         status: worked > 0 ? 'done' : 'empty',
         restEndsAt: undefined,
         restSeconds: undefined,

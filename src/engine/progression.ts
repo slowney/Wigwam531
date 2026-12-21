@@ -1,7 +1,12 @@
-import type { WeekType } from './plan.ts'
+import { waveIndex, type WeekType } from './plan.ts'
 import { slotTmId, type Program } from './program.ts'
-import type { SchemeLookup } from './schemes.ts'
-import { TM_TEST_BORDERLINE_REPS, TM_TEST_PASS_REPS } from './schemes.ts'
+import {
+  TM_TEST_BORDERLINE_REPS,
+  TM_TEST_PASS_REPS,
+  waveName,
+  type PercentScheme,
+  type SchemeLookup,
+} from './schemes.ts'
 import type { Exercise } from './types.ts'
 import { DEFAULT_ROUNDING, percentOf, type Rounding } from './weights.ts'
 
@@ -41,12 +46,14 @@ export function increaseFor(reps: number, table: ProgressionTable): number {
 
 export type TmReason =
   | 'progression'
-  /** A 5/3/1 cycle finished with every 1+ set made: the fixed step. */
+  /** A 5/3/1 cycle finished with every + set made: the fixed step. */
   | 'cycle'
   /** Partway through a 5/3/1 cycle: TMs move at its end. */
   | 'midCycle'
-  /** A 5/3/1 cycle finished, but a 1+ set fell short: the TM holds. */
+  /** A 5/3/1 cycle finished, but a 1+ set in it fell short: the TM holds unless raised by hand. */
   | 'cycleMissed'
+  /** The cycle before fell short too: as `cycleMissed`, with a reset offered. */
+  | 'cycleStall'
   | 'stall'
   | 'skipped'
   | 'deload'
@@ -70,6 +77,10 @@ export interface TmProposal {
   resetTo?: number
   /** The best single on a 1RM day this week. */
   max?: number
+  /** This 5/3/1 cycle's 1+ sets that fell short. */
+  missed?: MissedTop[]
+  /** The usual step, held back because of them: offered, never pre-applied. */
+  raiseTo?: number
 }
 
 export interface ProposalInput {
@@ -83,12 +94,8 @@ export interface ProposalInput {
   previous: Readonly<Record<string, number | undefined>>
   tables: (exerciseId: string) => ProgressionTable
   rounding?: Rounding
-  /**
-   * TMs run by a 5/3/1 cycle instead of a weekly ★ set: whether the ending
-   * week was the cycle's last, and whether every 1+ set that week made its
-   * reps (undefined when none were done).
-   */
-  cycles?: Readonly<Record<string, { last: boolean; made?: boolean }>>
+  /** TMs run by a 5/3/1 cycle instead of a weekly ★ set, as of the ending week (see `cycleResults`). */
+  cycles?: Readonly<Record<string, CycleState>>
   /** The step a cycle-run TM takes (see `cycleStep`). */
   cycleStep?: (exerciseId: string) => number
   /** The best single made on a 1RM day this week, by TM (see `maxResults`). */
@@ -126,10 +133,13 @@ function programProposal(input: ProposalInput, exerciseId: string, current: numb
   if (input.weekType === 'deload') return { exerciseId, current, proposed: current, reason: 'deload' }
   const cycle = input.cycles?.[exerciseId]
   if (cycle && input.weekType === 'normal') {
-    if (!cycle.last) return { exerciseId, current, proposed: current, reason: 'midCycle' }
-    if (cycle.made === undefined) return { exerciseId, current, proposed: current, reason: 'skipped' }
-    if (!cycle.made) return { exerciseId, current, proposed: current, reason: 'cycleMissed' }
-    return { exerciseId, current, proposed: current + input.cycleStep!(exerciseId), reason: 'cycle' }
+    const missed = cycle.missed.length ? { missed: cycle.missed } : {}
+    if (!cycle.last) return { exerciseId, current, proposed: current, reason: 'midCycle', ...missed }
+    if (cycle.made === undefined) return { exerciseId, current, proposed: current, reason: 'skipped', ...missed }
+    const raised = current + input.cycleStep!(exerciseId)
+    if (cycle.made) return { exerciseId, current, proposed: raised, reason: 'cycle' }
+    const held = { exerciseId, current, proposed: current, ...missed, raiseTo: raised }
+    return cycle.stalled ? { ...held, reason: 'cycleStall', resetTo: lowered } : { ...held, reason: 'cycleMissed' }
   }
   if (reps === undefined) return { exerciseId, current, proposed: current, reason: 'skipped' }
 
@@ -203,19 +213,23 @@ export interface WeekTypeSuggestion {
 /** Normal weeks in a row before a deload or a TM test comes up. */
 export const WEEKS_BETWEEN_RESETS = 6
 
+/** The proposals that mean a lift has stopped moving: two bad weeks on an nSuns 1+ set, or two 5/3/1 cycles with a miss. */
+export function stalledLifts(proposals: ReadonlyArray<TmProposal>): number {
+  return proposals.filter((p) => p.reason === 'stall' || p.reason === 'cycleStall').length
+}
+
 /**
  * What the next week should be, if not a normal one. Two or more lifts
- * stalling (two weeks running at 0-1 reps on their 1+ set) calls for a
- * deload. Otherwise, after six normal weeks, a deload or a TM test comes
+ * stalling (see `stalledLifts`) calls for a deload. Otherwise, after six normal weeks, a deload or a TM test comes
  * up, taking turns: a TM test if the last one was a deload, a deload if it
  * was a TM test. `weeks` is every week so far, the ending one included.
  */
 export function suggestWeekType(
   weeks: ReadonlyArray<{ number: number; type: WeekType }>,
-  stalledLifts: number,
+  stalled: number,
 ): WeekTypeSuggestion | undefined {
-  if (stalledLifts >= 2) {
-    return { type: 'deload', reason: `${stalledLifts} lifts have stalled two weeks running.` }
+  if (stalled >= 2) {
+    return { type: 'deload', reason: `${stalled} lifts have stalled.` }
   }
   let normal = 0
   let last: WeekType | undefined
@@ -234,39 +248,127 @@ export function suggestWeekType(
   }
 }
 
-/**
- * For each TM a 5/3/1 cycle runs: whether this week was its cycle's last
- * wave week, and whether every 1+ set on it this week made its reps. A TM
- * that a weekly ★ set also drives stays on the weekly rule.
- */
-export function cycleResults(
+/** Which TMs a program moves, and how: by a weekly ★ set, or by a 5/3/1 cycle (with the scheme that runs it). */
+export function tmDrivers(
   program: Program,
   schemes: SchemeLookup,
-  waveIndex: number,
-  weekSets: ReadonlyArray<{
-    exerciseId: string
-    tmExerciseId?: string
-    amrap: boolean
-    warmup: boolean
-    reps: number
-    prescribedReps: number
-  }>,
-): Record<string, { last: boolean; made?: boolean }> {
+): { weekly: ReadonlySet<string>; cycles: ReadonlyMap<string, PercentScheme> } {
   const weekly = new Set<string>()
-  const cycles = new Map<string, number>()
+  const cycles = new Map<string, PercentScheme>()
   for (const slot of program.days.flatMap((d) => d.mains)) {
     const scheme = schemes(slot.schemeId)
     if (scheme?.kind !== 'percent') continue
     if (scheme.sets.some((s) => s.progression)) weekly.add(slotTmId(slot))
-    if (scheme.cycle) cycles.set(slotTmId(slot), scheme.waves?.length ?? 1)
+    if (scheme.cycle) cycles.set(slotTmId(slot), scheme)
   }
-  const out: Record<string, { last: boolean; made?: boolean }> = {}
-  for (const [id, length] of cycles) {
-    if (weekly.has(id)) continue
-    const tops = weekSets.filter((s) => !s.warmup && s.amrap && (s.tmExerciseId ?? s.exerciseId) === id)
+  // A weekly ★ set on the same TM wins: it can't move both ways.
+  for (const id of weekly) cycles.delete(id)
+  return { weekly, cycles }
+}
+
+/** A 1+ set that didn't make its reps. */
+export interface MissedTop {
+  /** "3s week". */
+  week: string
+  weight: number
+  reps: number
+  needed: number
+}
+
+export interface CycleState {
+  /** This week is the cycle's last, so the TM moves now or not at all. */
+  last: boolean
+  /** Every 1+ set so far this cycle made its reps. Undefined when none was done this week. */
+  made?: boolean
+  /** The ones that didn't, in order. */
+  missed: MissedTop[]
+  /** The cycle before missed one too, at this TM or a lighter one: the TM is probably too high. */
+  stalled: boolean
+}
+
+interface CycleWeek {
+  id: string
+  number: number
+  type: WeekType
+  wave?: number
+}
+
+export interface CycleSet {
+  weekId: string
+  exerciseId: string
+  tmExerciseId?: string
+  schemeId?: string
+  tm?: number
+  amrap: boolean
+  warmup: boolean
+  weight: number
+  reps: number
+  prescribedReps: number
+}
+
+/** The weeks of one cycle up to and including `from`, oldest first. */
+function cycleUpTo(weeks: ReadonlyArray<CycleWeek>, from: CycleWeek, length: number): CycleWeek[] {
+  const out = [from]
+  let place = waveIndex(weeks, from.number) % length
+  for (const w of [...weeks].filter((x) => x.number < from.number).sort((a, b) => b.number - a.number)) {
+    // A deload cuts a cycle short, and lining up with a partner can jump into the middle of one.
+    if (place === 0 || w.type !== 'normal' || waveIndex(weeks, w.number) % length !== place - 1) break
+    out.unshift(w)
+    place--
+  }
+  return out
+}
+
+/**
+ * How each TM a 5/3/1 cycle runs is doing, as of one week: the whole cycle
+ * counts, not only its last week. `weeks` are the ones that count (none
+ * restarted) and `sets` everything logged in them.
+ */
+export function cycleResults(
+  program: Program,
+  schemes: SchemeLookup,
+  weeks: ReadonlyArray<CycleWeek>,
+  week: CycleWeek,
+  sets: ReadonlyArray<CycleSet>,
+): Record<string, CycleState> {
+  const out: Record<string, CycleState> = {}
+  for (const [id, scheme] of tmDrivers(program, schemes).cycles) {
+    const length = scheme.waves?.length ?? 1
+    // Only a cycle's own 1+ sets: another scheme off the same TM can end on an AMRAP too.
+    const tops = sets.filter((s) => {
+      const from = s.schemeId === undefined ? undefined : schemes(s.schemeId)
+      return (
+        !s.warmup &&
+        s.amrap &&
+        (s.tmExerciseId ?? s.exerciseId) === id &&
+        (from === undefined || (from.kind === 'percent' && from.cycle === true))
+      )
+    })
+    const topsIn = (list: ReadonlyArray<CycleWeek>) =>
+      list.flatMap((w) => tops.filter((s) => s.weekId === w.id).map((set) => ({ week: w, set })))
+    const short = (list: ReturnType<typeof topsIn>) => list.filter(({ set }) => set.reps < set.prescribedReps)
+
+    const cycle = cycleUpTo(weeks, week, length)
+    const now = topsIn(cycle)
+    const missed = short(now)
+    const before = weeks
+      .filter((w) => w.number < cycle[0]!.number && w.type === 'normal')
+      .reduce<CycleWeek | undefined>((a, b) => (!a || b.number > a.number ? b : a), undefined)
+    // Misses at a heavier TM than now have been dealt with: it was lowered.
+    const tm = Math.max(0, ...now.map(({ set }) => set.tm ?? 0))
+    const missedBefore = before
+      ? short(topsIn(cycleUpTo(weeks, before, length))).filter(({ set }) => set.tm === undefined || tm === 0 || set.tm <= tm)
+      : []
     out[id] = {
-      last: waveIndex % length === length - 1,
-      made: tops.length ? tops.every((s) => s.reps >= s.prescribedReps) : undefined,
+      last: waveIndex(weeks, week.number) % length === length - 1,
+      made: now.some((t) => t.week.id === week.id) ? missed.length === 0 : undefined,
+      missed: missed.map(({ week: w, set }) => ({
+        week: waveName(scheme, waveIndex(weeks, w.number)) ?? `Week ${w.number}`,
+        weight: set.weight,
+        reps: set.reps,
+        needed: set.prescribedReps,
+      })),
+      stalled: missed.length > 0 && missedBefore.length > 0,
     }
   }
   return out

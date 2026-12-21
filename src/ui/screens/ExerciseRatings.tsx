@@ -1,23 +1,32 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import { allExercises } from '../../data/exercises.ts'
-import { db } from '../../db/db.ts'
-import { loadRatings, setRating } from '../../db/library.ts'
-import { MUSCLE_LABELS, MUSCLES, type Exercise, type Muscle } from '../../engine/types.ts'
+import { loadRatings } from '../../db/library.ts'
+import { loadProfile } from '../../db/profiles.ts'
+import { MUSCLES, MUSCLE_LABELS, primaryMuscle, type Rating } from '../../engine/types.ts'
 import { BackLink, Segmented } from '../components/forms.tsx'
-import { StarPicker } from '../components/RatingSheet.tsx'
-
-const primaryMuscle = (e: Exercise): Muscle => MUSCLES.find((m) => e.muscles[m] === 1) ?? 'abs'
+import { RatingSheet } from '../components/RatingSheet.tsx'
+import { useLive } from '../hooks.ts'
 
 type Show = 'all' | 'rated' | 'new' | 'hidden'
 
-/** Every exercise with this person's rating, to set or change in one place. */
+function RatingText({ rating }: { rating?: Rating }) {
+  if (rating?.hidden) return <span className="muted small">Hidden</span>
+  if (rating?.stars === undefined) return <span className="muted small">Not rated</span>
+  return (
+    <strong className="num">
+      {rating.stars} <span className="stars-mark">★</span>
+    </strong>
+  )
+}
+
+/** Every exercise with this person's rating. Tapping one rates it, so nothing gets rated by a stray thumb while scrolling. */
 export function ExerciseRatings() {
   const { id = '' } = useParams()
-  const data = useLiveQuery(async () => ({ profile: await db.profiles.get(id), ratings: await loadRatings(id) }), [id])
+  const data = useLive(async () => ({ profile: await loadProfile(id), ratings: await loadRatings(id) }), [id])
   const [query, setQuery] = useState('')
   const [show, setShow] = useState<Show>('all')
+  const [rating, setRating] = useState<string>()
   if (!data) return null
   const { profile, ratings } = data
   if (!profile) return <p className="muted">That profile doesn't exist.</p>
@@ -40,8 +49,8 @@ export function ExerciseRatings() {
       <BackLink to={`/profiles/${id}`} label={profile.name} />
       <h1>Exercise ratings</h1>
       <p className="muted">
-        Suggestions sort by these. Unrated exercises count as 3 stars. Hidden ones never get suggested, but stay
-        searchable.
+        Tap one to rate or hide it. Suggestions sort by these, and one with no rating counts as 3 stars. Hidden ones never get suggested,
+        but stay searchable.
       </p>
       <input
         className="input search"
@@ -64,34 +73,19 @@ export function ExerciseRatings() {
       {groups.map((g) => (
         <section key={g.muscle} className="card rating-group">
           <h2>{MUSCLE_LABELS[g.muscle]}</h2>
-          {g.items.map((e) => {
-            const r = ratings.get(e.id)
-            return (
-              <div key={e.id} className={r?.hidden ? 'rating-row rating-hidden' : 'rating-row'}>
-                <span className="grow">
-                  {e.name}
-                  {e.id.startsWith('custom-') && <span className="badge"> yours</span>}
-                </span>
-                {!r?.hidden && (
-                  <StarPicker
-                    label={`Rate ${e.name}`}
-                    stars={r?.stars}
-                    onChange={(stars) => void setRating(id, e.id, { stars })}
-                  />
-                )}
-                <button
-                  type="button"
-                  className="btn btn-quiet btn-small"
-                  onClick={() => void setRating(id, e.id, { hidden: !r?.hidden })}
-                >
-                  {r?.hidden ? 'Unhide' : 'Hide'}
-                </button>
-              </div>
-            )
-          })}
+          {g.items.map((e) => (
+            <button key={e.id} type="button" className="picker-item" onClick={() => setRating(e.id)}>
+              <span className="grow">
+                {e.name}
+                {e.id.startsWith('custom-') && <span className="badge"> yours</span>}
+              </span>
+              <RatingText rating={ratings.get(e.id)} />
+            </button>
+          ))}
         </section>
       ))}
       {groups.length === 0 && <p className="muted">Nothing here.</p>}
+      {rating && <RatingSheet profileId={id} exerciseId={rating} onClose={() => setRating(undefined)} />}
     </>
   )
 }

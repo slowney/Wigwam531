@@ -209,11 +209,13 @@ export function Stepper(props: {
   max?: number
   step?: number
   format?: (value: number) => string
+  /** Leaves the label to whatever is beside it; it's still read out. */
+  bare?: boolean
 }) {
   const { value, min = 0, max = Infinity, step = 1 } = props
   return (
     <div className="count">
-      <span className="label">{props.label}</span>
+      {!props.bare && <span className="label">{props.label}</span>}
       <div className="tm-stepper">
         <button
           type="button"

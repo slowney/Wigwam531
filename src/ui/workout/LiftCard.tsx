@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { exerciseName } from '../../data/exercises.ts'
 import type { SetRow } from '../../db/db.ts'
 import { setSlotWeight, skipSet, swapExercise } from '../../db/logging.ts'
 import { setCollapsed } from '../../db/sessions.ts'
@@ -14,7 +15,7 @@ import { Icon } from '../icons.tsx'
 import { NEXT_CARD_ID } from './keepInPlace.ts'
 import { SetLine } from './SetLine.tsx'
 import type { SheetState } from './sheets.tsx'
-import { exerciseName, exerciseOf, isBodyweight, plannedLineOf, platesText, sizeText, targetText, weightText } from './text.ts'
+import { exerciseOf, isBodyweight, plannedLineOf, platesText, sizeText, targetText, weightText } from './text.ts'
 import { isFolded, lastLogged, programSlotOf, readyWeight, setsOf, type View } from './view.ts'
 
 interface LiftProps {

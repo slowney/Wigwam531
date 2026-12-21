@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ConfirmButton } from './forms.tsx'
 import { Sheet } from './Sheet.tsx'
 
 const RPES = [6, 7, 8, 9, 10] as const
@@ -25,6 +26,8 @@ export function SetEditor(props: {
   saveLabel: string
   onSave: (values: SetValues) => void
   onDelete?: () => void
+  /** Ask twice: there's no Undo outside a workout. */
+  confirmDelete?: boolean
   /** Leaves this set out of today's workout. */
   onSkip?: () => void
   onClose: () => void
@@ -110,11 +113,14 @@ export function SetEditor(props: {
         >
           {props.saveLabel}
         </button>
-        {props.onDelete && (
-          <button type="button" className="btn btn-danger" onClick={props.onDelete}>
-            Delete
-          </button>
-        )}
+        {props.onDelete &&
+          (props.confirmDelete ? (
+            <ConfirmButton label="Delete" confirmLabel="Delete it?" onConfirm={props.onDelete} />
+          ) : (
+            <button type="button" className="btn btn-danger" onClick={props.onDelete}>
+              Delete
+            </button>
+          ))}
       </div>
       {props.onSkip && (
         <div className="sheet-foot">

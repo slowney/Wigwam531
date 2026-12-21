@@ -136,3 +136,9 @@ export const findExercise: ExerciseLookup = (id) => byId.get(id) ?? custom.get(i
 export function allExercises(): Exercise[] {
   return [...EXERCISES, ...custom.values()]
 }
+
+/** What to call an exercise on screen. */
+export const exerciseName = (id: string): string => findExercise(id)?.name ?? id
+
+/** The same for tight spots: "OHP". */
+export const shortName = (id: string): string => findExercise(id)?.short ?? exerciseName(id)

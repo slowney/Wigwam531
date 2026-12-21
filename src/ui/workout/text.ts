@@ -9,7 +9,6 @@ import { repRange } from '../format.ts'
 // How a workout's numbers read on screen.
 
 export const exerciseOf = (id: string): Exercise | undefined => findExercise(id)
-export const exerciseName = (id: string): string => findExercise(id)?.name ?? id
 export const isBodyweight = (e?: Exercise): boolean => e?.load === 'bodyweight' || e?.load === 'band'
 
 export function weightText(weight: number | undefined, exercise?: Exercise): string {
@@ -58,8 +57,6 @@ export function plannedLineOf(
 }
 
 export const PR_LABEL: Record<PrKind, string> = { e1rm: 'PR', reps: 'Rep PR', heaviest: 'Heaviest' }
-
-export const mmss = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 /**
  * Seconds of rest left, or undefined if none is running. Capped at the full

@@ -1,12 +1,13 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { setCustomExercises } from '../data/exercises.ts'
 import { setCustomSchemes } from '../data/schemes.ts'
-import { db } from '../db/db.ts'
+import { loadCustomExercises } from '../db/library.ts'
+import { loadCustomSchemes } from '../db/schemes.ts'
 import { activeSession } from '../db/sessions.ts'
 import { ExerciseDetail } from './screens/ExerciseDetail.tsx'
 import { ExerciseRatings } from './screens/ExerciseRatings.tsx'
+import { Garage } from './screens/Garage.tsx'
 import { Home } from './screens/Home.tsx'
 import { ExerciseLibrary, ProgramLibrary, SchemeLibrary } from './screens/Library.tsx'
 import { ProfileTargets } from './screens/ProfileTargets.tsx'
@@ -23,9 +24,11 @@ import { StartWeek } from './screens/StartWeek.tsx'
 import { StartWorkout } from './screens/StartWorkout.tsx'
 import { StyleGuide } from './screens/StyleGuide.tsx'
 import { WeekView } from './screens/WeekView.tsx'
+import { WorkoutDefaults } from './screens/WorkoutDefaults.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { ScreenGuard } from './CrashScreen.tsx'
 import { UpdateBanner } from './UpdateBanner.tsx'
+import { useLive } from './hooks.ts'
 
 const TABS: Array<{ to: string; label: string; icon: IconName; end: boolean }> = [
   { to: '/', label: 'Home', icon: 'home', end: true },
@@ -71,9 +74,9 @@ export function App() {
   // Custom exercises and schemes live in IndexedDB; the lookups every screen
   // uses keep a copy. Refreshing them here, above every screen, means they all
   // re-render with them when one is added.
-  const custom = useLiveQuery(() => db.exercises.toArray(), [])
+  const custom = useLive(() => loadCustomExercises(), [])
   if (custom) setCustomExercises(custom)
-  const schemes = useLiveQuery(() => db.schemes.toArray(), [])
+  const schemes = useLive(() => loadCustomSchemes(), [])
   if (schemes) setCustomSchemes(schemes)
   return (
     <div className="app">
@@ -99,6 +102,8 @@ export function App() {
               <Route path="/profiles/:id/targets" element={<ProfileTargets />} />
               <Route path="/profiles/:id/exercises" element={<ExerciseRatings />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/settings/garage" element={<Garage />} />
+              <Route path="/settings/workout" element={<WorkoutDefaults />} />
               <Route path="/settings/exercises" element={<ExerciseLibrary />} />
               <Route path="/settings/schemes" element={<SchemeLibrary />} />
               <Route path="/settings/programs" element={<ProgramLibrary />} />

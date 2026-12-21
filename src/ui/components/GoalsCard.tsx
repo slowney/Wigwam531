@@ -1,11 +1,9 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { findExercise } from '../../data/exercises.ts'
+import { exerciseName } from '../../data/exercises.ts'
 import { loadGoals, setGoal, type GoalRow } from '../../db/goals.ts'
 import type { Eta, GoalForecast } from '../../engine/goals.ts'
 import { parseLb } from './forms.tsx'
-
-const nameOf = (id: string) => findExercise(id)?.name ?? id
+import { useLive } from '../hooks.ts'
 
 /** "~14 weeks · Feb 2027" */
 function etaText(eta: Eta): string {
@@ -22,7 +20,7 @@ function paceText(f: GoalForecast): string {
 
 /** Target e1RMs for the big lifts, how far along each is, and when it might get there. */
 export function GoalsCard(props: { profileId: string }) {
-  const rows = useLiveQuery(() => loadGoals(props.profileId), [props.profileId])
+  const rows = useLive(() => loadGoals(props.profileId), [props.profileId])
   if (!rows || rows.length === 0) return null
   return (
     <section className="card">
@@ -43,7 +41,7 @@ function GoalItem(props: { profileId: string; row: GoalRow }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState<string>()
-  const name = nameOf(exerciseId)
+  const name = exerciseName(exerciseId)
 
   const save = (lb: number | undefined) =>
     setGoal(props.profileId, exerciseId, lb).then(

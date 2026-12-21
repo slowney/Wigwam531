@@ -1,4 +1,11 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { live } from '../db/db.ts'
+
+/** Something from the database, loaded again whenever any of it changes. Undefined while it loads. */
+export function useLive<T>(load: () => T | Promise<T>, deps: unknown[]): T | undefined {
+  return useLiveQuery(live(load), deps)
+}
 
 /** Re-renders on a fixed beat, for countdowns. */
 export function useNow(intervalMs = 1000, enabled = true): number {

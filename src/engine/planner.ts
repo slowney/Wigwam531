@@ -1,6 +1,7 @@
 // One person's plan for a day, from their own records. Every screen that
 // shows a day's sets goes through here: when each gathered the inputs itself,
 // one it forgot meant different weights on different screens.
+import type { WarmupPlan } from './defaults.ts'
 import type { DeloadChoice } from './deload.ts'
 import type { MaxOut } from './maxout.ts'
 import { waveIndex, type AccessoryPick, type PlannedDay, type PlannedSlot, type WeekType } from './plan.ts'
@@ -29,6 +30,8 @@ export interface PlanSource {
   tms: Readonly<Record<string, number>>
   history: ReadonlyArray<HistorySet>
   gym: Gym
+  /** From Settings; left out, the app's own. */
+  warmups?: WarmupPlan
   lookup: ExerciseLookup
   schemes: SchemeLookup
 }
@@ -48,7 +51,7 @@ export function planFor(
   dayId: string,
   today?: DayChoices,
 ): { day: PlannedDay; slots: PlannedSlot[] } | undefined {
-  const { program, week, weeks, tms, history, gym, lookup, schemes } = source
+  const { program, week, weeks, tms, history, gym, warmups, lookup, schemes } = source
   // A restarted week doesn't count toward a place in the cycle or a build-up.
   const counted = liveWeeks(weeks)
   return planEntry({
@@ -69,6 +72,7 @@ export function planFor(
     history,
     sessionId: today?.sessionId ?? '',
     gym,
+    warmups,
     lookup,
     schemes,
   })

@@ -1,9 +1,8 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
-import { db, type BodyweightRow, type RestrictionRow } from '../../db/db.ts'
+import type { BodyweightRow, RestrictionRow } from '../../db/db.ts'
 import { loadRestrictions, removeRestriction } from '../../db/restrictions.ts'
 import { MUSCLE_LABELS, type Focus } from '../../engine/types.ts'
 import { FocusSheet } from '../components/FocusSheet.tsx'
@@ -15,28 +14,28 @@ import {
   archiveProfile,
   deleteBodyweight,
   loadBodyweights,
-  loadProgram,
+  loadProfile,
+  loadSetup,
   loadTms,
   removeFocus,
   restoreProfile,
   setTm,
 } from '../../db/profiles.ts'
-import { progressedTms, requiredTms } from '../../engine/program.ts'
+import { requiredTms } from '../../engine/program.ts'
+import { tmDrivers } from '../../engine/progression.ts'
 import { tmFromOneRepMax } from '../../engine/weights.ts'
 import { BackLink, ConfirmButton, parseLb, Segmented } from '../components/forms.tsx'
 import { formatDate } from '../format.ts'
+import { useLive } from '../hooks.ts'
 
 export function ProfileDetail() {
   const { id = '' } = useParams()
-  const data = useLiveQuery(async () => {
-    const profile = await db.profiles.get(id)
-    if (!profile) return { profile }
-    const row = await db.programs.get(id)
+  const data = useLive(async () => {
+    const profile = await loadProfile(id)
+    if (!profile) return {}
     return {
       profile,
-      program: await loadProgram(id),
-      leader: row?.followsProfileId ? await db.profiles.get(row.followsProfileId) : undefined,
-      followers: await db.programs.where('followsProfileId').equals(id).count(),
+      setup: await loadSetup(id),
       tms: await loadTms(id),
       bodyweights: await loadBodyweights(id),
       restrictions: await loadRestrictions(id),
@@ -45,8 +44,8 @@ export function ProfileDetail() {
   const [editingIncreases, setEditingIncreases] = useState(false)
   if (!data) return null
 
-  const { profile } = data
-  if (!profile) {
+  const { profile, setup } = data
+  if (!profile || !setup) {
     return (
       <>
         <BackLink to="/profiles" label="Profiles" />
@@ -56,10 +55,14 @@ export function ProfileDetail() {
   }
 
   const tms = data.tms ?? {}
-  const lifts = data.program ? requiredTms(data.program, findScheme) : []
+  const { program } = setup
+  const lifts = program ? requiredTms(program, findScheme) : []
   // TMs for lifts the program no longer uses stay visible; they're still history.
   const extra = Object.keys(tms).filter((id) => !lifts.includes(id))
-  const moved = data.program ? progressedTms(data.program, findScheme) : []
+  const drivers = program && tmDrivers(program, findScheme)
+  const moved = lifts
+    .map((id) => ({ id, weekly: drivers?.weekly.has(id) ?? false, cycle: drivers?.cycles.has(id) ?? false }))
+    .filter((l) => l.weekly || l.cycle)
 
   return (
     <>
@@ -76,8 +79,8 @@ export function ProfileDetail() {
       <section className="card">
         <h2>Program</h2>
         <p className="no-margin">
-          {data.leader ? `Follows ${data.leader.name}: ` : ''}
-          {data.program?.name ?? 'None'}
+          {setup.follows ? `Follows ${setup.follows.leader?.name ?? 'someone'}: ` : ''}
+          {program?.name ?? 'None'}
         </p>
         <div className="link-row week-link">
           <Link to={`/profiles/${profile.id}/week`} className="btn btn-quiet btn-small">
@@ -100,20 +103,17 @@ export function ProfileDetail() {
           </button>
         )}
         {editingIncreases && (
-          <ProgressionSheet
-            profileId={profile.id}
-            lifts={moved}
-            tables={profile.progressionTables ?? {}}
-            onClose={() => setEditingIncreases(false)}
-          />
+          <ProgressionSheet profile={profile} lifts={moved} onClose={() => setEditingIncreases(false)} />
         )}
       </section>
 
+      <BodyweightCard profileId={profile.id} entries={data.bodyweights ?? []} />
+
       <GoalsCard profileId={profile.id} />
 
+      {/* Below here is set once and left alone, so it's out of the way of the rest. */}
+      <h2 className="section-title">Setup</h2>
       <AccessoriesCard profileId={profile.id} restrictions={data.restrictions ?? []} focuses={profile.focuses ?? []} />
-
-      <BodyweightCard profileId={profile.id} entries={data.bodyweights ?? []} />
 
       <section className="card">
         {profile.archived ? (
@@ -129,7 +129,7 @@ export function ProfileDetail() {
             />
             <p className="muted small">
               Archiving hides {profile.name} without deleting anything.
-              {data.followers ? ' Anyone following them keeps a copy of the program as it is now.' : ''}
+              {setup.followers.length ? ' Anyone following them keeps a copy of the program as it is now.' : ''}
             </p>
           </>
         )}

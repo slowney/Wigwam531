@@ -1,14 +1,13 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useParams } from 'react-router'
 import { DEFAULT_TARGETS } from '../../data/targets.ts'
-import { db } from '../../db/db.ts'
-import { loadTargets, resetMuscleTargets, setMuscleTarget } from '../../db/profiles.ts'
+import { loadProfile, loadTargets, resetMuscleTargets, setMuscleTarget } from '../../db/profiles.ts'
 import { MUSCLE_LABELS, MUSCLES } from '../../engine/types.ts'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
+import { useLive } from '../hooks.ts'
 
 export function ProfileTargets() {
   const { id = '' } = useParams()
-  const data = useLiveQuery(async () => ({ profile: await db.profiles.get(id), targets: await loadTargets(id) }), [id])
+  const data = useLive(async () => ({ profile: await loadProfile(id), targets: await loadTargets(id) }), [id])
   if (!data) return null
   const { profile, targets } = data
   if (!profile) return <p className="muted">That profile doesn't exist.</p>

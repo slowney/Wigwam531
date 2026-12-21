@@ -1,18 +1,17 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { allSchemes, findScheme } from '../../data/schemes.ts'
-import { db } from '../../db/db.ts'
-import { deleteScheme, saveScheme, schemeUsers } from '../../db/schemes.ts'
+import { deleteScheme, loadCustomSchemes, saveScheme, schemeUsers } from '../../db/schemes.ts'
 import { rangeSchemeId, type PercentScheme, type PercentSet } from '../../engine/schemes.ts'
 import { percentSetText, schemeSummary } from '../format.ts'
 import { ConfirmButton, Segmented, Stepper } from './forms.tsx'
 import { Sheet } from './Sheet.tsx'
+import { useLive } from '../hooks.ts'
 
 const isPercent = (s: { kind: string }): s is PercentScheme => s.kind === 'percent'
 
 /** Custom schemes are the ones stored in the app; built-ins ship in code and can only be copied. */
 export function useCustomSchemeIds(): ReadonlySet<string> {
-  const ids = useLiveQuery(async () => new Set(await db.schemes.toCollection().primaryKeys()), [])
+  const ids = useLive(async () => new Set((await loadCustomSchemes()).map((s) => s.id)), [])
   return ids ?? new Set()
 }
 
@@ -139,7 +138,7 @@ export function SchemeEditor(props: {
   const rows = weeks[tab]!
   const setRows = (next: Row[]) => setWeeks(weeks.map((w, i) => (i === tab ? next : w)))
   const [error, setError] = useState<string>()
-  const users = useLiveQuery(() => (props.editing ? schemeUsers(props.editing.id) : []), [props.editing?.id])
+  const users = useLive(() => (props.editing ? schemeUsers(props.editing.id) : []), [props.editing?.id])
 
   const change = (i: number, update: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...update } : r)))
   // One ★ set at most, and it's always open-ended: its reps are the result.
@@ -322,7 +321,7 @@ export function SchemeView(props: { scheme: PercentScheme; onCopy: () => void; o
         </div>
       ))}
       {props.scheme.cycle && (
-        <p className="muted small">The TM moves once a cycle: +5 upper body, +10 lower, if every 1+ set made its reps.</p>
+        <p className="muted small">The TM moves once a cycle: +5 upper body, +10 lower, if every 5+, 3+ and 1+ set made its reps.</p>
       )}
       <p className="muted small">Built-in schemes stay as they are. Copy one to make your own version.</p>
       <div className="actions">

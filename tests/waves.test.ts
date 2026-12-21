@@ -3,9 +3,10 @@ import { findExercise } from '../src/data/exercises.ts'
 import { FIVE_THREE_ONE_BBB, FIVE_THREE_ONE_BBS, NSUNS_4DAY } from '../src/data/presets.ts'
 import { findScheme } from '../src/data/schemes.ts'
 import { createProfile } from '../src/db/profiles.ts'
+import { setCycleStep } from '../src/db/programs.ts'
 import { loadWeekReview, startWeeks } from '../src/db/weeks.ts'
 import { planSlot, waveIndex, type PlanContext } from '../src/engine/plan.ts'
-import { cycleResults, cycleStep, proposeTmChanges, UPPER_TABLE } from '../src/engine/progression.ts'
+import { cycleResults, cycleStep, proposeTmChanges, UPPER_TABLE, type CycleSet } from '../src/engine/progression.ts'
 import { doWorkout, freshDb } from './helpers.ts'
 
 const TMS = { 'bench-press': 200, squat: 300, 'overhead-press': 100, deadlift: 400 }
@@ -53,40 +54,125 @@ describe('5/3/1 waves', () => {
 })
 
 describe('5/3/1 progression', () => {
-  const set = (exerciseId: string, reps: number, prescribedReps: number) => ({
+  const week = (number: number, more: { type?: 'normal' | 'deload'; wave?: number } = {}) => ({
+    id: `w${number}`,
+    number,
+    type: 'normal' as const,
+    ...more,
+  })
+  /** The 5+, 3+ or 1+ set of one week: `reps` of `needed`. */
+  const top = (number: number, exerciseId: string, reps: number, needed: number, tm?: number): CycleSet => ({
+    weekId: `w${number}`,
     exerciseId,
+    schemeId: '531-main',
     amrap: true,
     warmup: false,
+    weight: 100,
     reps,
-    prescribedReps,
+    prescribedReps: needed,
+    ...(tm === undefined ? {} : { tm }),
   })
+  const results = (weeks: ReturnType<typeof week>[], sets: CycleSet[]) =>
+    cycleResults(FIVE_THREE_ONE_BBB, findScheme, weeks, weeks.at(-1)!, sets)
+  const proposals = (cycles: ReturnType<typeof results>) =>
+    Object.fromEntries(
+      proposeTmChanges({
+        weekType: 'normal',
+        tms: TMS,
+        results: {},
+        previous: {},
+        tables: () => UPPER_TABLE,
+        cycles,
+        cycleStep: (id) => cycleStep(findExercise(id)?.region ?? 'upper'),
+      }).map((p) => [p.exerciseId, p]),
+    )
+  const three = [week(1), week(2), week(3)]
 
   it('moves a TM only at the end of a cycle, and only if every 1+ set made its reps', () => {
-    expect(cycleResults(FIVE_THREE_ONE_BBB, findScheme, 1, [set('bench-press', 5, 3)])['bench-press']).toEqual({
-      last: false,
-      made: true,
-    })
-    const end = cycleResults(FIVE_THREE_ONE_BBB, findScheme, 2, [set('bench-press', 3, 1), set('squat', 0, 1)])
+    expect(results([week(1), week(2)], [top(2, 'bench-press', 5, 3)])['bench-press']).toMatchObject({ last: false, made: true })
+    const end = results(three, [top(3, 'bench-press', 3, 1), top(3, 'squat', 0, 1)])
     expect(end).toMatchObject({ 'bench-press': { last: true, made: true }, squat: { last: true, made: false } })
-    expect(end['deadlift']).toEqual({ last: true, made: undefined })
+    expect(end['deadlift']).toMatchObject({ last: true, made: undefined })
     // nSuns lifts are left to their weekly ★ sets.
-    expect(cycleResults(NSUNS_4DAY, findScheme, 2, [])).toEqual({})
+    expect(cycleResults(NSUNS_4DAY, findScheme, three, three[2]!, [])).toEqual({})
 
-    const proposals = proposeTmChanges({
-      weekType: 'normal',
-      tms: TMS,
-      results: {},
-      previous: {},
-      tables: () => UPPER_TABLE,
-      cycles: { ...end, 'overhead-press': { last: false, made: true } },
-      cycleStep: (id) => cycleStep(findExercise(id)?.region ?? 'upper'),
+    const out = proposals({ ...end, 'overhead-press': { last: false, made: true, missed: [], stalled: false } })
+    expect(Object.values(out).map((p) => [p.exerciseId, p.reason, p.proposed])).toEqual([
+      ['bench-press', 'cycle', 205],
+      ['squat', 'cycleMissed', 300],
+      ['overhead-press', 'midCycle', 100],
+      ['deadlift', 'skipped', 400],
+    ])
+  })
+
+  it('counts the whole cycle: a miss in the first week holds the TM, with the raise offered', () => {
+    const end = results(three, [top(1, 'squat', 3, 5), top(2, 'squat', 6, 3), top(3, 'squat', 4, 1)])
+    expect(end.squat).toMatchObject({ last: true, made: false, stalled: false })
+    expect(end.squat!.missed).toEqual([{ week: '5s week', weight: 100, reps: 3, needed: 5 }])
+    expect(proposals(end).squat).toMatchObject({ reason: 'cycleMissed', proposed: 300, raiseTo: 310 })
+    expect(proposals(end).squat!.resetTo).toBeUndefined()
+    // Partway through, it's already known.
+    expect(proposals(results([week(1), week(2)], [top(1, 'squat', 3, 5), top(2, 'squat', 6, 3)])).squat).toMatchObject({
+      reason: 'midCycle',
+      missed: [{ reps: 3 }],
     })
-    expect(Object.fromEntries(proposals.map((p) => [p.exerciseId, [p.reason, p.proposed]]))).toEqual({
-      'bench-press': ['cycle', 205],
-      squat: ['cycleMissed', 300],
-      'overhead-press': ['midCycle', 100],
-      deadlift: ['skipped', 400],
-    })
+  })
+
+  it('offers a lower TM when two cycles running fall short, deloads between or not', () => {
+    const six = [...three, week(4, { type: 'deload' }), week(5), week(6), week(7)]
+    const sets = [top(2, 'squat', 1, 3, 300), top(7, 'squat', 0, 1, 300)]
+    expect(proposals(results(six, sets)).squat).toMatchObject({ reason: 'cycleStall', proposed: 300, raiseTo: 310, resetTo: 270 })
+    // Lowered since the first miss: it's had its reset, so this is a first miss again.
+    expect(proposals(results(six, [top(2, 'squat', 1, 3, 330), top(7, 'squat', 0, 1, 300)])).squat!.reason).toBe('cycleMissed')
+    // The cycle in between went fine.
+    const nine = [...six, week(8), week(9), week(10)]
+    const fine = [...sets.slice(0, 1), top(7, 'squat', 3, 1, 300), top(10, 'squat', 0, 1, 310)]
+    expect(proposals(results(nine, fine)).squat!.reason).toBe('cycleMissed')
+  })
+
+  it('leaves out another scheme’s AMRAP off the same TM, and weeks from before lining up', () => {
+    const other = { ...top(3, 'squat', 2, 5), schemeId: 'nsuns-t1-squat' }
+    expect(results(three, [top(3, 'squat', 2, 1), other]).squat).toMatchObject({ made: true, missed: [] })
+    const jumped = [week(1), week(2, { wave: 2 })]
+    expect(results(jumped, [top(1, 'squat', 0, 5), top(2, 'squat', 2, 1)]).squat).toMatchObject({ last: true, made: true })
+  })
+
+  it('stalls bring up a deload, like nSuns ones', async () => {
+    const db = freshDb()
+    const id = await createProfile(
+      { name: 'Stuck', color: '#000', program: { kind: 'preset', presetId: '531-bbb-4day' }, tms: TMS, ratingPreset: 'blank' },
+      db,
+    )
+    let clock = 1_000
+    for (let n = 1; n <= 6; n++) {
+      for (const dayId of ['d3', 'd4']) await doWorkout(db, [{ profileId: id, dayId, top: 0 }], (clock += 1_000))
+      const review = (await loadWeekReview(id, db))!
+      const reasons = Object.fromEntries(review.proposals.map((p) => [p.exerciseId, p.reason]))
+      if (n === 3) expect(reasons).toMatchObject({ 'bench-press': 'cycleMissed', squat: 'cycleMissed', deadlift: 'skipped' })
+      if (n === 6) {
+        expect(reasons).toMatchObject({ 'bench-press': 'cycleStall', squat: 'cycleStall' })
+        expect(review.suggestion).toEqual({ type: 'deload', reason: '2 lifts have stalled.' })
+      }
+      await startWeeks([{ profileId: id, type: 'normal', tms: [] }], db, (clock += 1_000))
+    }
+  })
+
+  it('takes each person’s own step for a finished cycle', async () => {
+    const db = freshDb()
+    const id = await createProfile(
+      { name: 'Slow', color: '#000', program: { kind: 'preset', presetId: '531-bbb-4day' }, tms: TMS, ratingPreset: 'blank' },
+      db,
+    )
+    await setCycleStep(id, 'bench-press', 2.5, db)
+    await setCycleStep(id, 'squat', 10, db) // the usual: not kept as a change
+    expect((await db.profiles.get(id))!.cycleSteps).toEqual({ 'bench-press': 2.5 })
+    let clock = 1_000
+    for (let n = 1; n <= 3; n++) {
+      for (const dayId of ['d3', 'd4']) await doWorkout(db, [{ profileId: id, dayId }], (clock += 1_000))
+      if (n < 3) await startWeeks([{ profileId: id, type: 'normal', tms: [] }], db, (clock += 1_000))
+    }
+    const review = (await loadWeekReview(id, db))!
+    expect(Object.fromEntries(review.proposals.map((p) => [p.exerciseId, p.proposed]))).toMatchObject({ 'bench-press': 202.5, squat: 310 })
   })
 
   it('runs a whole cycle in the app: TMs hold for two weeks, then step up', async () => {

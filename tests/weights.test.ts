@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { HOME_GYM } from '../src/data/gym.ts'
-import { canLoad, maxLoad, nextLoad, percentOf, platesPerSide, previousLoad, roundWeight, tmFromOneRepMax } from '../src/engine/weights.ts'
+import {
+  canLoad,
+  maxLoad,
+  nextLoad,
+  percentOf,
+  platesPerSide,
+  previousLoad,
+  rangeOf,
+  roundWeight,
+  tmFromOneRepMax,
+  weightRange,
+} from '../src/engine/weights.ts'
 
 describe('rounding', () => {
   it('rounds to the nearest 5 lb, halves up', () => {
@@ -109,5 +120,21 @@ describe('plates to load', () => {
 
   it('uses more than one pair when there is one', () => {
     expect(platesPerSide(225, 45, [{ weight: 45, pairs: 4 }, { weight: 25, pairs: 1 }])).toEqual([45, 45])
+  })
+})
+
+describe('a rack of dumbbells', () => {
+  it('goes to its ends and back to a list, always keeping the heaviest', () => {
+    expect(weightRange(5, 20, 5)).toEqual([5, 10, 15, 20])
+    expect(weightRange(5, 12, 2.5)).toEqual([5, 7.5, 10, 12])
+    expect(rangeOf(weightRange(5, 55, 5))).toEqual({ from: 5, to: 55, step: 5 })
+    expect(rangeOf(HOME_GYM.dumbbells)).toEqual({ from: 5, to: 55, step: 5 })
+  })
+
+  it('copes with one weight, none, or no step', () => {
+    expect(weightRange(20, 20, 5)).toEqual([20])
+    expect(rangeOf([20])).toEqual({ from: 20, to: 20, step: 5 })
+    expect(rangeOf([])).toEqual({ from: 5, to: 5, step: 5 })
+    expect(weightRange(5, 20, 0)).toEqual([5, 20])
   })
 })

@@ -25,6 +25,8 @@ export interface ProfileRow {
   archived: boolean
   /** Per-lift changes to the default progression table, by TM exercise id. */
   progressionTables?: Record<string, ProgressionTable>
+  /** Per-lift changes to what a finished 5/3/1 cycle adds, by TM exercise id. */
+  cycleSteps?: Record<string, number>
   /** Changes to the default weekly sets per muscle. */
   muscleTargets?: Partial<Record<Muscle, number>>
   /** For DOTS only. Optional; DOTS stays hidden without it. */
@@ -150,6 +152,8 @@ export interface EntryRow {
   weekId: string
   /** A program day, or an extra day's own id (see extra.ts). */
   dayId: string
+  /** "Day 2: Squat/Sumo", kept when the workout's finished: the program may change after. */
+  label?: string
   /** An extra day's name, and the saved day it came from. */
   extra?: { name?: string; savedId?: string }
   /** Today-only swaps: main slot id → exercise id. */
@@ -275,6 +279,16 @@ export const db = openDb()
 /** String ids, so rows stay unique if two phones' data ever meet. */
 export function newId(): string {
   return crypto.randomUUID()
+}
+
+/**
+ * What a live query should be handed. Dexie notes what a query reads so it
+ * can run it again when that changes, but it only keeps track across a chain
+ * of awaits if the function it's given is itself async. Without this, a
+ * loader made of smaller loaders can go stale and never say so.
+ */
+export function live<T>(load: () => T | Promise<T>): () => Promise<T> {
+  return async () => load()
 }
 
 export async function getSetting<T>(key: string, fallback: T, from: WigwamDb = db): Promise<T> {

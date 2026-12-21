@@ -1,5 +1,4 @@
 import type { Table } from 'dexie'
-import { HOME_GYM } from '../data/gym.ts'
 import { targetsFor } from '../data/targets.ts'
 import type { Program } from '../engine/program.ts'
 import type { Gym, MuscleTargets, Rating } from '../engine/types.ts'
@@ -13,6 +12,8 @@ import {
   type WeekRow,
   type WigwamDb,
 } from './db.ts'
+import { loadDefaults, type Defaults } from './defaults.ts'
+import { loadGym } from './gyms.ts'
 import { loadRatings } from './library.ts'
 import { loadProgram, loadTms } from './profiles.ts'
 import { loadRestrictions } from './restrictions.ts'
@@ -45,6 +46,7 @@ export interface Workout {
   plan?: EntryRow
   people: WorkoutPerson[]
   gym: Gym
+  defaults: Defaults
 }
 
 async function personFor(entry: EntryRow, today: SetRow[], db: WigwamDb): Promise<WorkoutPerson | undefined> {
@@ -80,16 +82,17 @@ async function personFor(entry: EntryRow, today: SetRow[], db: WigwamDb): Promis
  * screen, for one person, with nothing to log yet.
  */
 export async function loadWorkout(planId?: string, db: WigwamDb = defaultDb): Promise<Workout> {
+  const defaults = await loadDefaults(db)
   if (planId !== undefined) {
     const plan = await db.entries.get(planId)
     // A workout starts at the home gym unless picked otherwise, so that's what a plan is for.
-    const gym = (await db.gyms.get('home')) ?? HOME_GYM
-    if (plan?.status !== 'planned') return { people: [], gym }
+    const gym = await loadGym(undefined, db)
+    if (plan?.status !== 'planned') return { people: [], gym, defaults }
     const person = await personFor(plan, [], db)
-    return { plan, people: person ? [person] : [], gym }
+    return { plan, people: person ? [person] : [], gym, defaults }
   }
   const session = await activeSession(db)
-  if (!session) return { people: [], gym: HOME_GYM }
+  if (!session) return { people: [], gym: await loadGym(undefined, db), defaults }
   const entries = await db.entries.where('sessionId').equals(session.id).toArray()
   // Stored by id, so in no useful order: the last one's weight is what the next set starts from.
   const today = await db.sets.where('sessionId').equals(session.id).sortBy('at')
@@ -102,8 +105,8 @@ export async function loadWorkout(planId?: string, db: WigwamDb = defaultDb): Pr
   return {
     session,
     people: people.filter((p) => p !== undefined),
-    // The gym row is seeded on launch; the built-in one covers the gap if it's ever missing.
-    gym: (await db.gyms.get(session.gymId)) ?? HOME_GYM,
+    gym: await loadGym(session.gymId, db),
+    defaults,
   }
 }
 

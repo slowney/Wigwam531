@@ -1,8 +1,8 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { getSetting } from '../db/db.ts'
 import { findRepeats, removeRepeats } from '../db/logging.ts'
 import { ConfirmButton } from './components/forms.tsx'
+import { useLive } from './hooks.ts'
 
 /**
  * A double tap used to be able to save a set twice. This offers to clear
@@ -11,8 +11,8 @@ import { ConfirmButton } from './components/forms.tsx'
  */
 export function RepeatsSection() {
   const [openedAt] = useState(() => Date.now())
-  const repeats = useLiveQuery(() => findRepeats(), [])
-  const lastBackupAt = useLiveQuery(() => getSetting<number | null>('lastBackupAt', null), [])
+  const repeats = useLive(() => findRepeats(), [])
+  const lastBackupAt = useLive(() => getSetting<number | null>('lastBackupAt', null), [])
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()
   const count = repeats?.length ?? 0
   if (count === 0 && !message) return null

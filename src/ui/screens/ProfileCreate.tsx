@@ -1,11 +1,10 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { RATING_PRESETS, type RatingPresetId } from '../../data/ratingPresets.ts'
 import { findScheme } from '../../data/schemes.ts'
-import { db, type ProfileRow, type TemplateRow } from '../../db/db.ts'
-import { createProfile, loadTms, type ProgramChoice } from '../../db/profiles.ts'
+import type { ProfileRow, TemplateRow } from '../../db/db.ts'
+import { createProfile, loadLeaders, loadProfiles, loadTms, type Leader, type ProgramChoice } from '../../db/profiles.ts'
 import { loadTemplates } from '../../db/programs.ts'
 import { requiredTms } from '../../engine/program.ts'
 import { MAX_DAYS } from '../../engine/programEdit.ts'
@@ -21,21 +20,15 @@ import {
   WeightInput,
   parseLb,
 } from '../components/forms.tsx'
-import { optionProgram, programOptions, type Leader } from '../programChoices.ts'
+import { optionProgram, programOptions } from '../programChoices.ts'
+import { useLive } from '../hooks.ts'
 
 export function ProfileCreate() {
   const navigate = useNavigate()
-  const data = useLiveQuery(async () => {
-    const profiles = (await db.profiles.toArray())
-      .filter((p) => !p.archived)
-      .sort((a, b) => a.createdAt - b.createdAt)
-    const leaders: Leader[] = []
-    for (const p of profiles) {
-      const row = await db.programs.get(p.id)
-      if (row?.program && !row.followsProfileId) leaders.push({ id: p.id, name: p.name, program: row.program })
-    }
-    return { profiles, leaders, templates: await loadTemplates() }
-  }, [])
+  const data = useLive(
+    async () => ({ profiles: await loadProfiles(), leaders: await loadLeaders(), templates: await loadTemplates() }),
+    [],
+  )
   if (!data) return null
   return (
     <CreateForm
@@ -81,7 +74,7 @@ function CreateForm(props: {
   const leader = profiles.find((p) => p.id === leaderId)
   const chosen = optionProgram(choice, leaders, templates)
   const lifts = chosen ? requiredTms(chosen, findScheme) : []
-  const leaderTms = useLiveQuery(() => (leaderId ? loadTms(leaderId) : undefined), [leaderId])
+  const leaderTms = useLive(() => (leaderId ? loadTms(leaderId) : undefined), [leaderId])
 
   const tmFor = (id: string) => {
     const value = parseLb(inputs[id] ?? '')

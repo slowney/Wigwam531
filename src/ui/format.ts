@@ -1,17 +1,19 @@
+import { openSlots } from '../engine/deload.ts'
+import type { WeekType } from '../engine/plan.ts'
 import type { ProgramDay } from '../engine/program.ts'
 import type { PercentSet, Scheme } from '../engine/schemes.ts'
 import type { ExerciseLookup } from '../engine/types.ts'
 
-/**
- * Each set as weight×reps, in order: "35×12 · 35×12 · 40×10". Bodyweight
- * work reads "BW" or "BW+25", timed work "30 s".
- */
 /** "Planned: DB row, Face pull, Curls" for a day planned ahead. */
 export function plannedLine(picks: ReadonlyArray<{ exerciseId: string }>, lookup: (id: string) => { name: string; short?: string } | undefined): string {
   const names = picks.map((p) => lookup(p.exerciseId)?.short ?? lookup(p.exerciseId)?.name ?? p.exerciseId)
   return names.length ? `Planned: ${names.join(', ')}` : 'Planned: no accessories'
 }
 
+/**
+ * Each set as weight×reps, in order: "35×12 · 35×12 · 40×10". Bodyweight
+ * work reads "BW" or "BW+25", timed work "30 s".
+ */
 export function setsLine(
   sets: ReadonlyArray<{ weight: number; reps: number }>,
   opts: { bodyweight?: boolean; seconds?: boolean } = {},
@@ -60,9 +62,9 @@ export function percentSetText(set: PercentSet): string {
 }
 
 /** "Face pull + 2 open slots": a day's accessories as planned. */
-export function accessoryText(day: ProgramDay, lookup: ExerciseLookup): string {
+export function accessoryText(day: ProgramDay, lookup: ExerciseLookup, weekType: WeekType = 'normal'): string {
   const pinned = day.accessories.flatMap((a) => (a.kind === 'pinned' ? [lookup(a.exerciseId)?.name ?? a.exerciseId] : []))
-  const open = day.accessories.filter((a) => a.kind === 'flex').length
+  const open = openSlots(day, weekType)
   return [...pinned, ...(open ? [`${open} open ${open === 1 ? 'slot' : 'slots'}`] : [])].join(' + ') || 'None'
 }
 
@@ -77,3 +79,10 @@ export function signed(n: number): string {
   const r = Math.round(n)
   return `${r >= 0 ? '+' : '−'}${Math.abs(r)}`
 }
+
+/** "2:30": a length of time. */
+export function mmss(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+export const restText = (seconds: number): string => (seconds ? mmss(seconds) : 'None')

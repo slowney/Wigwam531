@@ -62,7 +62,8 @@ export function projectedWeek(args: {
   const done = new Set(args.loggedToday.filter((s) => !s.warmup).map((s) => `${s.slotId}#${s.index}`))
   const remaining: MuscleCounts = {}
   for (const slot of args.today) {
-    const left = slot.sets.filter((_, i) => !done.has(`${slot.slotId}#${i}`)).length
+    // A set left out today isn't coming.
+    const left = slot.sets.filter((s, i) => !s.skipped && !done.has(`${slot.slotId}#${i}`)).length
     add(remaining, slot.exerciseId, left, args.lookup)
   }
   return combine(

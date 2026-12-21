@@ -87,9 +87,9 @@ export function StyleGuide() {
       <section className="card">
         <h2>Tiles</h2>
         <Tiles>
-          <Tile value="12,450" label="lb moved" change="+6% on last time" up />
+          <Tile value="12,450" label="lb moved" change={{ by: 0.06, since: 'last time' }} />
           <Tile value={27} label="sets" />
-          <Tile value="9/16" label="muscles on target" change="−2 on last week" />
+          <Tile value="9/16" label="muscles on target" change={{ by: -0.02, since: 'last week' }} />
         </Tiles>
       </section>
       <section className="card slot">

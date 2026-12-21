@@ -1,13 +1,13 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type ChangeEvent } from 'react'
 import { damagedRows, describeBackup, importBackup, parseBackup, type BackupFile } from '../db/backup.ts'
 import { getSetting, setSetting } from '../db/db.ts'
 import { ensureSeeded } from '../db/seed.ts'
 import { useBackupSaver } from './backupFile.ts'
 import { formatDate } from './format.ts'
+import { useLive } from './hooks.ts'
 
 export function BackupSection() {
-  const lastBackupAt = useLiveQuery(() => getSetting<number | null>('lastBackupAt', null), [])
+  const lastBackupAt = useLive(() => getSetting<number | null>('lastBackupAt', null), [])
   const saver = useBackupSaver()
   const [pending, setPending] = useState<BackupFile>()
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()

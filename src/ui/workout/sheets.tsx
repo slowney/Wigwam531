@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { exerciseName } from '../../data/exercises.ts'
 import { addAccessory, addToSuperset, leaveSuperset, removeAccessory, updateAccessory } from '../../db/accessories.ts'
 import type { SetRow } from '../../db/db.ts'
 import { setMaxOut, skipSet, swapExercise, updateSet } from '../../db/logging.ts'
@@ -7,6 +8,7 @@ import { saveDay } from '../../db/savedDays.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
 import type { AccessoryGroup } from '../../engine/program.ts'
 import { supersetOf } from '../../engine/session.ts'
+import { restricts } from '../../engine/suggest.ts'
 import type { Gym } from '../../engine/types.ts'
 import { AccessoryPicker } from '../components/AccessoryPicker.tsx'
 import { ExercisePicker } from '../components/ExercisePicker.tsx'
@@ -14,7 +16,7 @@ import { MenuItem, Stepper } from '../components/forms.tsx'
 import { RepPicker, SetEditor, type SetValues } from '../components/SetEditor.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { repRange } from '../format.ts'
-import { exerciseName, exerciseOf, isBodyweight, sizeText, targetText, weightText } from './text.ts'
+import { exerciseOf, isBodyweight, sizeText, targetText, weightText } from './text.ts'
 import { lastTimeText, programSlotOf, readyWeight, setsOf, suggestBase, supersetPartners, swapDetail, type View } from './view.ts'
 
 export type SheetState =
@@ -121,6 +123,10 @@ export function WorkoutSheet(props: {
           ids: programSlotOf(view, slot.slotId)?.alternates ?? [],
           detail: (id) => swapDetail(view, slot.slotId, id),
         }}
+        last={[
+          { label: 'Covered by your restriction', has: (e) => view.restrictions.some((r) => restricts(r, e)) },
+          { label: 'Needs other equipment', has: (e) => !e.equipment.every((item) => props.gym.equipment.includes(item)) },
+        ]}
         onClose={props.onClose}
         onPick={(exerciseId) => attempt(swapExercise(entry.id, slot.slotId, exerciseId))}
       />

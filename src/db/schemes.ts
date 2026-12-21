@@ -3,6 +3,10 @@ import type { Program, ProgramOverrides } from '../engine/program.ts'
 import type { PercentSet, Scheme } from '../engine/schemes.ts'
 import { db as defaultDb, newId, type WigwamDb } from './db.ts'
 
+export async function loadCustomSchemes(db: WigwamDb = defaultDb): Promise<Scheme[]> {
+  return db.schemes.toArray()
+}
+
 export async function syncCustomSchemes(db: WigwamDb = defaultDb): Promise<void> {
   setCustomSchemes(await db.schemes.toArray())
 }

@@ -1,8 +1,8 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { backupReminder, loadBackupState, type BackupReason } from '../db/backup.ts'
 import { setSetting } from '../db/db.ts'
 import { useBackupSaver } from './backupFile.ts'
+import { useLive } from './hooks.ts'
 
 const MESSAGE: Record<BackupReason, string> = {
   weekDone: 'A week just finished. Save a backup to Files or iCloud Drive?',
@@ -42,7 +42,7 @@ function BackupPrompt({ reason }: { reason: BackupReason }) {
 
 /** Shows a backup prompt when one is due. `only` limits it to one reason. */
 export function BackupReminder({ only }: { only?: BackupReason }) {
-  const state = useLiveQuery(() => loadBackupState(), [])
+  const state = useLive(() => loadBackupState(), [])
   if (!state) return null
   const reason = backupReminder(state, Date.now())
   if (!reason || (only && reason !== only)) return null

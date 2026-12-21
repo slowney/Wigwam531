@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { findExercise } from '../../data/exercises.ts'
+import { exerciseName, findExercise } from '../../data/exercises.ts'
 import { addAccessory, applyAccessoryGroup } from '../../db/accessories.ts'
 import type { SetRow } from '../../db/db.ts'
 import { deleteSets, logSet, logWarmups, restoreSet, setFromPlan, setRest } from '../../db/logging.ts'
@@ -32,7 +32,7 @@ import { LiftCard } from '../workout/LiftCard.tsx'
 import { NotesField } from '../workout/NotesField.tsx'
 import { PersonTabs, RestBar } from '../workout/rest.tsx'
 import { WorkoutSheet, type SheetState } from '../workout/sheets.tsx'
-import { exerciseName, exerciseOf, platesText, targetText, weightText } from '../workout/text.ts'
+import { exerciseOf, platesText, targetText, weightText } from '../workout/text.ts'
 import { useWorkout } from '../workout/useWorkout.ts'
 import { accessoryRuns, isFolded, readyWeight, suggestBase, type View } from '../workout/view.ts'
 
@@ -100,7 +100,7 @@ export function Session({ planId }: { planId?: string } = {}) {
   )
 
   if (!workout) return null
-  const { session, plan, gym } = workout
+  const { session, plan, gym, defaults } = workout
   if (planId !== undefined && !plan) {
     return (
       <>
@@ -134,7 +134,7 @@ export function Session({ planId }: { planId?: string } = {}) {
     const onwards = straightOn(v, set)
     const setId = await logSet(
       setFromPlan(v.person.entry, slot, index, planned, values),
-      onwards ? 0 : restSeconds(planned, slot.role),
+      onwards ? 0 : restSeconds(planned, slot.role, defaults.rest),
     ).catch((e: unknown) => {
       throw new Error(`That set wasn't saved. Try again. (${(e as Error).message})`)
     })

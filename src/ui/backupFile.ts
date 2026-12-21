@@ -1,6 +1,6 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { backupFileName, exportBackup } from '../db/backup.ts'
 import { setSetting } from '../db/db.ts'
+import { useLive } from './hooks.ts'
 
 export type SaveResult = 'shared' | 'downloaded' | 'cancelled'
 
@@ -39,7 +39,7 @@ function saveFile(text: string, name: string): Promise<SaveResult> {
  * backup time unless the share sheet was cancelled.
  */
 export function useBackupSaver(): { ready: boolean; save: () => Promise<SaveResult> } {
-  const prepared = useLiveQuery(() => exportBackup(), [])
+  const prepared = useLive(() => exportBackup(), [])
   return {
     ready: prepared !== undefined,
     save: () => {

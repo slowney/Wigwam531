@@ -4,7 +4,7 @@ import { HOME_GYM } from '../src/data/gym.ts'
 import { NSUNS_4DAY } from '../src/data/presets.ts'
 import { findScheme } from '../src/data/schemes.ts'
 import { planDay, planWeek } from '../src/engine/plan.ts'
-import { combine, loggedVolume, plannedVolume } from '../src/engine/volume.ts'
+import { combine, loggedVolume, plannedVolume, projectedWeek } from '../src/engine/volume.ts'
 import { gymChecks } from '../src/engine/weights.ts'
 
 const ctx = {
@@ -31,6 +31,15 @@ describe('muscle volume', () => {
     expect(week.biceps).toBeUndefined()
     expect(week.lats).toBeUndefined()
     expect(week.rearDelts).toBeUndefined()
+  })
+
+  it('leaves out sets skipped today: they aren’t coming', () => {
+    const bench = planDay(NSUNS_4DAY.days[0]!, ctx).mains[0]!
+    const today = [{ ...bench, sets: bench.sets.map((s, i) => (i > 5 ? { ...s, skipped: true } : s)) }]
+    const chest = (loggedToday: { slotId: string; index: number; warmup: boolean }[]) =>
+      projectedWeek({ loggedThisWeek: [], today, loggedToday, otherPendingDays: [], lookup: findExercise }).chest
+    expect(chest([])).toBe(6)
+    expect(chest([{ slotId: bench.slotId, index: 0, warmup: false }])).toBe(5)
   })
 
   it('counts pinned accessories at their default sets but not open slots', () => {

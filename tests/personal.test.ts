@@ -14,14 +14,13 @@ import {
   updateCustomExercise,
   type NewExercise,
 } from '../src/db/library.ts'
-import { saveProgram } from '../src/db/programs.ts'
+import { editProgram } from '../src/db/programs.ts'
 import { addAccessory } from '../src/db/accessories.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { addPinned, removeAccessorySlot } from '../src/engine/programEdit.ts'
 import {
   addFocus,
-  loadFocuses,
-  loadProgram,
+  loadProfile,
   loadTargets,
   removeFocus,
   resetMuscleTargets,
@@ -129,17 +128,18 @@ describe('focuses', () => {
   it('are kept on the profile, added and removed one at a time', async () => {
     const db = freshDb()
     const id = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
-    expect(await loadFocuses(id, db)).toEqual([])
+    const focuses = async (who: string) => (await loadProfile(who, db))?.focuses ?? []
+    expect(await focuses(id)).toEqual([])
 
     const bench = await addFocus(id, { name: 'Bench press', muscles: ['chest', 'frontDelts', 'triceps'], extraSets: 3 }, db)
     await addFocus(id, { name: 'Arms', muscles: ['biceps', 'triceps', 'forearms'], extraSets: 6, until: 9_000 }, db)
-    expect((await loadFocuses(id, db)).map((f) => [f.name, f.extraSets, f.until])).toEqual([
+    expect((await focuses(id)).map((f) => [f.name, f.extraSets, f.until])).toEqual([
       ['Bench press', 3, undefined],
       ['Arms', 6, 9_000],
     ])
 
     await removeFocus(id, bench, db)
-    expect((await loadFocuses(id, db)).map((f) => f.name)).toEqual(['Arms'])
+    expect((await focuses(id)).map((f) => f.name)).toEqual(['Arms'])
   })
 
   it('need at least one muscle', async () => {
@@ -189,9 +189,9 @@ describe('editing custom exercises', () => {
     const db = freshDb()
     const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
     const added = await addCustomExercise(yRaise, db)
-    await saveProgram(lead, addPinned((await loadProgram(lead, db))!, 'd1', added.id, () => 'pin-1'), db)
+    await editProgram(lead, (p) => addPinned(p, 'd1', added.id, () => 'pin-1'), db)
     await expect(deleteCustomExercise(added.id, db)).rejects.toThrow("It's in Lead's program")
-    await saveProgram(lead, removeAccessorySlot((await loadProgram(lead, db))!, 'pin-1'), db)
+    await editProgram(lead, (p) => removeAccessorySlot(p, 'pin-1'), db)
 
     await setRating(lead, added.id, { stars: 4 }, db)
     await deleteCustomExercise(added.id, db)

@@ -27,11 +27,6 @@ export function pendingDays(program: Program, week: WeekState): ProgramDay[] {
   return program.days.filter((d) => statusOf(week, d.id) === 'pending')
 }
 
-/** First pending day in program order. Any pending day can still be picked instead. */
-export function nextDay(program: Program, week: WeekState): ProgramDay | undefined {
-  return pendingDays(program, week)[0]
-}
-
 export function isWeekComplete(program: Program, week: WeekState): boolean {
   return pendingDays(program, week).length === 0
 }

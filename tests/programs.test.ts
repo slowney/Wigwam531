@@ -6,11 +6,11 @@ import { createProfile, loadProgram } from '../src/db/profiles.ts'
 import {
   applyProgram,
   deleteTemplate,
+  editProgram,
   followProfile,
   loadTemplates,
   makeSwapPermanent,
   overrideSlot,
-  saveProgram,
   saveTemplate,
   setProgressionTable,
   unfollow,
@@ -44,7 +44,7 @@ describe('editing a program mid-week', () => {
     program = updateMainSlot(program, 'd3-t2', { exerciseId: 'close-grip-bench-press' })
     program = addMainSlot(program, 'd3', { exerciseId: 'pendlay-row', tier: 'T3', schemeId: 'range-4x6-8', warmups: false }, newId)
     program = updateMainSlot(program, 'd1-t2', { exerciseId: 'landmine-press', schemeId: 'range-3x8-12', tmExerciseId: undefined })
-    await saveProgram(lead, program, db)
+    await editProgram(lead, () => program, db)
 
     const session = await startSession([{ profileId: lead, dayId: 'd3' }], 'home', db, 3_000)
     const entry = (await db.entries.where('sessionId').equals(session).first())!
@@ -69,14 +69,14 @@ describe('editing a program mid-week', () => {
     await logSet(setFromPlan(entry, bench, 0, bench.sets[0]!, { weight: 170, reps: 5 }), undefined, db)
 
     const program = await own(db, lead)
-    await expect(saveProgram(lead, removeMainSlot(program, 'd1-t1'), db)).rejects.toThrow('already logged sets')
-    await expect(saveProgram(lead, updateMainSlot(program, 'd1-t1', { exerciseId: 'close-grip-bench-press' }), db)).rejects.toThrow(
+    await expect(editProgram(lead, () => removeMainSlot(program, 'd1-t1'), db)).rejects.toThrow('already logged sets')
+    await expect(editProgram(lead, () => updateMainSlot(program, 'd1-t1', { exerciseId: 'close-grip-bench-press' }), db)).rejects.toThrow(
       'already logged sets',
     )
-    await expect(saveProgram(lead, removeDay(program, 'd1'), db)).rejects.toThrow('partway through')
+    await expect(editProgram(lead, () => removeDay(program, 'd1'), db)).rejects.toThrow('partway through')
     // Today's other lifts, and other days, are fair game.
-    await saveProgram(lead, updateMainSlot(program, 'd1-t2', { exerciseId: 'landmine-press', schemeId: 'range-3x8-12' }), db)
-    await saveProgram(lead, removeMainSlot(await own(db, lead), 'd4-t2'), db)
+    await editProgram(lead, () => updateMainSlot(program, 'd1-t2', { exerciseId: 'landmine-press', schemeId: 'range-3x8-12' }), db)
+    await editProgram(lead, (p) => removeMainSlot(p, 'd4-t2'), db)
     expect(slot(await own(db, lead), 'd4-t2')).toBeUndefined()
     expect((await planFor(db, lead, entry.id)).slots.map((s) => s.exerciseId)).toEqual([
       'bench-press',
@@ -95,7 +95,7 @@ describe('editing a program mid-week', () => {
     await logSet(setFromPlan(entry, squat, 0, squat.sets[0]!, { weight: 135, reps: 5 }), undefined, db)
 
     const program = await own(db, lead)
-    await expect(saveProgram(lead, updateMainSlot(program, 'd2-t1', { schemeId: 'nsuns-t1-bench' }), db)).rejects.toThrow(
+    await expect(editProgram(lead, () => updateMainSlot(program, 'd2-t1', { schemeId: 'nsuns-t1-bench' }), db)).rejects.toThrow(
       'Partner has already logged sets',
     )
     // Their own change to that lift would also pull it out from under them.
@@ -125,7 +125,7 @@ describe('followers', () => {
     let program = await own(db, lead)
     program = updateMainSlot(program, 'd4-t2', { exerciseId: 'romanian-deadlift', schemeId: 'range-3x6-10', tmExerciseId: undefined })
     program = addMainSlot(program, 'd4', { exerciseId: 'barbell-row', tier: 'T3', schemeId: 'range-4x6-8', warmups: false }, newId)
-    await saveProgram(lead, program, db)
+    await editProgram(lead, () => program, db)
 
     const theirs = await loadProgram(partner, db)
     expect(theirs!.days[3]!.mains.map((m) => m.exerciseId)).toEqual(['trap-bar-deadlift', 'romanian-deadlift', 'barbell-row'])
@@ -137,10 +137,10 @@ describe('followers', () => {
     const db = freshDb()
     const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
     const partner = await addFollower(db, 'Partner', lead, lifts(185, 225, 95, 275))
-    await expect(saveProgram(partner, NSUNS_4DAY_ROW, db)).rejects.toThrow('Unfollow first')
+    await expect(editProgram(partner, () => NSUNS_4DAY_ROW, db)).rejects.toThrow('Unfollow first')
     await unfollow(partner, db)
     const copy = await own(db, partner)
-    await saveProgram(partner, removeMainSlot(copy, 'd1-t3'), db)
+    await editProgram(partner, () => removeMainSlot(copy, 'd1-t3'), db)
     expect((await own(db, partner)).days[0]!.mains).toHaveLength(2)
     expect((await own(db, lead)).days[0]!.mains).toHaveLength(3)
   })
@@ -165,7 +165,7 @@ describe('followers', () => {
     expect(slot(await loadProgram(partner, db), 'd3-t2')).toMatchObject({ exerciseId: 'incline-bench-press', tier: 'T3' })
 
     await overrideSlot(partner, 'd4-t2', { warmups: true }, db)
-    await saveProgram(lead, removeMainSlot(await own(db, lead), 'd4-t2'), db)
+    await editProgram(lead, (p) => removeMainSlot(p, 'd4-t2'), db)
     expect(Object.keys((await db.programs.get(partner))!.overrides!.slots)).toEqual(['d3-t2'])
     await applyProgram(lead, NSUNS_4DAY_ROW, 'Again', db)
     expect((await db.programs.get(partner))!.overrides).toEqual({ slots: {} })
@@ -284,7 +284,7 @@ describe('pinned accessories', () => {
     const db = freshDb()
     const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
     const partner = await addFollower(db, 'Partner', lead, lifts(185, 225, 95, 275))
-    await saveProgram(lead, addPinned(await own(db, lead), 'd1', 'face-pull', newId), db)
+    await editProgram(lead, (p) => addPinned(p, 'd1', 'face-pull', newId), db)
 
     // The partner did face pulls their own way once.
     const first = await startSession([{ profileId: partner, dayId: 'd2' }], 'home', db, 1_000)
@@ -356,9 +356,9 @@ describe('custom schemes', () => {
     const db = freshDb()
     const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
     const id = await saveScheme(pyramid, db)
-    await saveProgram(lead, updateMainSlot(await own(db, lead), 'd1-t1', { schemeId: id }), db)
+    await editProgram(lead, (p) => updateMainSlot(p, 'd1-t1', { schemeId: id }), db)
     await expect(deleteScheme(id, db)).rejects.toThrow('In use by Lead')
-    await saveProgram(lead, updateMainSlot(await own(db, lead), 'd1-t1', { schemeId: 'nsuns-t1-bench' }), db)
+    await editProgram(lead, (p) => updateMainSlot(p, 'd1-t1', { schemeId: 'nsuns-t1-bench' }), db)
     await deleteScheme(id, db)
     expect(await db.schemes.count()).toBe(0)
   })

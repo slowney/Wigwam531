@@ -1,6 +1,7 @@
 // Rules for one workout: today's swaps, which set is next, who lifts next on
 // a shared bar, how long to rest, carried-over working weights, and PRs.
 import {
+  barSet,
   flagUnloadable,
   planAccessory,
   planDay,
@@ -11,6 +12,7 @@ import {
   type PlannedSlot,
   type WeekType,
 } from './plan.ts'
+import { DEFAULT_REST, type RestTimes, type WarmupPlan } from './defaults.ts'
 import { DELOAD_ACCESSORY_SHARE, type DeloadStyle } from './deload.ts'
 import { bestRecentE1rm, drivesTm, maxOutSets, maxTarget, type MaxOut } from './maxout.ts'
 import { extraDay, isExtraDay } from './extra.ts'
@@ -165,16 +167,18 @@ export function slotCollapsed(choice: boolean | undefined, progress: { done: num
   return choice ?? (progress.total > 0 && progress.done >= progress.total)
 }
 
-export const REST_SECONDS = { heavy: 180, main: 120, accessory: 90 } as const
-
 /**
  * Singles, doubles and triples at 80% of TM or more get the long rest. A T2
  * triple at 70% is the easiest set of its slot, so the percentage matters as
  * much as the reps.
  */
-export function restSeconds(set: { reps: number; pct?: number }, role: 'main' | 'accessory'): number {
-  if (role === 'accessory') return REST_SECONDS.accessory
-  return set.reps <= 3 && (set.pct ?? 100) >= 80 ? REST_SECONDS.heavy : REST_SECONDS.main
+export function restSeconds(
+  set: { reps: number; pct?: number },
+  role: 'main' | 'accessory',
+  rest: RestTimes = DEFAULT_REST,
+): number {
+  if (role === 'accessory') return rest.accessory
+  return set.reps <= 3 && (set.pct ?? 100) >= 80 ? rest.heavy : rest.main
 }
 
 /** Who's up next on a shared bar: the next person in tab order with sets left. */
@@ -322,6 +326,8 @@ export interface EntryPlanInput {
   /** Today's session, left out when looking for "last time". */
   sessionId: string
   gym: Gym
+  /** From Settings. */
+  warmups?: WarmupPlan
   lookup: ExerciseLookup
   schemes: SchemeLookup
 }
@@ -383,6 +389,7 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
     tms: input.tms,
     workingWeights,
     schemes: input.schemes,
+    warmups: input.warmups,
     ...gymChecks(input.gym, input.lookup),
   }
   const withCarried = (slot: PlannedSlot): PlannedSlot => {
@@ -406,7 +413,7 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
     return {
       ...rest,
       // Just the empty bar first: the build-up does the rest of the warming up.
-      warmups: bar !== undefined && first > bar ? [{ weight: bar, reps: 10, amrap: false, progression: false, tmTest: false }] : [],
+      warmups: barSet(bar, first, input.warmups),
       sets,
       maxOut: { target, ...(choice.goal !== undefined ? { goal: choice.goal } : {}), ...(best !== undefined ? { best } : {}) },
     }

@@ -41,16 +41,20 @@ const W = 320
 const H = 140
 const PAD = { left: 8, right: 8, top: 12, bottom: 20 }
 
-/** One muscle's sets week by week, with its target as a line. Tap a week to read it. */
+/** Something added up week by week, with its target as a line if it has one. Tap a week to read it. */
 export function WeekColumns(props: {
   label: string
   weeks: ReadonlyArray<{ number: number; value: number; deload?: boolean }>
-  target: number
+  target?: number
+  /** What's counted: "sets", "lb". */
+  unit: string
+  format?: (value: number) => string
 }) {
+  const { target, format = sets } = props
   const [picked, setPicked] = useState<number>()
   const last = props.weeks.at(-1)?.number
   const chosen = props.weeks.find((w) => w.number === (picked ?? last))
-  const max = Math.max(1, props.target, ...props.weeks.map((w) => w.value)) * 1.1
+  const max = Math.max(1, target ?? 0, ...props.weeks.map((w) => w.value)) * 1.1
   const band = (W - PAD.left - PAD.right) / Math.max(1, props.weeks.length)
   const bar = Math.min(24, band - 6)
   const sy = (v: number) => H - PAD.bottom - (v / max) * (H - PAD.top - PAD.bottom)
@@ -62,17 +66,21 @@ export function WeekColumns(props: {
         {chosen ? (
           <>
             Week {chosen.number}
-            {chosen.deload ? ' (deload)' : ''}: <strong>{sets(chosen.value)}</strong> of {sets(props.target)} sets
+            {chosen.deload ? ' (deload)' : ''}: <strong>{format(chosen.value)}</strong>{target !== undefined && ` of ${format(target)}`} {props.unit}
           </>
         ) : (
           'No weeks yet.'
         )}
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={props.label} className="chart-svg">
-        <line x1={PAD.left} x2={W - PAD.right} y1={sy(props.target)} y2={sy(props.target)} className="chart-target" />
-        <text x={W - PAD.right} y={sy(props.target) - 4} className="chart-axis" textAnchor="end">
-          target {sets(props.target)}
-        </text>
+        {target !== undefined && (
+          <>
+            <line x1={PAD.left} x2={W - PAD.right} y1={sy(target)} y2={sy(target)} className="chart-target" />
+            <text x={W - PAD.right} y={sy(target) - 4} className="chart-axis" textAnchor="end">
+              target {format(target)}
+            </text>
+          </>
+        )}
         {props.weeks.map((w, i) => {
           const cx = PAD.left + band * i + band / 2
           const top = sy(w.value)

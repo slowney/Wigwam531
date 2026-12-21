@@ -1,16 +1,18 @@
-import { EXERCISES } from '../data/exercises.ts'
+import { EXERCISES, findExercise } from '../data/exercises.ts'
 import { PRESETS } from '../data/presets.ts'
 import { presetRatings, type RatingPresetId } from '../data/ratingPresets.ts'
 import { DEFAULT_TARGETS, targetsFor } from '../data/targets.ts'
 import type { Sex } from '../engine/metrics.ts'
 import type { Focus, Muscle, MuscleTargets } from '../engine/types.ts'
-import { resolveProgram, type Program } from '../engine/program.ts'
+import { resolveProgram, type Program, type ProgramOverrides } from '../engine/program.ts'
 import { blankProgram, cloneProgram } from '../engine/programEdit.ts'
+import { cycleStep, defaultTable, type ProgressionTable } from '../engine/progression.ts'
 import { currentTms } from '../engine/tms.ts'
 import {
   db as defaultDb,
   newId,
   type BodyweightRow,
+  type ProfileRow,
   type ProgramRow,
   type TmChangeReason,
   type WigwamDb,
@@ -91,6 +93,70 @@ export async function updateProfile(
   })
 }
 
+/** Everyone training here, in the order they were added. */
+export async function loadProfiles(db: WigwamDb = defaultDb): Promise<ProfileRow[]> {
+  return (await loadEveryone(db)).filter((p) => !p.archived)
+}
+
+/** Archived people too. */
+export async function loadEveryone(db: WigwamDb = defaultDb): Promise<ProfileRow[]> {
+  return (await db.profiles.toArray()).sort((a, b) => a.createdAt - b.createdAt)
+}
+
+export async function loadProfile(id: string, db: WigwamDb = defaultDb): Promise<ProfileRow | undefined> {
+  return db.profiles.get(id)
+}
+
+/** Someone running their own program: a leader to follow, or a program to copy. */
+export interface Leader {
+  id: string
+  name: string
+  program: Program
+}
+
+export async function loadLeaders(db: WigwamDb = defaultDb): Promise<Leader[]> {
+  const out: Leader[] = []
+  for (const p of await loadProfiles(db)) {
+    const row = await db.programs.get(p.id)
+    if (row?.program && !row.followsProfileId) out.push({ id: p.id, name: p.name, program: row.program })
+  }
+  return out
+}
+
+export interface ProgramSetup {
+  /** What they run: their own program, or their leader's plus their changes. */
+  program?: Program
+  /** Who they follow, with the program as the leader has it. */
+  follows?: { leader?: ProfileRow; program: Program; overrides?: ProgramOverrides }
+  /** Who follows them, archived people aside. */
+  followers: ProfileRow[]
+}
+
+export async function loadSetup(profileId: string, db: WigwamDb = defaultDb): Promise<ProgramSetup> {
+  const row = await db.programs.get(profileId)
+  const theirs = row?.followsProfileId ? (await db.programs.get(row.followsProfileId))?.program : undefined
+  const followed = await db.programs.where('followsProfileId').equals(profileId).primaryKeys()
+  return {
+    program: await loadProgram(profileId, db),
+    follows:
+      row?.followsProfileId && theirs
+        ? { leader: await db.profiles.get(row.followsProfileId), program: theirs, overrides: row.overrides }
+        : undefined,
+    followers: (await loadProfiles(db)).filter((p) => followed.includes(p.id)),
+  }
+}
+
+/** What each person runs, in a line: "Follows Ana", or the program's name. */
+export async function loadProgramLabels(db: WigwamDb = defaultDb): Promise<Record<string, string>> {
+  const names = new Map((await db.profiles.toArray()).map((p) => [p.id, p.name]))
+  return Object.fromEntries(
+    (await db.programs.toArray()).map((r) => [
+      r.profileId,
+      r.followsProfileId ? `Follows ${names.get(r.followsProfileId) ?? 'someone'}` : (r.program?.name ?? ''),
+    ]),
+  )
+}
+
 /** The program this profile actually runs: their own, or their leader's plus overrides. */
 export async function loadProgram(profileId: string, db: WigwamDb = defaultDb): Promise<Program | undefined> {
   const row = await db.programs.get(profileId)
@@ -125,6 +191,16 @@ export async function restoreProfile(id: string, db: WigwamDb = defaultDb): Prom
   await db.profiles.update(id, { archived: false })
 }
 
+/** What this person's TM goes up by at Start Week, by the reps on its ★ set. */
+export function progressionTableFor(profile: ProfileRow | undefined, exerciseId: string): ProgressionTable {
+  return profile?.progressionTables?.[exerciseId] ?? defaultTable(findExercise(exerciseId)?.region ?? 'upper')
+}
+
+/** What a finished 5/3/1 cycle adds to this person's TM. */
+export function cycleStepFor(profile: ProfileRow | undefined, exerciseId: string): number {
+  return profile?.cycleSteps?.[exerciseId] ?? cycleStep(findExercise(exerciseId)?.region ?? 'upper')
+}
+
 export async function loadTargets(profileId: string, db: WigwamDb = defaultDb): Promise<MuscleTargets> {
   return targetsFor((await db.profiles.get(profileId))?.muscleTargets)
 }
@@ -147,10 +223,6 @@ export async function setMuscleTarget(
 
 export async function resetMuscleTargets(profileId: string, db: WigwamDb = defaultDb): Promise<void> {
   await db.profiles.update(profileId, { muscleTargets: undefined })
-}
-
-export async function loadFocuses(profileId: string, db: WigwamDb = defaultDb): Promise<Focus[]> {
-  return (await db.profiles.get(profileId))?.focuses ?? []
 }
 
 export async function addFocus(

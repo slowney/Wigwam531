@@ -1,6 +1,6 @@
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
-import { weekRecap, type WeekRecap } from '../engine/metrics.ts'
+import { loadOf, weekRecap, type WeekRecap } from '../engine/metrics.ts'
 import { deloadDayOptions, isFiveThreeOne, weekProgram, type DeloadChoice, type DeloadStyle } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
 import { maxResults } from '../engine/maxout.ts'
@@ -8,9 +8,8 @@ import { cycleWeeks, waveIndex, type WeekType } from '../engine/plan.ts'
 import { requiredTms, type Program, type ProgramDay } from '../engine/program.ts'
 import {
   cycleResults,
-  cycleStep,
-  defaultTable,
   proposeTmChanges,
+  stalledLifts,
   suggestWeekType,
   type TmProposal,
   type WeekTypeSuggestion,
@@ -26,7 +25,7 @@ import {
 } from '../engine/week.ts'
 import { db as defaultDb, newId, type TmChangeReason, type WeekRow, type WigwamDb } from './db.ts'
 import { deloadWeekIds, prChecks, prKind } from '../engine/session.ts'
-import { loadProgram, loadTargets, loadTms } from './profiles.ts'
+import { cycleStepFor, loadProgram, loadTargets, loadTms, progressionTableFor } from './profiles.ts'
 
 export function weekState(week: WeekRow): WeekState {
   return { number: week.number, type: week.type, days: week.days, ...(week.deload ? { deload: week.deload } : {}) }
@@ -182,17 +181,16 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
   const sets = (await db.sets.where('profileId').equals(profileId).toArray()).filter((s) => counted.has(s.weekId))
   const thisWeek = sets.filter((s) => s.weekId === week.id)
   const proposals = proposeTmChanges({
-    cycles: cycleResults(program, findScheme, waveIndex(weeks, week.number), thisWeek),
-    cycleStep: (id) => cycleStep(findExercise(id)?.region ?? 'upper'),
+    cycles: cycleResults(program, findScheme, weeks, week, sets),
+    cycleStep: (id) => cycleStepFor(profile, id),
     weekType: week.type,
     tms,
     results: week.type === 'tmTest' ? tmTestReps(thisWeek) : progressionReps(thisWeek),
     maxes: maxResults(thisWeek),
     // Weeks run in order, so every other week's 1+ sets came earlier.
     previous: progressionReps(sets.filter((s) => s.weekId !== week.id)),
-    tables: (id) => profile?.progressionTables?.[id] ?? defaultTable(findExercise(id)?.region ?? 'upper'),
+    tables: (id) => progressionTableFor(profile, id),
   })
-  const stalled = proposals.filter((p) => p.reason === 'stall').length
   const before = weeks.find((w) => w.number === week.number - 1)
   const prs = prChecks(await db.sets.where('profileId').equals(profileId).toArray(), deloadWeekIds(all))
   const recap = weekRecap({
@@ -203,8 +201,9 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
     targets: week.type === 'deload' ? {} : await loadTargets(profileId, db),
     lookup: findExercise,
     mainLifts: requiredTms(program, findScheme),
+    load: loadOf(await db.bodyweights.where('profileId').equals(profileId).toArray(), findExercise),
   })
-  return { week, proposals, recap, suggestion: suggestWeekType(weeks, stalled) }
+  return { week, proposals, recap, suggestion: suggestWeekType(weeks, stalledLifts(proposals)) }
 }
 
 export interface WeekStart {

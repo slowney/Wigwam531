@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { allExercises } from '../../data/exercises.ts'
-import { MUSCLE_LABELS, MUSCLES, type Exercise, type Muscle } from '../../engine/types.ts'
+import { MUSCLES, MUSCLE_LABELS, primaryMuscle, type Exercise } from '../../engine/types.ts'
 import { Sheet } from './Sheet.tsx'
 
-const primaryMuscle = (e: Exercise): Muscle => MUSCLES.find((m) => e.muscles[m] === 1) ?? 'abs'
-
-/** The whole library, grouped by main muscle and searchable. Suggestions come in Phase 4. */
+/** The whole library, grouped by main muscle and searchable. */
 export function ExercisePicker(props: {
   title: string
   /** This person's hidden exercises. */
@@ -20,16 +18,21 @@ export function ExercisePicker(props: {
    * replaces the usual sets x reps when they'd run differently there.
    */
   first?: { label: string; ids: ReadonlyArray<string>; detail?: (exerciseId: string) => string | undefined }
+  /** Shown below the rest instead of among them: what an injury restriction covers, say. The first that fits wins. */
+  last?: ReadonlyArray<{ label: string; has: (exercise: Exercise) => boolean }>
 }) {
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const matches = allExercises().filter(
     (e) => !props.hidden.has(e.id) && !props.exclude?.has(e.id) && (!q || e.name.toLowerCase().includes(q)),
   )
-  const top = (props.first?.ids ?? []).flatMap((id) => matches.filter((e) => e.id === id))
+  const apart = (e: Exercise) => props.last?.find((l) => l.has(e))
+  const usual = matches.filter((e) => !apart(e))
+  const top = (props.first?.ids ?? []).flatMap((id) => usual.filter((e) => e.id === id))
   const groups = [
     ...(top.length ? [{ key: 'first', label: props.first!.label, items: top }] : []),
-    ...MUSCLES.map((m) => ({ key: m, label: MUSCLE_LABELS[m], items: matches.filter((e) => primaryMuscle(e) === m) })),
+    ...MUSCLES.map((m) => ({ key: m, label: MUSCLE_LABELS[m], items: usual.filter((e) => primaryMuscle(e) === m) })),
+    ...(props.last ?? []).map((l, i) => ({ key: `last${i}`, label: l.label, items: matches.filter((e) => apart(e) === l) })),
   ].filter((g) => g.items.length > 0)
   const detailFor = (groupKey: string, e: Exercise) =>
     (groupKey === 'first' && props.first?.detail?.(e.id)) ||
@@ -48,7 +51,7 @@ export function ExercisePicker(props: {
       <div className="picker-list">
         {groups.map((g) => (
           <section key={g.key}>
-            <h3 className="picker-group">{g.label}</h3>
+            <h3 className={g.key.startsWith('last') ? 'picker-group warn-text' : 'picker-group'}>{g.label}</h3>
             {g.items.map((e) => (
               <button key={e.id} type="button" className="picker-item" onClick={() => props.onPick(e.id)}>
                 <span className="grow">{e.name}</span>

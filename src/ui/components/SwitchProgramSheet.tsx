@@ -1,11 +1,12 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { db, newId } from '../../db/db.ts'
+import { newId } from '../../db/db.ts'
+import { loadLeaders } from '../../db/profiles.ts'
 import { applyProgram, followProfile, loadTemplates } from '../../db/programs.ts'
 import { blankProgram, MAX_DAYS } from '../../engine/programEdit.ts'
-import { optionProgram, programOptions, type Leader } from '../programChoices.ts'
+import { optionProgram, programOptions } from '../programChoices.ts'
 import { ChoiceList, Stepper } from './forms.tsx'
 import { Sheet } from './Sheet.tsx'
+import { useLive } from '../hooks.ts'
 
 /**
  * Puts a profile on a different program: a preset, one of My programs, a
@@ -20,15 +21,13 @@ export function SwitchProgramSheet(props: {
   hasFollowers: boolean
   onClose: () => void
 }) {
-  const data = useLiveQuery(async () => {
-    const profiles = (await db.profiles.toArray()).filter((p) => !p.archived && p.id !== props.profileId)
-    const leaders: Leader[] = []
-    for (const p of profiles.sort((a, b) => a.createdAt - b.createdAt)) {
-      const row = await db.programs.get(p.id)
-      if (row?.program && !row.followsProfileId) leaders.push({ id: p.id, name: p.name, program: row.program })
-    }
-    return { leaders, templates: await loadTemplates() }
-  }, [props.profileId])
+  const data = useLive(
+    async () => ({
+      leaders: (await loadLeaders()).filter((l) => l.id !== props.profileId),
+      templates: await loadTemplates(),
+    }),
+    [props.profileId],
+  )
   const [choice, setChoice] = useState<string>()
   const [days, setDays] = useState(4)
   const [error, setError] = useState<string>()

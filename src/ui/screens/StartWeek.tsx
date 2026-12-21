@@ -1,27 +1,20 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { findExercise } from '../../data/exercises.ts'
+import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
-import { db, type ProfileRow, type TmChangeReason, type WeekRow } from '../../db/db.ts'
-import { loadProgram } from '../../db/profiles.ts'
-import {
-  expectedWave,
-  loadWeekOverview,
-  loadWeekReview,
-  startWeeks,
-  type WeekOverview,
-  type WeekReview,
-} from '../../db/weeks.ts'
+import type { TmChangeReason } from '../../db/db.ts'
+import { loadWeeksToStart, type WeekToStart } from '../../db/overview.ts'
+import { expectedWave, startWeeks } from '../../db/weeks.ts'
 import { defaultDeload, isFiveThreeOne, type DeloadChoice } from '../../engine/deload.ts'
 import { cycleWeeks, type WeekType } from '../../engine/plan.ts'
-import { dayLabel, type Program } from '../../engine/program.ts'
+import { dayLabel } from '../../engine/program.ts'
 import type { TmProposal } from '../../engine/progression.ts'
 import type { WeekRecap } from '../../engine/metrics.ts'
 import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, Segmented } from '../components/forms.tsx'
-import { percentText, signed } from '../format.ts'
+import { signed } from '../format.ts'
 import { Tile, Tiles } from '../Tiles.tsx'
+import { useLive } from '../hooks.ts'
 
 /** The week that's ending, in a few lines: PRs, weight moved, muscles on target and e1RMs. */
 function Recap({ n, recap }: { n: number; recap: WeekRecap }) {
@@ -34,8 +27,7 @@ function Recap({ n, recap }: { n: number; recap: WeekRecap }) {
         <Tile
           value={Math.round(recap.tonnage).toLocaleString()}
           label="lb moved"
-          change={vs !== undefined ? `${percentText(vs)} on Week ${n - 1}` : undefined}
-          up={vs !== undefined && vs >= 0}
+          change={vs !== undefined ? { by: vs, since: `Week ${n - 1}` } : undefined}
         />
         {recap.musclesWithTarget > 0 && (
           <Tile value={`${recap.musclesOnTarget}/${recap.musclesWithTarget}`} label="muscles on target" />
@@ -45,8 +37,7 @@ function Recap({ n, recap }: { n: number; recap: WeekRecap }) {
         <p className="no-margin small muted">
           {recap.lifts
             .map((l) => {
-              const name = findExercise(l.exerciseId)?.short ?? findExercise(l.exerciseId)?.name ?? l.exerciseId
-              return `${name} e1RM ${Math.round(l.e1rm)}${l.before !== undefined ? ` (${signed(l.e1rm - l.before)})` : ''}`
+              return `${shortName(l.exerciseId)} e1RM ${Math.round(l.e1rm)}${l.before !== undefined ? ` (${signed(l.e1rm - l.before)})` : ''}`
             })
             .join(' · ')}
         </p>
@@ -55,35 +46,10 @@ function Recap({ n, recap }: { n: number; recap: WeekRecap }) {
   )
 }
 
-interface Item {
-  profile: ProfileRow
-  overview: WeekOverview
-  review: WeekReview
-  /** The program as written: next week's days, whatever this week folded them into. */
-  program?: Program
-  weeks: WeekRow[]
-}
-
 export function StartWeek() {
   const [params] = useSearchParams()
   const ids = params.get('ids')
-  const items = useLiveQuery(async () => {
-    const profiles = (await db.profiles.toArray())
-      .filter((p) => !p.archived)
-      .sort((a, b) => a.createdAt - b.createdAt)
-    const out: Item[] = []
-    for (const profile of profiles) {
-      const overview = await loadWeekOverview(profile.id)
-      // Without ?ids, everyone whose week is finished.
-      if (ids ? !ids.split(',').includes(profile.id) : !overview.complete) continue
-      const review = await loadWeekReview(profile.id)
-      if (review) {
-        const program = await loadProgram(profile.id)
-        out.push({ profile, overview, review, program, weeks: await db.weeks.where('profileId').equals(profile.id).toArray() })
-      }
-    }
-    return out
-  }, [ids])
+  const items = useLive(() => loadWeeksToStart(ids?.split(',')), [ids])
   if (!items) return null
   // Keyed so the form starts fresh if the people change.
   return <Review key={items.map((i) => i.profile.id).join()} items={items} />
@@ -99,7 +65,7 @@ interface Choice {
   wave?: number
 }
 
-function initialChoice(item: Item): Choice {
+function initialChoice(item: WeekToStart): Choice {
   const tms: Choice['tms'] = {}
   for (const p of item.review.proposals) {
     const reason: TmChangeReason =
@@ -140,15 +106,24 @@ function why(p: TmProposal): string {
     case 'tmTestFailed':
       return `${p.reps} at 100%: lowered`
     case 'cycle':
-      return `5/3/1 cycle done, every 1+ set made: +${bump}`
+      return `5/3/1 cycle done, every + set made: +${bump}`
     case 'midCycle':
-      return 'Partway through the 5/3/1 cycle, so it holds'
+      return p.missed ? `Partway through the cycle, so it holds. Short so far: ${missedText(p)}` : 'Partway through the 5/3/1 cycle, so it holds'
     case 'cycleMissed':
-      return 'A 1+ set fell short this cycle, so it holds'
+      return `${missedText(p)}. It holds unless you raise it`
+    case 'cycleStall':
+      return `${missedText(p)}, and the cycle before fell short too. The TM is probably too high`
   }
 }
 
-function Review({ items }: { items: Item[] }) {
+/** "3s week: 205 × 2 of 3, 5/3/1 week: 215 × 0 of 1". */
+const missedText = (p: TmProposal) =>
+  (p.missed ?? []).map((m) => `${m.week}: ${m.weight} × ${m.reps} of ${m.needed}`).join(', ')
+
+/** Worth a second look before starting the week. */
+const NEEDS_A_LOOK: ReadonlySet<TmProposal['reason']> = new Set(['stall', 'tmTestBorderline', 'cycleMissed', 'cycleStall'])
+
+function Review({ items }: { items: WeekToStart[] }) {
   const navigate = useNavigate()
   const [choices, setChoices] = useState<Record<string, Choice>>(() =>
     Object.fromEntries(items.map((i) => [i.profile.id, initialChoice(i)])),
@@ -247,8 +222,8 @@ function Review({ items }: { items: Item[] }) {
                   return (
                     <div key={p.exerciseId} className="tm-line">
                       <div className="grow stack">
-                        <strong>{findExercise(p.exerciseId)?.name ?? p.exerciseId}</strong>
-                        <span className={p.reason === 'stall' || p.reason === 'tmTestBorderline' ? 'small warn-text' : 'muted small'}>
+                        <strong>{exerciseName(p.exerciseId)}</strong>
+                        <span className={NEEDS_A_LOOK.has(p.reason) ? 'small warn-text' : 'muted small'}>
                           {why(p)} · was {p.current}
                         </span>
                         {p.resetTo !== undefined && t.lb !== p.resetTo && (
@@ -258,6 +233,15 @@ function Review({ items }: { items: Item[] }) {
                             onClick={() => setTm(id, p.exerciseId, () => p.resetTo!, 'reset')}
                           >
                             Reset to {p.resetTo}
+                          </button>
+                        )}
+                        {p.raiseTo !== undefined && p.raiseTo > p.current && t.lb !== p.raiseTo && (
+                          <button
+                            type="button"
+                            className="btn btn-quiet btn-small reset-btn"
+                            onClick={() => setTm(id, p.exerciseId, () => p.raiseTo!, 'progression')}
+                          >
+                            Raise it anyway, to {p.raiseTo}
                           </button>
                         )}
                       </div>

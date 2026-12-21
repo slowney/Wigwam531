@@ -104,6 +104,8 @@ export function addDay(program: Program, newId: IdMaker, copyFrom?: string): Pro
   const name = `Day ${program.days.length + 1}`
   const day: ProgramDay = source
     ? {
+        // Everything on the day comes along, its accessory focus included.
+        ...source,
         id: newId(),
         name,
         mains: source.mains.map((m) => ({ ...m, id: newId() })),

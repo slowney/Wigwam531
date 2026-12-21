@@ -44,6 +44,15 @@ export function deloadSets(style: DeloadStyle | undefined): PercentSet[] {
   return DELOAD_SETS
 }
 
+/** Open accessory slots on a deload day, however many the program has. */
+export const DELOAD_OPEN_SLOTS = 2
+
+/** How many accessory slots a day leaves to fill by feel this week. */
+export function openSlots(day: Pick<ProgramDay, 'accessories'>, weekType: WeekType): number {
+  const open = day.accessories.filter((a) => a.kind === 'flex').length
+  return weekType === 'deload' ? Math.min(open, DELOAD_OPEN_SLOTS) : open
+}
+
 /** Accessories on a styled deload: this many sets at most, at about this share of the usual weight. */
 export const DELOAD_ACCESSORY_SETS = 2
 export const DELOAD_ACCESSORY_SHARE = 0.7

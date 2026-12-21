@@ -1,0 +1,74 @@
+import { liveQuery } from 'dexie'
+import { describe, expect, it, vi } from 'vitest'
+import { exportBackup, loadBackupState } from '../src/db/backup.ts'
+import { live, setSetting, type WigwamDb } from '../src/db/db.ts'
+import { loadDefaults, saveRestTimes } from '../src/db/defaults.ts'
+import { loadGoals } from '../src/db/goals.ts'
+import { loadPastWorkout, loadPastWorkouts } from '../src/db/history.ts'
+import { exerciseUse } from '../src/db/library.ts'
+import { findRepeats } from '../src/db/logging.ts'
+import { loadHome, loadStart, loadWeekPage, loadWeeksToStart } from '../src/db/overview.ts'
+import { loadProfiles, loadProgramLabels, loadSetup } from '../src/db/profiles.ts'
+import { loadCompared, loadLift, loadTraining } from '../src/db/progress.ts'
+import { startSession } from '../src/db/sessions.ts'
+import { loadWorkout } from '../src/db/workout.ts'
+import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
+
+// A screen that doesn't notice a change is the worst kind of bug here: the
+// set is saved, the screen says it isn't, and it gets logged again.
+describe('what the screens load', () => {
+  type Change = (db: WigwamDb, ids: { lead: string; past: string; now: string }) => Promise<unknown>
+  const aSet: Change = async (db, { lead, now }) => {
+    const set = (await db.sets.toCollection().first())!
+    const entry = (await db.entries.where('sessionId').equals(now).first())!
+    await db.sets.add({ ...set, id: 'new', profileId: lead, sessionId: now, entryId: entry.id, weekId: entry.weekId, exerciseId: 'squat', warmup: false })
+  }
+  const renamed: Change = (db, { lead }) => db.profiles.update(lead, { name: 'Renamed' })
+  const skipped: Change = async (db) => db.weeks.toCollection().modify((w) => void (w.days = { ...w.days, d4: 'skipped' }))
+  const rated: Change = async (db, { past }) => db.entries.where('sessionId').equals(past).modify({ rating: 5 })
+  const switched: Change = (db, { lead }) => db.programs.update(lead, { updatedAt: 99 })
+
+  const cases: Array<[string, (db: WigwamDb, ids: { lead: string; past: string }) => unknown, Change]> = [
+    ['the workout, by a set', (db) => loadWorkout(undefined, db), aSet],
+    ['the workout, by a setting', (db) => loadWorkout(undefined, db), (db) => saveRestTimes({ heavy: 200 }, db)],
+    ['Home', (db) => loadHome(db), skipped],
+    ['Start workout', (db) => loadStart(db), skipped],
+    ['the week page', (db, { lead }) => loadWeekPage(lead, db), skipped],
+    ['the week page, by a set', (db, { lead }) => loadWeekPage(lead, db), aSet],
+    ['Start Week', (db, { lead }) => loadWeeksToStart([lead], db), skipped],
+    ['Progress', (db, { lead }) => loadTraining(lead, db), aSet],
+    ['an exercise', (db, { lead }) => loadLift(lead, 'squat', db), aSet],
+    ['comparing', (db, { lead }) => loadCompared([lead], (id) => loadLift(id, 'squat', db)), aSet],
+    ['a finished workout', (db, { past }) => loadPastWorkout(past, db), rated],
+    ['the list of workouts', (db, { lead }) => loadPastWorkouts(lead, 5, db), renamed],
+    ['who trains here', (db) => loadProfiles(db), renamed],
+    ['what they run', (db) => loadProgramLabels(db), renamed],
+    ['a program', (db, { lead }) => loadSetup(lead, db), switched],
+    // A backup is made ready before it's asked for, so this one matters most.
+    ['a backup', (db) => exportBackup(db), aSet],
+    ['the backup reminder', (db) => loadBackupState(db), (db) => setSetting('lastBackupAt', 5, db)],
+    ['goals', (db, { lead }) => loadGoals(lead, db), aSet],
+    ['repeated sets', (db) => findRepeats(db), aSet],
+    ['where an exercise is used', (db) => exerciseUse('squat', db), aSet],
+    ['the defaults', (db) => loadDefaults(db), (db) => saveRestTimes({ main: 45 }, db)],
+  ]
+
+  it.each(cases)('keeps up: %s', async (_, load, change) => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(200, 300, 120, 400))
+    const past = await doWorkout(db, [{ profileId: lead, dayId: 'd1', star: 3 }], 1_000)
+    const now = await startSession([{ profileId: lead, dayId: 'd2' }], 'home', db, 2_000)
+    let runs = 0
+    const watching = liveQuery(live(() => load(db, { lead, past }))).subscribe(() => runs++)
+    await vi.waitFor(() => expect(runs).toBe(1), 5_000)
+    await change(db, { lead, past, now })
+    await vi.waitFor(() => expect(runs).toBeGreaterThan(1), 2_000)
+    watching.unsubscribe()
+  })
+
+  it('goes through useLive, which hands Dexie a function it can follow', () => {
+    const files = import.meta.glob<string>('../src/ui/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true })
+    const direct = Object.keys(files).filter((f) => files[f]!.includes('useLiveQuery'))
+    expect(direct).toEqual(['../src/ui/hooks.ts'])
+  })
+})

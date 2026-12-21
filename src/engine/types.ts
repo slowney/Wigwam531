@@ -58,6 +58,25 @@ export type Equipment =
   | 'abWheel'
   | 'abMat'
 
+/** In the order Settings lists them. */
+export const EQUIPMENT_LABELS: Record<Equipment, string> = {
+  barbell: 'Barbell',
+  trapBar: 'Trap bar',
+  ezBar: 'EZ bar',
+  rack: 'Rack',
+  bench: 'Flat bench',
+  inclineBench: 'Incline bench',
+  dumbbells: 'Dumbbells',
+  kettlebell: 'Kettlebell',
+  cable: 'Cables',
+  pullupBar: 'Pull-up bar',
+  dipBars: 'Dip bars',
+  landmine: 'Landmine',
+  bands: 'Bands',
+  abWheel: 'Ab wheel',
+  abMat: 'Ab mat',
+}
+
 /** How weight is added, which decides what "the next step up" means. */
 export type LoadType =
   | 'barbell'
@@ -107,9 +126,16 @@ export interface Exercise {
   reps: [number, number]
   /** Planks and carries are held for time; `reps` is then seconds. */
   unit?: 'seconds'
+  /** One dumbbell in both hands (a goblet squat), where the rest use a pair or work each side in turn. */
+  oneDumbbell?: true
+  /** The share of bodyweight that moves on each rep: 1 for a pull-up. Unset when there's no fair number. */
+  bodyShare?: number
   lowerBack?: 'moderate' | 'high'
   tags?: Tag[]
 }
+
+/** The muscle an exercise is listed under: its first primary mover. */
+export const primaryMuscle = (e: Exercise): Muscle => MUSCLES.find((m) => e.muscles[m] === 1) ?? 'abs'
 
 export type MuscleTargets = Record<Muscle, number>
 
@@ -187,4 +213,6 @@ export interface Gym {
   kettlebells: number[]
   /** Step between pins on the cable stack, as printed on the stack. */
   cableStep: number
+  /** Changed in Settings, so nothing here is just an old default any more. */
+  edited?: boolean
 }

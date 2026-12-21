@@ -1,35 +1,20 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
-import { db, type EntryRow, type ProfileRow, type SavedDayRow } from '../../db/db.ts'
-import { loadSavedDays } from '../../db/savedDays.ts'
-import { loadPlans } from '../../db/plans.ts'
-import { activeSession, type Participant, startSession } from '../../db/sessions.ts'
-import { loadWeekOverview, skipDay, type WeekOverview } from '../../db/weeks.ts'
+import { loadStart, type StartData } from '../../db/overview.ts'
+import { type Participant, startSession } from '../../db/sessions.ts'
+import { skipDay } from '../../db/weeks.ts'
 import { EXTRA_DAY_NAME, isExtraDay } from '../../engine/extra.ts'
 import { dayLabel, type ProgramDay } from '../../engine/program.ts'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
+import { useLive } from '../hooks.ts'
 
 /** Day choices that aren't a program day or a plan: a new extra day, empty or from a saved one. */
 const NEW_EXTRA = 'new-extra'
 const FROM_SAVED = 'saved:'
 
 export function StartWorkout() {
-  const data = useLiveQuery(async () => {
-    const profiles = (await db.profiles.toArray())
-      .filter((p) => !p.archived)
-      .sort((a, b) => a.createdAt - b.createdAt)
-    const overviews: Record<string, WeekOverview> = {}
-    const extras: Record<string, EntryRow[]> = {}
-    for (const p of profiles) {
-      const o = (overviews[p.id] = await loadWeekOverview(p.id))
-      const plans = o.week ? Object.values(await loadPlans(p.id, o.week.id)) : []
-      extras[p.id] = plans.filter((e) => isExtraDay(e.dayId))
-    }
-    const last = (await db.sessions.toArray()).sort((a, b) => b.startedAt - a.startedAt)[0]
-    return { profiles, overviews, extras, saved: await loadSavedDays(), lastGroup: last?.participants ?? [], active: await activeSession() }
-  }, [])
+  const data = useLive(() => loadStart(), [])
   if (!data) return null
 
   if (data.active) {
@@ -46,16 +31,11 @@ export function StartWorkout() {
   return <Picker {...data} />
 }
 
-function Picker(props: {
-  profiles: ProfileRow[]
-  overviews: Record<string, WeekOverview>
-  /** Extra days planned ahead, by person. */
-  extras: Record<string, EntryRow[]>
-  saved: SavedDayRow[]
-  lastGroup: string[]
-}) {
+function Picker(props: StartData) {
   const navigate = useNavigate()
   const { profiles, overviews } = props
+  /** Extra days planned ahead. */
+  const extras = (id: string) => Object.values(props.plans[id] ?? {}).filter((e) => isExtraDay(e.dayId))
   const ready = (id: string) => {
     const o = overviews[id]
     return Boolean(o?.program && !o.complete && o.pending.length > 0)
@@ -74,7 +54,7 @@ function Picker(props: {
     const picked = days[id]
     if (picked !== undefined) return picked
     const o = overviews[id]
-    return (o?.complete ? undefined : o?.pending[0]?.id) ?? props.extras[id]?.[0]?.dayId ?? NEW_EXTRA
+    return (o?.complete ? undefined : o?.pending[0]?.id) ?? extras(id)[0]?.dayId ?? NEW_EXTRA
   }
   const isProgramDay = (id: string) => overviews[id]?.pending.some((d) => d.id === dayFor(id)) ?? false
   const chosen = profiles.filter((p) => selected.includes(p.id))
@@ -153,7 +133,7 @@ function Picker(props: {
                       </option>
                     ))}
                     <optgroup label="Extra">
-                      {(props.extras[p.id] ?? []).map((e) => (
+                      {extras(p.id).map((e) => (
                         <option key={e.id} value={e.dayId}>
                           {e.extra?.name ?? EXTRA_DAY_NAME} (planned)
                         </option>
@@ -168,8 +148,8 @@ function Picker(props: {
                   </select>
                 </>
               ) : o?.complete ? (
-                <Link to={`/start-week?ids=${p.id}`} className="small">
-                  Week {weekNumber} done · start Week {weekNumber + 1}
+                <Link to={`/start-week?ids=${p.id}`} className="btn btn-quiet btn-small">
+                  Start Week {weekNumber + 1}
                 </Link>
               ) : (
                 <span className="muted small">

@@ -1,25 +1,27 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { findExercise } from '../../data/exercises.ts'
-import { db, type EntryRow } from '../../db/db.ts'
-import { loadRatings, setRating } from '../../db/library.ts'
-import { loadProgram } from '../../db/profiles.ts'
+import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
+import { findScheme } from '../../data/schemes.ts'
+import type { EntryRow, SetRow } from '../../db/db.ts'
+import { loadGym } from '../../db/gyms.ts'
+import { loadPastWorkout, type PastPerson } from '../../db/history.ts'
+import { setRating } from '../../db/library.ts'
+import { cycleStepFor, progressionTableFor } from '../../db/profiles.ts'
 import { deleteSession, rateEntry, reopenSession } from '../../db/sessions.ts'
-import { programFor } from '../../db/weeks.ts'
 import { isExtraDay } from '../../engine/extra.ts'
-import { findDay } from '../../engine/deload.ts'
-import { dayLabel } from '../../engine/program.ts'
-import { defaultTable, increaseFor } from '../../engine/progression.ts'
 import { change, workoutStats, type WorkoutStats } from '../../engine/metrics.ts'
-import { deloadWeekIds, prChecks, prKind, type PrKind } from '../../engine/session.ts'
+import { increaseFor } from '../../engine/progression.ts'
+import { TM_TEST_BORDERLINE_REPS, TM_TEST_PASS_REPS } from '../../engine/schemes.ts'
+import { prChecks, prKind, type PrKind } from '../../engine/session.ts'
 import type { Rating, Stars } from '../../engine/types.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { ConfirmButton } from '../components/forms.tsx'
 import { StarPicker } from '../components/RatingSheet.tsx'
+import { formatDate } from '../format.ts'
 import { Icon } from '../icons.tsx'
+import { PastSets } from '../PastSets.tsx'
 import { Tile, Tiles } from '../Tiles.tsx'
-import { formatDate, percentText } from '../format.ts'
+import { useLive } from '../hooks.ts'
 
 const PR_LABEL: Record<PrKind, string> = { e1rm: 'e1RM PR', reps: 'rep PR', heaviest: 'heaviest ever' }
 const PR_BADGE: Record<PrKind, string> = { e1rm: 'PR', reps: 'Rep PR', heaviest: 'Heaviest' }
@@ -71,11 +73,11 @@ function AccessoryRatings(props: { profileId: string; exerciseIds: string[]; rat
         return (
           <div key={id} className="acc-rating">
             <span className="grow">
-              {findExercise(id)?.name ?? id}
+              {exerciseName(id)}
               {!rating?.stars && <span className="badge"> new</span>}
             </span>
             <StarPicker
-              label={`Rate ${findExercise(id)?.name ?? id}`}
+              label={`Rate ${exerciseName(id)}`}
               stars={rating?.stars}
               onChange={(stars) => void setRating(props.profileId, id, { stars })}
             />
@@ -86,41 +88,43 @@ function AccessoryRatings(props: { profileId: string; exerciseIds: string[]; rat
   )
 }
 
+/** What a 1+ set means for its TM, in the words Start Week will use. */
+function tmLine(set: SetRow, person: PastPerson): { set: string; means: string } | undefined {
+  const tmId = set.tmExerciseId ?? set.exerciseId
+  const lift = exerciseName(set.exerciseId)
+  const did = `${set.weight} × ${set.reps}.`
+  if (set.progression) {
+    const bump = increaseFor(set.reps, progressionTableFor(person.profile, tmId))
+    return { set: `${lift} 1+ set: ${did}`, means: bump ? `+${bump} suggested at Start Week.` : 'TM holds.' }
+  }
+  if (set.tmTest) {
+    const means =
+      set.reps >= TM_TEST_PASS_REPS
+        ? 'The TM is right.'
+        : set.reps >= TM_TEST_BORDERLINE_REPS
+          ? 'Close, so the TM holds.'
+          : 'A lower TM is suggested at Start Week.'
+    return { set: `${lift} at 100%: ${did}`, means }
+  }
+  const cycle = person.cycles[tmId]
+  const scheme = set.schemeId ? findScheme(set.schemeId) : undefined
+  if (!cycle || !set.amrap || scheme?.kind !== 'percent' || !scheme.cycle) return undefined
+  const line = `${lift} ${set.prescribedReps}+ set: ${did}`
+  if (set.reps < set.prescribedReps) {
+    return { set: line, means: `Short of ${set.prescribedReps}, so the TM holds after this cycle unless you raise it.` }
+  }
+  if (cycle.missed.length) return { set: line, means: 'Made, but one fell short this cycle, so the TM holds unless you raise it.' }
+  return {
+    set: line,
+    means: cycle.last ? `Cycle done: +${cycleStepFor(person.profile, tmId)} suggested at Start Week.` : 'Made. The TM moves when the cycle ends.',
+  }
+}
+
 export function SessionSummary() {
   const { id = '' } = useParams()
-  const data = useLiveQuery(async () => {
-    const session = await db.sessions.get(id)
-    if (!session) return { people: [] }
-    const entries = await db.entries.where('sessionId').equals(id).toArray()
-    const people = []
-    for (const profileId of session.participants) {
-      const entry = entries.find((e) => e.profileId === profileId)
-      const profile = await db.profiles.get(profileId)
-      if (!entry || !profile) continue
-      // The last earlier time this person did this program day, for comparison.
-      let lastTime: string | undefined
-      let lastAt = -Infinity
-      for (const other of await db.entries.where('profileId').equals(profileId).toArray()) {
-        // Each extra day has its own id; the same saved day is what makes two alike.
-        const alike = entry.extra?.savedId ? other.extra?.savedId === entry.extra.savedId : other.dayId === entry.dayId
-        if (!alike || other.status !== 'done' || other.sessionId === id) continue
-        const at = (await db.sessions.get(other.sessionId))?.startedAt ?? -Infinity
-        if (at < session.startedAt && at > lastAt) [lastTime, lastAt] = [other.sessionId, at]
-      }
-      people.push({
-        entry,
-        profile,
-        program: await loadProgram(profileId),
-        week: await db.weeks.get(entry.weekId),
-        deloads: deloadWeekIds(await db.weeks.where('profileId').equals(profileId).toArray()),
-        history: await db.sets.where('profileId').equals(profileId).toArray(),
-        ratings: await loadRatings(profileId),
-        lastTime,
-      })
-    }
-    return { session, people }
-  }, [id])
-  if (!data) return null
+  const data = useLive(() => loadPastWorkout(id), [id])
+  const gym = useLive(() => loadGym(), [])
+  if (!data || !gym) return null
   if (!data.session) return <p className="muted">That workout doesn't exist.</p>
   const session = data.session
 
@@ -134,16 +138,14 @@ export function SessionSummary() {
 
       <BackupReminder only="weekDone" />
 
-      {data.people.map(({ entry, profile, program, week, deloads, history, ratings, lastTime }) => {
+      {data.people.map((person) => {
+        const { entry, profile, week, history, ratings, lastTime } = person
         const sets = history.filter((s) => s.sessionId === id && !s.warmup).sort((a, b) => a.at - b.at)
-        const prs = prChecks(history, deloads)
-        const day = findDay(program && programFor(program, week), entry.dayId, entry.extra?.name)
-        const dayName = day ? dayLabel(day, findExercise) : 'Workout'
+        const prs = prChecks(history, person.deloads)
         const highlights = sets.flatMap((s) => {
           const kind = prKind(prs.get(s.id))
           return kind ? [{ set: s, kind }] : []
         })
-        const stars = sets.filter((s) => s.progression)
         // This workout was the one that finished their week.
         const weekDone = week?.completedAt !== undefined && week.completedAt >= session.startedAt
 
@@ -153,9 +155,13 @@ export function SessionSummary() {
               <span className="dot" style={{ background: profile.color }} />
               <h2 className="grow no-margin">{profile.name}</h2>
             </div>
-            <p className="muted small no-margin">{dayName}</p>
+            <p className="muted small no-margin">{person.name}</p>
             {sets.length === 0 ? (
-              <p className="muted">Nothing logged{isExtraDay(entry.dayId) ? '.' : ', so that day stays open for another time.'}</p>
+              <p className="muted">
+                {entry.status === 'done'
+                  ? 'No sets left in this workout. Delete it below to put the day back.'
+                  : `Nothing logged${isExtraDay(entry.dayId) ? '.' : ', so that day stays open for another time.'}`}
+              </p>
             ) : (
               <>
                 <WorkoutRating entry={entry} />
@@ -165,20 +171,17 @@ export function SessionSummary() {
                     lastTime: lastTime ? history.filter((s) => s.sessionId === lastTime && !s.warmup) : undefined,
                     earlier: history.filter((s) => s.at < session.startedAt && s.sessionId !== id),
                     mainLifts: [...new Set(sets.filter((s) => s.role === 'main').map((s) => s.exerciseId))],
+                    load: person.load,
                   })}
                 />
                 {weekDone && <p className="no-margin">That finishes Week {week!.number}.</p>}
-                {stars.map((s) => {
-                  const tmId = s.tmExerciseId ?? s.exerciseId
-                  const table =
-                    profile.progressionTables?.[tmId] ?? defaultTable(findExercise(tmId)?.region ?? 'upper')
-                  const bump = increaseFor(s.reps, table)
-                  return (
+                {sets.map((s) => {
+                  const line = tmLine(s, person)
+                  return line ? (
                     <p key={s.id} className="no-margin">
-                      {findExercise(s.exerciseId)?.name} 1+ set: {s.weight} × {s.reps}.{' '}
-                      <span className="muted">{bump ? `+${bump} suggested at Start Week.` : 'TM holds.'}</span>
+                      {line.set} <span className="muted">{line.means}</span>
                     </p>
-                  )
+                  ) : null
                 })}
                 {highlights.length > 0 && (
                   <ul className="pr-list">
@@ -186,8 +189,12 @@ export function SessionSummary() {
                       <li key={set.id}>
                         <span className="badge badge-pr">
                           <Icon name="star" size="1em" /> {PR_BADGE[kind]}
-                        </span> {findExercise(set.exerciseId)?.name}{' '}
-                        {set.weight} × {set.reps} ({PR_LABEL[kind]})
+                        </span>{' '}
+                        {exerciseName(set.exerciseId)}{' '}
+                        <span className="set-text">
+                          {set.weight} × {set.reps}
+                        </span>{' '}
+                        ({PR_LABEL[kind]})
                       </li>
                     ))}
                   </ul>
@@ -197,6 +204,9 @@ export function SessionSummary() {
                   exerciseIds={[...new Set(sets.filter((s) => s.role === 'accessory').map((s) => s.exerciseId))]}
                   ratings={ratings}
                 />
+                {session.status === 'done' && (
+                  <PastSets sets={sets} weightStep={(id) => (findExercise(id)?.load === 'cable' ? gym.cableStep : 5)} />
+                )}
               </>
             )}
             {entry.notes && <p className="muted small">“{entry.notes}”</p>}
@@ -224,8 +234,7 @@ function WorkoutNumbers({ stats }: { stats: WorkoutStats }) {
         <Tile
           value={pounds(stats.tonnage)}
           label="lb moved"
-          change={vs !== undefined ? `${percentText(vs)} on last time` : undefined}
-          up={vs !== undefined && vs >= 0}
+          change={vs !== undefined ? { by: vs, since: 'last time' } : undefined}
         />
         <Tile value={stats.sets} label={stats.sets === 1 ? 'set' : 'sets'} />
         <Tile value={stats.reps} label="reps" />
@@ -234,9 +243,8 @@ function WorkoutNumbers({ stats }: { stats: WorkoutStats }) {
         <p className="no-margin small">
           {stats.lifts
             .map((l) => {
-              const name = findExercise(l.exerciseId)?.short ?? findExercise(l.exerciseId)?.name ?? l.exerciseId
               const diff = l.before !== undefined ? Math.round(l.e1rm - l.before) : undefined
-              return `${name} e1RM ${Math.round(l.e1rm)}${diff !== undefined ? ` (${diff >= 0 ? '+' : '−'}${Math.abs(diff)})` : ''}`
+              return `${shortName(l.exerciseId)} e1RM ${Math.round(l.e1rm)}${diff !== undefined ? ` (${diff >= 0 ? '+' : '−'}${Math.abs(diff)})` : ''}`
             })
             .join(' · ')}
         </p>

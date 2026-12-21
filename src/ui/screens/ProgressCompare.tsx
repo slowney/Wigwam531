@@ -1,54 +1,31 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { findExercise } from '../../data/exercises.ts'
-import { findScheme } from '../../data/schemes.ts'
-import { db, type ProfileRow, type SetRow } from '../../db/db.ts'
-import { loadBodyweights, loadProgram } from '../../db/profiles.ts'
-import { loadDeloadWeekIds } from '../../db/weeks.ts'
+import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
+import type { SetRow } from '../../db/db.ts'
+import { loadCompared, loadLift, loadTraining, type Training } from '../../db/progress.ts'
 import { bests, e1rmSeries, outsideWeeks } from '../../engine/metrics.ts'
-import { requiredTms } from '../../engine/program.ts'
 import { LineChart } from '../charts/LineChart.tsx'
 import { formatDate } from '../format.ts'
 import { MAX_COMPARED, type Slots } from '../compare.ts'
+import { useLive } from '../hooks.ts'
 
 // Comparison colours by slot: checked against each other on every pair
 // (colour-blind included) and against the card surface. Profile colours
 // aren't used here: several of them are too alike to tell lines apart.
 export const COMPARE_COLORS = ['var(--compare-1)', 'var(--compare-2)', 'var(--compare-3)'] as const
 
-const nameOf = (id: string) => findExercise(id)?.name ?? id
 // The big four first, in a fixed order, so everyone's charts line up.
 const ORDER = ['bench-press', 'squat', 'overhead-press', 'deadlift']
 
-interface Person {
-  slot: number
-  profile: ProfileRow
-  sets: SetRow[]
-  lifts: string[]
-  bodyweight?: number
-}
+type Person = Training & { slot: number }
 
 /** Main lifts for up to three people on shared charts, plus their bests side by side. */
 export function CompareView(props: { slots: Slots; from: number; to: number }) {
   const key = props.slots.join(',')
-  const people = useLiveQuery(async () => {
-    const out: Person[] = []
-    for (const [slot, id] of props.slots.entries()) {
-      if (!id) continue
-      const profile = await db.profiles.get(id)
-      if (!profile) continue
-      const program = await loadProgram(id)
-      const tmLifts = (await db.trainingMaxes.where('profileId').equals(id).toArray()).map((t) => t.exerciseId)
-      out.push({
-        slot,
-        profile,
-        // Comparing strength: deload weeks are light on purpose, so they're left out.
-        sets: outsideWeeks(await db.sets.where('profileId').equals(id).toArray(), await loadDeloadWeekIds(id)),
-        lifts: [...new Set([...(program ? requiredTms(program, findScheme) : []), ...tmLifts])],
-        bodyweight: (await loadBodyweights(id))[0]?.lb,
-      })
-    }
-    return out
-  }, [key])
+  const people = useLive(
+    async () =>
+      // Comparing strength: deload weeks are light on purpose, so they're left out.
+      (await loadCompared(props.slots, loadTraining)).map((p) => ({ ...p, sets: outsideWeeks(p.sets, p.deloads) })),
+    [key],
+  )
   if (!people) return null
   if (people.length < 2) {
     return <p className="muted">Pick at least two people to compare, up to {MAX_COMPARED}.</p>
@@ -66,9 +43,9 @@ export function CompareView(props: { slots: Slots; from: number; to: number }) {
         if (lines.length === 0) return null
         return (
           <section key={liftId} className="card">
-            <h2>{nameOf(liftId)}</h2>
+            <h2>{exerciseName(liftId)}</h2>
             <LineChart
-              label={`${nameOf(liftId)}: e1RM for ${lines.map((l) => l.person.profile.name).join(', ')}`}
+              label={`${exerciseName(liftId)}: e1RM for ${lines.map((l) => l.person.profile.name).join(', ')}`}
               from={props.from}
               to={props.to}
               series={lines.map(({ person, series }) => ({
@@ -120,14 +97,14 @@ function BestsTable({ people, lifts }: { people: Person[]; lifts: string[] }) {
         <tbody>
           {shown.map((id) => (
             <tr key={id}>
-              <th scope="row">{findExercise(id)?.short ?? nameOf(id)}</th>
+              <th scope="row">{shortName(id)}</th>
               {people.map((p) => {
                 const best = bests(p.sets, id).e1rm?.e1rm
                 return (
                   <td key={p.profile.id}>
                     {best === undefined ? '–' : Math.round(best)}
-                    {best !== undefined && p.bodyweight !== undefined && (
-                      <span className="muted small"> {(best / p.bodyweight).toFixed(2)}×</span>
+                    {best !== undefined && p.bodyweights[0] && (
+                      <span className="muted small"> {(best / p.bodyweights[0].lb).toFixed(2)}×</span>
                     )}
                   </td>
                 )
@@ -155,19 +132,11 @@ function topSets(sets: SetRow[]): { sessionId: string; at: number; weight: numbe
 export function ExerciseCompare(props: { exerciseId: string; slots: Slots; from: number; to: number }) {
   const { exerciseId } = props
   const key = props.slots.join(',')
-  const people = useLiveQuery(async () => {
-    const out: { slot: number; profile: ProfileRow; sets: SetRow[]; bodyweight?: number }[] = []
-    for (const [slot, id] of props.slots.entries()) {
-      const profile = id ? await db.profiles.get(id) : undefined
-      if (!profile) continue
-      const sets = outsideWeeks(
-        (await db.sets.where('[profileId+exerciseId]').equals([profile.id, exerciseId]).toArray()).filter((s) => !s.warmup),
-        await loadDeloadWeekIds(profile.id),
-      )
-      out.push({ slot, profile, sets, bodyweight: (await loadBodyweights(profile.id))[0]?.lb })
-    }
-    return out
-  }, [key, exerciseId])
+  const people = useLive(
+    async () =>
+      (await loadCompared(props.slots, (id) => loadLift(id, exerciseId))).map((p) => ({ ...p, sets: outsideWeeks(p.sets, p.deloads) })),
+    [key, exerciseId],
+  )
   if (!people) return null
   if (people.length < 2) return <p className="muted">Pick at least two people to compare, up to {MAX_COMPARED}.</p>
 
@@ -188,7 +157,7 @@ export function ExerciseCompare(props: { exerciseId: string; slots: Slots; from:
       {lines.length > 0 && (
         <section className="card">
           <LineChart
-            label={`${nameOf(exerciseId)}: ${useE1rm ? 'e1RM' : 'top set'} for ${lines.map((l) => l.person.profile.name).join(', ')}`}
+            label={`${exerciseName(exerciseId)}: ${useE1rm ? 'e1RM' : 'top set'} for ${lines.map((l) => l.person.profile.name).join(', ')}`}
             from={props.from}
             to={props.to}
             series={lines.map(({ person, points }) => ({

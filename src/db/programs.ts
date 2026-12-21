@@ -1,6 +1,7 @@
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { findDay } from '../engine/deload.ts'
+import { isExtraDay } from '../engine/extra.ts'
 import {
   resolveProgram,
   slotTmId,
@@ -14,12 +15,11 @@ import {
   addGroup,
   cloneProgram,
   permanentSwap,
-  removeGroup,
   setOverride,
   updateMainSlot,
   type SlotFields,
 } from '../engine/programEdit.ts'
-import type { ProgressionTable } from '../engine/progression.ts'
+import { cycleStep, type ProgressionTable } from '../engine/progression.ts'
 import { db as defaultDb, newId, type ProgramRow, type TemplateRow, type WigwamDb } from './db.ts'
 import { detachFollower, loadProgram, loadTms } from './profiles.ts'
 import { activeSession } from './sessions.ts'
@@ -101,6 +101,7 @@ async function putOwnProgram(row: ProgramRow, program: Program, db: WigwamDb, no
     const pruned = Object.fromEntries(Object.entries(slots).filter(([id]) => kept.has(id)))
     await db.programs.put({ ...f, overrides: { slots: pruned }, updatedAt: now })
   }
+  await dropLostPlans([row.profileId, ...followers.map((f) => f.profileId)], db)
 }
 
 /** A follower's overrides, checked against their part of today's workout. */
@@ -113,6 +114,22 @@ async function putOverrides(row: ProgramRow, overrides: ProgramOverrides, db: Wi
     await guardToday(change, db)
   }
   await db.programs.put({ ...row, overrides, updatedAt: now })
+}
+
+/**
+ * Throws away days planned ahead that these people's programs no longer have:
+ * a switch gives every day a new id, so an old plan could never be started.
+ * Extra days aren't in any program, so their plans stay.
+ */
+async function dropLostPlans(profileIds: ReadonlyArray<string>, db: WigwamDb): Promise<void> {
+  for (const profileId of profileIds) {
+    const program = await loadProgram(profileId, db)
+    await db.entries
+      .where('profileId')
+      .equals(profileId)
+      .filter((e) => e.status === 'planned' && !isExtraDay(e.dayId) && !findDay(program, e.dayId))
+      .delete()
+  }
 }
 
 const programTables = (db: WigwamDb) => [db.programs, db.profiles, db.sessions, db.entries, db.sets]
@@ -133,29 +150,6 @@ export async function editProgram(
     if (row?.followsProfileId) throw new Error('This profile follows someone else. Unfollow first, or change single lifts.')
     if (!row?.program) throw new Error('That profile has no program.')
     await putOwnProgram(row, change(row.program), db, now)
-  })
-}
-
-/** Replaces a profile's own program outright. */
-export async function saveProgram(
-  profileId: string,
-  program: Program,
-  db: WigwamDb = defaultDb,
-  now = Date.now(),
-): Promise<void> {
-  await editProgram(profileId, () => program, db, now)
-}
-
-export async function saveOverrides(
-  profileId: string,
-  overrides: ProgramOverrides,
-  db: WigwamDb = defaultDb,
-  now = Date.now(),
-): Promise<void> {
-  await db.transaction('rw', programTables(db), async () => {
-    const row = await db.programs.get(profileId)
-    if (!row?.followsProfileId) throw new Error("This profile doesn't follow anyone.")
-    await putOverrides(row, overrides, db, now)
   })
 }
 
@@ -198,6 +192,7 @@ export async function applyProgram(
     await guardNotTraining([profileId, ...followers.map((f) => f.profileId)], db)
     await db.programs.put({ profileId, program: cloneProgram(source, name, newId), updatedAt: now })
     for (const f of followers) await db.programs.put({ ...f, overrides: { slots: {} }, updatedAt: now })
+    await dropLostPlans([profileId, ...followers.map((f) => f.profileId)], db)
   })
 }
 
@@ -215,6 +210,7 @@ export async function followProfile(
     if ((await followersOf(profileId, db)).length) throw new Error('Others follow this profile. They need to unfollow first.')
     await guardNotTraining([profileId], db)
     await db.programs.put({ profileId, followsProfileId: leaderId, overrides: { slots: {} }, updatedAt: now })
+    await dropLostPlans([profileId], db)
   })
 }
 
@@ -279,11 +275,6 @@ export async function saveAccessoryGroup(
   return id
 }
 
-export async function removeAccessoryGroup(profileId: string, groupId: string, db: WigwamDb = defaultDb): Promise<void> {
-  const owner = (await db.programs.get(profileId))?.followsProfileId ?? profileId
-  await editProgram(owner, (p) => removeGroup(p, groupId), db)
-}
-
 export async function setProgressionTable(
   profileId: string,
   exerciseId: string,
@@ -297,6 +288,23 @@ export async function setProgressionTable(
     if (table) tables[exerciseId] = table
     else delete tables[exerciseId]
     await db.profiles.update(profileId, { progressionTables: tables })
+  })
+}
+
+/** What a finished 5/3/1 cycle adds to one lift's TM. Undefined goes back to the usual step. */
+export async function setCycleStep(
+  profileId: string,
+  exerciseId: string,
+  lb: number | undefined,
+  db: WigwamDb = defaultDb,
+): Promise<void> {
+  await db.transaction('rw', db.profiles, async () => {
+    const profile = await db.profiles.get(profileId)
+    if (!profile) return
+    const steps = { ...profile.cycleSteps }
+    if (lb === undefined || lb === cycleStep(findExercise(exerciseId)?.region ?? 'upper')) delete steps[exerciseId]
+    else steps[exerciseId] = Math.max(0, lb)
+    await db.profiles.update(profileId, { cycleSteps: steps })
   })
 }
 

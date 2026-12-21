@@ -1,15 +1,16 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { useParams, useSearchParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
-import { db } from '../../db/db.ts'
-import { loadDeloadWeekIds } from '../../db/weeks.ts'
-import { bests, e1rmPrs, e1rmSeries, outsideWeeks, rangeStart, repMaxes, tmSteps, type Range } from '../../engine/metrics.ts'
+import { loadProfiles } from '../../db/profiles.ts'
+import { loadLift } from '../../db/progress.ts'
+import { bests, e1rmPrs, e1rmSeries, outsideWeeks, rangeStart, repMaxes, tmSteps, weeklyWork, type Range } from '../../engine/metrics.ts'
 import { LineChart, type ChartSeries } from '../charts/LineChart.tsx'
+import { WeekColumns } from '../charts/VolumeCharts.tsx'
 import { compared, formatSlots, MAX_COMPARED, parseSlots, toggleSlot } from '../compare.ts'
 import { BackLink, Segmented } from '../components/forms.tsx'
 import { formatDate } from '../format.ts'
 import { COMPARE_COLORS, ExerciseCompare } from './ProgressCompare.tsx'
+import { useLive } from '../hooks.ts'
 
 const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
   { value: '3M', label: '3M' },
@@ -24,24 +25,14 @@ export function ExerciseDetail() {
   const [range, setRange] = useState<Range>('All')
   const [params, setParams] = useSearchParams()
   const slots = params.has('c') ? parseSlots(params.get('c')) : undefined
-  const everyone = useLiveQuery(
-    async () => (await db.profiles.toArray()).filter((p) => !p.archived).sort((a, b) => a.createdAt - b.createdAt),
-    [],
-  )
-  const data = useLiveQuery(async () => {
-    const profile = await db.profiles.get(profileId)
-    const sets = (await db.sets.where('[profileId+exerciseId]').equals([profileId, exerciseId]).toArray()).filter(
-      (s) => !s.warmup,
-    )
-    const tmHistory = await db.trainingMaxes.where('[profileId+exerciseId]').equals([profileId, exerciseId]).toArray()
-    return { profile, sets, tmHistory, deloads: await loadDeloadWeekIds(profileId) }
-  }, [profileId, exerciseId])
-  if (!data) return null
-  const { profile, sets } = data
+  const everyone = useLive(() => loadProfiles(), [])
+  const lift = useLive(async () => ({ found: await loadLift(profileId, exerciseId) }), [profileId, exerciseId])
+  if (!lift) return null
+  const data = lift.found
   const exercise = findExercise(exerciseId)
   const name = exercise?.name ?? exerciseId
   const back = `/progress?p=${profileId}`
-  if (!profile) {
+  if (!data) {
     return (
       <>
         <BackLink to="/progress" label="Progress" />
@@ -50,6 +41,7 @@ export function ExerciseDetail() {
     )
   }
 
+  const { profile, sets } = data
   const now = Date.now()
   const modes =
     everyone && everyone.length > 1 ? (
@@ -106,7 +98,7 @@ export function ExerciseDetail() {
 
   const timed = exercise?.unit === 'seconds'
   // Deload weeks are light on purpose: off the lines, so they don't read as a drop.
-  const strength = outsideWeeks(sets, data.deloads ?? new Set())
+  const strength = outsideWeeks(sets, data.deloads)
   const series = e1rmSeries(strength, exerciseId)
   const steps = tmSteps(data.tmHistory, exerciseId)
   const prs = e1rmPrs(series)
@@ -128,6 +120,10 @@ export function ExerciseDetail() {
         { name: 'e1RM', color: 'var(--chart-1)', dots: true, points: series.map((p) => ({ x: p.at, y: p.e1rm, key: p.setId })) },
       ]
     : [{ name: 'Top set', color: 'var(--chart-1)', dots: true, points: tops.map((t) => ({ x: t.at, y: t.weight, key: t.sessionId })) }]
+
+  // Pounds say nothing about bodyweight work with no bodyweight logged, so reps stand in.
+  const work = weeklyWork(sets, data.weeks, data.load)
+  const inLb = work.some((w) => w.lb > 0)
 
   return (
     <>
@@ -170,6 +166,18 @@ export function ExerciseDetail() {
               }}
             />
           </section>
+
+          {!timed && work.some((w) => w.reps > 0) && (
+            <section className="card">
+              <h2>{inLb ? 'Weight moved each week' : 'Reps each week'}</h2>
+              <WeekColumns
+                label={`${name}: ${inLb ? 'pounds moved' : 'reps'} in each of the last ${work.length} weeks`}
+                unit={inLb ? 'lb' : 'reps'}
+                format={(n) => Math.round(n).toLocaleString()}
+                weeks={work.map((w) => ({ number: w.number, value: inLb ? w.lb : w.reps, deload: w.deload }))}
+              />
+            </section>
+          )}
 
           <section className="card">
             <h2>Bests</h2>
@@ -219,11 +227,21 @@ export function ExerciseDetail() {
             <h2>History</h2>
             <ul className="list">
               {[...tops].reverse().map((t) => (
-                <li key={t.sessionId} className="row history-row">
-                  <span className="muted small history-date">{formatDate(t.at)}</span>
-                  <span className="grow small mono">
-                    {t.list.map((s) => `${s.weight}×${s.reps}${timed ? 's' : ''}`).join(' · ')}
-                  </span>
+                <li key={t.sessionId}>
+                  <Link to={`/sessions/${t.sessionId}`} className="list-row history-row">
+                    <span className="muted small history-date">{formatDate(t.at)}</span>
+                    <span className="grow small mono facts-line">
+                      {t.list.map((s) => (
+                        <span key={s.id}>
+                          {s.weight}×{s.reps}
+                          {timed ? 's' : ''}
+                        </span>
+                      ))}
+                    </span>
+                    <span className="chev" aria-hidden="true">
+                      ›
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>

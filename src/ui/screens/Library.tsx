@@ -1,24 +1,23 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { allExercises, findExercise } from '../../data/exercises.ts'
 import { allSchemes } from '../../data/schemes.ts'
-import { db, type TemplateRow } from '../../db/db.ts'
-import { deleteCustomExercise, exerciseUse } from '../../db/library.ts'
+import type { TemplateRow } from '../../db/db.ts'
+import { deleteCustomExercise, exerciseUse, loadCustomExercises } from '../../db/library.ts'
 import { deleteTemplate, loadTemplates, renameTemplate } from '../../db/programs.ts'
+import { loadCustomSchemes } from '../../db/schemes.ts'
 import { dayLabel } from '../../engine/program.ts'
 import type { PercentScheme } from '../../engine/schemes.ts'
-import { MUSCLE_LABELS, MUSCLES, type Exercise, type Muscle } from '../../engine/types.ts'
+import { MUSCLES, MUSCLE_LABELS, primaryMuscle, type Exercise } from '../../engine/types.ts'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
 import { QuickAddSheet } from '../components/QuickAddSheet.tsx'
 import { SchemeEditor, SchemeView, useCustomSchemeIds } from '../components/SchemeSheets.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { repRange, schemeSummary } from '../format.ts'
+import { useLive } from '../hooks.ts'
 
 // Settings › Exercises, Set schemes and My programs. Built-in exercises and
 // schemes ship in code and can only be looked at (or copied); the ones made
 // in the app can be changed.
-
-const primaryMuscle = (e: Exercise): Muscle => MUSCLES.find((m) => e.muscles[m] === 1) ?? 'abs'
 
 const muscleList = (e: Exercise, weight: 1 | 0.5) =>
   MUSCLES.filter((m) => e.muscles[m] === weight)
@@ -26,7 +25,7 @@ const muscleList = (e: Exercise, weight: 1 | 0.5) =>
     .join(', ')
 
 export function ExerciseLibrary() {
-  const custom = useLiveQuery(async () => new Set(await db.exercises.toCollection().primaryKeys()), [])
+  const custom = useLive(async () => new Set((await loadCustomExercises()).map((e) => e.id)), [])
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<Exercise | 'new'>()
   if (!custom) return null
@@ -114,7 +113,7 @@ function ExerciseView({ exercise, onClose }: { exercise: Exercise; onClose: () =
 function CustomExerciseSheet({ exercise, onClose }: { exercise: Exercise; onClose: () => void }) {
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string>()
-  const use = useLiveQuery(() => exerciseUse(exercise.id), [exercise.id])
+  const use = useLive(() => exerciseUse(exercise.id), [exercise.id])
   // The library's copy, so a save shows straight away.
   const current = findExercise(exercise.id) ?? exercise
 
@@ -150,7 +149,7 @@ function CustomExerciseSheet({ exercise, onClose }: { exercise: Exercise; onClos
 export function SchemeLibrary() {
   const custom = useCustomSchemeIds()
   // The registry is kept in step by App; this just re-renders when it changes.
-  useLiveQuery(() => db.schemes.count(), [])
+  useLive(() => loadCustomSchemes(), [])
   const [open, setOpen] = useState<{ view?: PercentScheme; editing?: PercentScheme; from?: PercentScheme; blank?: true }>()
   const percents = allSchemes().filter((s): s is PercentScheme => s.kind === 'percent')
   const builtIn = percents.filter((s) => !custom.has(s.id))
@@ -203,7 +202,7 @@ export function SchemeLibrary() {
 }
 
 export function ProgramLibrary() {
-  const templates = useLiveQuery(() => loadTemplates(), [])
+  const templates = useLive(() => loadTemplates(), [])
   if (!templates) return null
   return (
     <>

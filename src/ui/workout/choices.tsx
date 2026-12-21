@@ -1,12 +1,11 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { findExercise } from '../../data/exercises.ts'
+import { exerciseName, findExercise } from '../../data/exercises.ts'
 import { deleteSavedDay, loadSavedDays } from '../../db/savedDays.ts'
 import { rankGroups } from '../../engine/groups.ts'
 import { focusMuscles, type AccessoryGroup } from '../../engine/program.ts'
 import { MUSCLE_LABELS } from '../../engine/types.ts'
 import { ConfirmButton } from '../components/forms.tsx'
-import { exerciseName } from './text.ts'
 import type { View } from './view.ts'
+import { useLive } from '../hooks.ts'
 
 /** The day's accessory groups, best first (see `rankGroups`): one tap adds a whole group. */
 export function GroupChoices({ view, onApply }: { view: View; onApply: (group: AccessoryGroup) => void }) {
@@ -39,7 +38,7 @@ export function GroupChoices({ view, onApply }: { view: View; onApply: (group: A
 
 /** Extra days saved before, to fill an empty one with. */
 export function SavedDayChoices({ onApply }: { onApply: (id: string) => void }) {
-  const saved = useLiveQuery(() => loadSavedDays(), [])
+  const saved = useLive(() => loadSavedDays(), [])
   if (!saved?.length) return null
   return (
     <div className="group-choices">

@@ -1,4 +1,4 @@
-import type { SchemeLookup } from './schemes.ts'
+import type { PercentScheme, SchemeLookup } from './schemes.ts'
 import type { ExerciseLookup, Muscle } from './types.ts'
 
 export type Tier = 'T1' | 'T2' | 'T3'
@@ -118,38 +118,42 @@ export function dayLabel(day: ProgramDay, lookup: ExerciseLookup): string {
   return names.length ? `${day.name}: ${names.join('/')}` : day.name
 }
 
-/**
- * The TMs a program needs, in the order they first come up. Rep-range
- * slots (the heavy row) run off a working weight instead, so they don't
- * appear; neither do T2s that borrow another lift's TM.
- */
-export function requiredTms(program: Program, schemes: SchemeLookup): string[] {
-  const ids: string[] = []
-  for (const day of program.days) {
-    for (const slot of day.mains) {
-      if (schemes(slot.schemeId)?.kind !== 'percent') continue
-      const id = slotTmId(slot)
-      if (!ids.includes(id)) ids.push(id)
-    }
+/** The TMs of the percentage slots `keep` wants, in the order they first come up. */
+function tmsWhere(program: Program, schemes: SchemeLookup, keep: (scheme: PercentScheme) => boolean): string[] {
+  const ids = new Set<string>()
+  for (const slot of program.days.flatMap((d) => d.mains)) {
+    const scheme = schemes(slot.schemeId)
+    if (scheme?.kind === 'percent' && keep(scheme)) ids.add(slotTmId(slot))
   }
-  return ids
+  return [...ids]
 }
 
 /**
- * The TMs a program moves at Start Week: those with a ★ set on them
- * somewhere. A TM only ever borrowed by other slots isn't one of them.
+ * The TMs a program needs. Rep-range slots (the heavy row) run off a
+ * working weight instead, so they don't appear; neither do T2s that borrow
+ * another lift's TM.
+ */
+export function requiredTms(program: Program, schemes: SchemeLookup): string[] {
+  return tmsWhere(program, schemes, () => true)
+}
+
+/**
+ * The TMs a program moves at Start Week, whether by a ★ set or a 5/3/1
+ * cycle. A TM only ever borrowed by other slots isn't one of them.
  */
 export function progressedTms(program: Program, schemes: SchemeLookup): string[] {
-  const ids: string[] = []
-  for (const day of program.days) {
-    for (const slot of day.mains) {
-      const scheme = schemes(slot.schemeId)
-      if (scheme?.kind !== 'percent' || !scheme.sets.some((s) => s.progression)) continue
-      const id = slotTmId(slot)
-      if (!ids.includes(id)) ids.push(id)
-    }
-  }
-  return ids
+  return tmsWhere(program, schemes, (s) => s.cycle === true || s.sets.some((x) => x.progression))
+}
+
+/**
+ * Whether a day is hard on the lower back, so the day before can go easy on
+ * it: a deadlift or a heavy row, or any squat or hinge that loads it at all.
+ */
+export function hardOnBack(day: ProgramDay, lookup: ExerciseLookup): boolean {
+  return day.mains.some((m) => {
+    const e = lookup(m.exerciseId)
+    return e?.lowerBack === 'high' || (e?.region === 'lower' && e.lowerBack !== undefined)
+  })
 }
 
 /**

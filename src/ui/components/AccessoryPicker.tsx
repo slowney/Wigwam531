@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { search, suggest, type Gap, type Suggestion, type SuggestInput } from '../../engine/suggest.ts'
 import { MUSCLE_LABELS, type Muscle } from '../../engine/types.ts'
-import { Segmented } from './forms.tsx'
+import { Icon } from '../icons.tsx'
 import { Sheet } from './Sheet.tsx'
 
 const sets = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
@@ -15,10 +15,13 @@ function starsText(s: Suggestion): string {
   return s.rated ? `${s.stars}★` : 'new'
 }
 
+/** How many suggestions show before asking for the rest. */
+const FIRST = 5
+
 /**
- * Suggestions for one accessory slot: the muscles behind this week as
- * chips, exercises that help sorted by rating (or fit), and the whole
- * library one search away, with quick-add for anything that isn't in it.
+ * Suggestions for one accessory slot: the best few first, the muscles behind
+ * this week as chips to narrow them by, and the whole library one search
+ * away, with quick-add for anything that isn't in it.
  */
 export function AccessoryPicker(props: {
   title: string
@@ -36,8 +39,15 @@ export function AccessoryPicker(props: {
   const [query, setQuery] = useState('')
   const [focus, setFocus] = useState<Muscle>()
   const [sort, setSort] = useState<'rating' | 'fit'>('rating')
+  const [all, setAll] = useState(false)
   const q = query.trim()
   const results = q ? search({ ...props.base, sort }, q) : suggest({ ...props.base, only: focus, sort })
+  // A search is already narrowed down, so it shows everything it finds.
+  const shown = q || all ? results : results.slice(0, FIRST)
+  const pickMuscle = (muscle: Muscle | undefined) => {
+    setFocus(muscle)
+    setAll(false)
+  }
   const exact = q && results.some((s) => s.exercise.name.toLowerCase() === q.toLowerCase())
 
   return (
@@ -50,14 +60,22 @@ export function AccessoryPicker(props: {
         onChange={(e) => setQuery(e.target.value)}
       />
       {!q && props.base.gaps.length > 0 && (
-        <>
-          <div className="chips gap-chips" role="radiogroup" aria-label="Behind this week">
+        <div className="chips chips-line">
+          <button
+            type="button"
+            className="chip chip-sort"
+            aria-label={`Sorted by ${sort === 'rating' ? 'your ratings' : 'best fit'}. Tap to change.`}
+            onClick={() => setSort(sort === 'rating' ? 'fit' : 'rating')}
+          >
+            <Icon name="swap" /> {sort === 'rating' ? 'Your ratings' : 'Best fit'}
+          </button>
+          <div className="chips-group" role="radiogroup" aria-label="Behind this week">
             <button
               type="button"
               role="radio"
               aria-checked={focus === undefined}
               className={focus === undefined ? 'chip chip-on' : 'chip'}
-              onClick={() => setFocus(undefined)}
+              onClick={() => pickMuscle(undefined)}
             >
               All behind
             </button>
@@ -68,30 +86,15 @@ export function AccessoryPicker(props: {
                 role="radio"
                 aria-checked={focus === g.muscle}
                 className={`chip${focus === g.muscle ? ' chip-on' : ''}${g.focused ? ' chip-focus' : ''}${g.fitsDay ? '' : ' chip-offday'}`}
-                onClick={() => setFocus(focus === g.muscle ? undefined : g.muscle)}
+                onClick={() => pickMuscle(focus === g.muscle ? undefined : g.muscle)}
               >
                 {gapText(g)}
               </button>
             ))}
           </div>
-          <Segmented
-            label="Sort by"
-            value={sort}
-            onChange={setSort}
-            options={[
-              { value: 'rating', label: 'Your ratings' },
-              { value: 'fit', label: 'Best fit' },
-            ]}
-          />
-        </>
+        </div>
       )}
       {props.footer}
-
-      {!q && (
-        <button type="button" className="btn btn-quiet add-new" onClick={() => props.onAdd('')}>
-          + New exercise
-        </button>
-      )}
       {q && !exact && (
         <button type="button" className="btn btn-quiet add-new" onClick={() => props.onAdd(q)}>
           + Add “{q}” as a new exercise
@@ -99,7 +102,7 @@ export function AccessoryPicker(props: {
       )}
 
       <div className="picker-list">
-        {results.map((s) => {
+        {shown.map((s) => {
           const last = props.lastTime(s.exercise.id)
           const backNote = props.backDayNext && s.exercise.lowerBack ? `Lower back · ${props.backDayNext} next` : undefined
           return (
@@ -131,6 +134,16 @@ export function AccessoryPicker(props: {
           </p>
         )}
       </div>
+      {shown.length < results.length && (
+        <button type="button" className="btn btn-quiet add-new" onClick={() => setAll(true)}>
+          Show all {results.length}
+        </button>
+      )}
+      {!q && (
+        <button type="button" className="btn btn-quiet add-new" onClick={() => props.onAdd('')}>
+          + New exercise
+        </button>
+      )}
     </Sheet>
   )
 }

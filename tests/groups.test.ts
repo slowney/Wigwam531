@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { findExercise } from '../src/data/exercises.ts'
 import { NSUNS_4DAY } from '../src/data/presets.ts'
 import { loadProgram } from '../src/db/profiles.ts'
-import { removeAccessoryGroup, saveAccessoryGroup } from '../src/db/programs.ts'
+import { editProgram, saveAccessoryGroup } from '../src/db/programs.ts'
+import { removeGroup } from '../src/engine/programEdit.ts'
 import { addAccessory, applyAccessoryGroup } from '../src/db/accessories.ts'
 import { rateEntry, startSession } from '../src/db/sessions.ts'
 import { rankGroups } from '../src/engine/groups.ts'
@@ -89,7 +90,7 @@ describe('accessory groups in a workout', () => {
     const rated = (await db.entries.get(mine.id))!
     expect(rankGroups([group], [rated], [], findExercise)[0]!.rating).toBe(5)
 
-    await removeAccessoryGroup(partner, group.id, db)
+    await editProgram(lead, (p) => removeGroup(p, group.id), db)
     expect((await loadProgram(lead, db))!.days[0]!.groups).toEqual([])
   })
 })

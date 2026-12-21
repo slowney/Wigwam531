@@ -1,0 +1,168 @@
+import { exerciseName, findExercise, shortName } from '../data/exercises.ts'
+import { findScheme } from '../data/schemes.ts'
+import { findDay } from '../engine/deload.ts'
+import { isExtraDay } from '../engine/extra.ts'
+import { loadOf, type LoadOf } from '../engine/metrics.ts'
+import { dayLabel, type Program } from '../engine/program.ts'
+import { cycleResults, type CycleState } from '../engine/progression.ts'
+import { deloadWeekIds } from '../engine/session.ts'
+import type { Rating } from '../engine/types.ts'
+import { liveWeeks } from '../engine/week.ts'
+import { db as defaultDb, type EntryRow, type ProfileRow, type SessionRow, type SetRow, type WeekRow, type WigwamDb } from './db.ts'
+import { loadRatings } from './library.ts'
+import { loadProgram } from './profiles.ts'
+import { programFor } from './weeks.ts'
+
+// Workouts that are over: what they're called, the summary of one, and the
+// list of them all.
+
+/**
+ * What a finished workout is called. Its name is kept when it's finished,
+ * since the program can be switched or the day renamed afterwards. One from
+ * before names were kept uses the day as it is now, or else the lifts done.
+ */
+export function workoutName(
+  entry: Pick<EntryRow, 'dayId' | 'extra' | 'label'>,
+  program: Program | undefined,
+  mainLifts: ReadonlyArray<string>,
+): string {
+  if (!isExtraDay(entry.dayId) && entry.label) return entry.label
+  const day = findDay(program, entry.dayId, entry.extra?.name)
+  if (day) return dayLabel(day, findExercise)
+  return [...new Set(mainLifts.map(shortName))].join('/') || 'Workout'
+}
+
+const mainLiftsOf = (sets: ReadonlyArray<SetRow>) =>
+  sets.filter((s) => s.role === 'main' && !s.warmup).sort((a, b) => a.at - b.at).map((s) => s.exerciseId)
+
+/** Gives workouts finished before names were kept the name their day has now, before a change can take it away. */
+export async function keepWorkoutNames(db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.entries, db.programs, db.weeks], async () => {
+    const programs = new Map<string, Program | undefined>()
+    const nameless = await db.entries
+      .filter((e) => (e.status === 'done' || e.status === 'empty') && e.label === undefined && !isExtraDay(e.dayId))
+      .toArray()
+    for (const entry of nameless) {
+      if (!programs.has(entry.profileId)) programs.set(entry.profileId, await loadProgram(entry.profileId, db))
+      const program = programs.get(entry.profileId)
+      const day = findDay(program && programFor(program, await db.weeks.get(entry.weekId)), entry.dayId)
+      if (day) await db.entries.update(entry.id, { label: dayLabel(day, findExercise) })
+    }
+  })
+}
+
+export interface PastPerson {
+  entry: EntryRow
+  profile: ProfileRow
+  name: string
+  week?: WeekRow
+  /** Everything they've ever logged. */
+  history: SetRow[]
+  deloads: ReadonlySet<string>
+  ratings: Map<string, Rating>
+  /** The last earlier workout on the same day, by session id, for comparison. */
+  lastTime?: string
+  /** How this week left each TM a 5/3/1 cycle runs. */
+  cycles: Record<string, CycleState>
+  /** What a set of theirs counts as in weight moved. */
+  load: LoadOf
+}
+
+/** One finished workout, person by person. */
+export async function loadPastWorkout(
+  sessionId: string,
+  db: WigwamDb = defaultDb,
+): Promise<{ session?: SessionRow; people: PastPerson[] }> {
+  const session = await db.sessions.get(sessionId)
+  if (!session) return { people: [] }
+  const entries = await db.entries.where('sessionId').equals(sessionId).toArray()
+  const people: PastPerson[] = []
+  for (const profileId of session.participants) {
+    const entry = entries.find((e) => e.profileId === profileId)
+    const profile = await db.profiles.get(profileId)
+    if (!entry || !profile) continue
+    let lastTime: string | undefined
+    let lastAt = -Infinity
+    for (const other of await db.entries.where('profileId').equals(profileId).toArray()) {
+      // Each extra day has its own id; the same saved day is what makes two alike.
+      const alike = entry.extra?.savedId ? other.extra?.savedId === entry.extra.savedId : other.dayId === entry.dayId
+      if (!alike || other.status !== 'done' || other.sessionId === sessionId) continue
+      const at = (await db.sessions.get(other.sessionId))?.startedAt ?? -Infinity
+      if (at < session.startedAt && at > lastAt) [lastTime, lastAt] = [other.sessionId, at]
+    }
+    const program = await loadProgram(profileId, db)
+    const weeks = await db.weeks.where('profileId').equals(profileId).toArray()
+    const week = weeks.find((w) => w.id === entry.weekId)
+    const history = await db.sets.where('profileId').equals(profileId).toArray()
+    const written = program && programFor(program, week)
+    people.push({
+      entry,
+      profile,
+      name: workoutName(entry, written, mainLiftsOf(history.filter((s) => s.sessionId === sessionId))),
+      week,
+      history,
+      deloads: deloadWeekIds(weeks),
+      ratings: await loadRatings(profileId, db),
+      lastTime,
+      cycles:
+        program && week?.type === 'normal' && week.restartedAt === undefined
+          ? cycleResults(program, findScheme, liveWeeks(weeks), week, history)
+          : {},
+      load: loadOf(await db.bodyweights.where('profileId').equals(profileId).toArray(), findExercise),
+    })
+  }
+  return { session, people }
+}
+
+export interface PastWorkout {
+  session: SessionRow
+  people: Array<{ id: string; name: string; color: string; day: string; empty: boolean }>
+}
+
+/** A person's finished workouts, newest first: the latest `limit` of them, and how many there are. */
+export async function loadPastWorkouts(
+  profileId: string,
+  limit: number,
+  db: WigwamDb = defaultDb,
+): Promise<{ rows: PastWorkout[]; total: number }> {
+  const sessions = (await db.sessions.where('status').equals('done').toArray())
+    .filter((s) => s.participants.includes(profileId))
+    .sort((a, b) => b.startedAt - a.startedAt)
+  const profiles = new Map((await db.profiles.toArray()).map((p) => [p.id, p]))
+  const programs = new Map<string, Program | undefined>()
+  const rows: PastWorkout[] = []
+  for (const session of sessions.slice(0, limit)) {
+    const people = []
+    for (const entry of await db.entries.where('sessionId').equals(session.id).toArray()) {
+      if (!programs.has(entry.profileId)) programs.set(entry.profileId, await loadProgram(entry.profileId, db))
+      const lifts = entry.label ? [] : mainLiftsOf(await db.sets.where('entryId').equals(entry.id).toArray())
+      const profile = profiles.get(entry.profileId)
+      people.push({
+        id: entry.id,
+        name: profile?.name ?? 'Someone',
+        color: profile?.color ?? 'var(--muted)',
+        day: workoutName(entry, programs.get(entry.profileId), lifts),
+        empty: entry.status === 'empty',
+      })
+    }
+    rows.push({ session, people })
+  }
+  return { rows, total: sessions.length }
+}
+
+/** One workout's sets, exercise by exercise in the order they were done, to look over or put right. */
+export function setsByExercise(sets: ReadonlyArray<SetRow>): Array<{ exerciseId: string; name: string; sets: SetRow[] }> {
+  const groups = new Map<string, SetRow[]>()
+  for (const s of [...sets].filter((x) => !x.warmup).sort((a, b) => a.at - b.at)) {
+    // By slot, so a lift done twice in a day (5/3/1, then BBB) stays in two lists.
+    const key = `${s.slotId}:${s.exerciseId}`
+    const list = groups.get(key)
+    if (list) list.push(s)
+    else groups.set(key, [s])
+  }
+  return [...groups.values()].map((list) => ({
+    exerciseId: list[0]!.exerciseId,
+    name: exerciseName(list[0]!.exerciseId),
+    sets: [...list].sort((a, b) => a.index - b.index),
+  }))
+}

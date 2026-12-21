@@ -1,6 +1,7 @@
 // Turns a program plus the current TMs into every prescribed set. Nothing
 // here is ever saved: the plan is recalculated each time it's shown, which
 // is what lets an edit to the program or a TM land mid-week.
+import { DEFAULT_WARMUPS, type WarmupPlan } from './defaults.ts'
 import { DELOAD_ACCESSORY_SETS, deloadSets, type DeloadStyle } from './deload.ts'
 import type { MaxOutRole } from './maxout.ts'
 import { slotTmId, type AccessorySlot, type MainSlot, type Program, type ProgramDay, type Tier } from './program.ts'
@@ -81,17 +82,13 @@ export interface PlanContext {
   weeksRun?: Readonly<Record<string, number>>
   schemes: SchemeLookup
   rounding?: Rounding
+  /** The warm-ups set in Settings, for lifts that get a full one. */
+  warmups?: WarmupPlan
   /** Bar weight for an exercise. Undefined for anything not on a bar. */
   barFor?: (exerciseId: string) => number | undefined
   /** Whether the gym's plates can make this weight on this exercise's bar. */
   canLoad?: (exerciseId: string, weight: number) => boolean
 }
-
-const WARMUPS = [
-  { pct: 40, reps: 5 },
-  { pct: 50, reps: 5 },
-  { pct: 60, reps: 3 },
-]
 
 /** A warm-up this close to the first working set is just a working set. */
 const WARMUP_GAP = 10
@@ -101,10 +98,14 @@ export function warmupSets(
   firstWorking: number,
   bar: number | undefined,
   rounding: Rounding = DEFAULT_ROUNDING,
+  plan: WarmupPlan = DEFAULT_WARMUPS,
 ): PlannedSet[] {
-  const out: PlannedSet[] = []
-  if (bar !== undefined && firstWorking > bar) out.push(warmup(bar, 10))
-  return climb(out, WARMUPS, tm, firstWorking, bar, rounding)
+  return climb(barSet(bar, firstWorking, plan), plan.steps, tm, firstWorking, bar, rounding)
+}
+
+/** The empty bar, if the first working set is heavier than it. */
+export function barSet(bar: number | undefined, firstWorking: number, plan: WarmupPlan = DEFAULT_WARMUPS): PlannedSet[] {
+  return bar !== undefined && firstWorking > bar && plan.barReps > 0 ? [warmup(bar, plan.barReps)] : []
 }
 
 /** A scheme's own ramp (see PercentScheme.ramp): no empty-bar set, just its steps. */
@@ -274,7 +275,7 @@ export function planSlot(slot: MainSlot, ctx: PlanContext): PlannedSlot {
     first === undefined
       ? []
       : slot.warmups
-        ? warmupSets(tm, first, bar, rounding)
+        ? warmupSets(tm, first, bar, rounding, ctx.warmups)
         : ramp?.length
           ? rampSets(ramp, tm, first, bar, rounding)
           : []

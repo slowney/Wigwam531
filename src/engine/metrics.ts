@@ -185,12 +185,57 @@ export function rangeStart(range: Range, now: number): number {
   return range === 'All' ? -Infinity : now - RANGE_DAYS[range] * DAY
 }
 
+/** The pounds one rep of a logged set moves. */
+export type LoadOf = (set: { exerciseId: string; weight: number; at: number }) => number
+
 /**
- * Weight moved: weight × reps over working sets. Bodyweight work logs its
- * added weight, so only that counts.
+ * What a rep moves, which isn't always the number logged. Dumbbells are
+ * logged by the one in each hand, so a rep moves both (one-arm work does its
+ * reps on each side, which comes to the same). Pull-ups and the like move
+ * the lifter too, at their bodyweight on the day. Timed holds move nothing.
  */
-export function tonnage(sets: ReadonlyArray<{ weight: number; reps: number; warmup: boolean }>): number {
-  return sets.reduce((sum, s) => (s.warmup ? sum : sum + s.weight * s.reps), 0)
+export function loadOf(bodyweights: ReadonlyArray<{ lb: number; at: number }>, lookup: ExerciseLookup): LoadOf {
+  const log = [...bodyweights].sort((a, b) => a.at - b.at)
+  // Before the first weigh-in, that first one is the best guess there is.
+  const bodyweightAt = (at: number) => (log.filter((b) => b.at <= at).at(-1) ?? log[0])?.lb ?? 0
+  return ({ exerciseId, weight, at }) => {
+    const e = lookup(exerciseId)
+    if (e?.unit === 'seconds') return 0
+    if (e?.load === 'dumbbell') return e.oneDumbbell ? weight : weight * 2
+    return e?.bodyShare ? weight + e.bodyShare * bodyweightAt(at) : weight
+  }
+}
+
+/** Weight moved: what each rep moves × reps, over working sets. */
+export function tonnage(
+  sets: ReadonlyArray<{ exerciseId: string; weight: number; reps: number; warmup: boolean; at: number }>,
+  load: LoadOf,
+): number {
+  return sets.reduce((sum, s) => (s.warmup ? sum : sum + load(s) * s.reps), 0)
+}
+
+export interface WeekWork {
+  number: number
+  deload: boolean
+  /** Pounds moved, and reps for work where that says nothing. */
+  lb: number
+  reps: number
+}
+
+/** One exercise's work in each of the last `count` weeks, oldest first. Weeks without it show as nothing done. */
+export function weeklyWork(
+  sets: ReadonlyArray<{ exerciseId: string; weekId: string; weight: number; reps: number; warmup: boolean; at: number }>,
+  weeks: ReadonlyArray<{ id: string; number: number; type?: string }>,
+  load: LoadOf,
+  count = 8,
+): WeekWork[] {
+  return [...weeks]
+    .sort((a, b) => a.number - b.number)
+    .slice(-count)
+    .map((w) => {
+      const done = sets.filter((s) => s.weekId === w.id && !s.warmup)
+      return { number: w.number, deload: w.type === 'deload', lb: tonnage(done, load), reps: done.reduce((n, s) => n + s.reps, 0) }
+    })
 }
 
 /** A change as a fraction of what it was: 0.06 for 6% more. Undefined with nothing to compare. */
@@ -227,6 +272,7 @@ export function workoutStats(args: {
   /** Everything logged before today. */
   earlier: ReadonlyArray<MetricSet>
   mainLifts: ReadonlyArray<string>
+  load: LoadOf
 }): WorkoutStats {
   const working = args.today.filter((s) => !s.warmup)
   const lifts: LiftChange[] = []
@@ -239,10 +285,10 @@ export function workoutStats(args: {
     lifts.push({ exerciseId: id, e1rm, before: last })
   }
   return {
-    tonnage: tonnage(working),
+    tonnage: tonnage(working, args.load),
     sets: working.length,
     reps: working.reduce((sum, s) => sum + s.reps, 0),
-    lastTime: args.lastTime ? tonnage(args.lastTime) : undefined,
+    lastTime: args.lastTime ? tonnage(args.lastTime, args.load) : undefined,
     lifts,
   }
 }
@@ -267,6 +313,7 @@ export function weekRecap(args: {
   targets: Readonly<Record<string, number>>
   lookup: ExerciseLookup
   mainLifts: ReadonlyArray<string>
+  load: LoadOf
 }): WeekRecap {
   const volume = loggedVolume(args.week, args.lookup) as Record<string, number | undefined>
   const muscles = Object.entries(args.targets).filter(([, target]) => target > 0)
@@ -277,8 +324,8 @@ export function weekRecap(args: {
     lifts.push({ exerciseId: id, e1rm, before: args.previousWeek && bestE1rm(args.previousWeek, id) })
   }
   return {
-    tonnage: tonnage(args.week),
-    lastWeek: args.previousWeek ? tonnage(args.previousWeek) : undefined,
+    tonnage: tonnage(args.week, args.load),
+    lastWeek: args.previousWeek ? tonnage(args.previousWeek, args.load) : undefined,
     prs: args.prs,
     musclesOnTarget: muscles.filter(([m, target]) => (volume[m] ?? 0) >= target).length,
     musclesWithTarget: muscles.length,

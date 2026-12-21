@@ -3,6 +3,10 @@ import type { Exercise } from '../engine/types.ts'
 // The starting accessory library, limited to what the garage can do.
 // IDs are permanent once shipped: logged sets point at them.
 //
+// oneDumbbell and bodyShare only matter for "lb moved" (see loadOf). The
+// shares are the usual estimates: about 65% of bodyweight on a push-up, all
+// of it on a pull-up or dip. Core work and bridges get none.
+//
 // Muscles: 1 = primary mover, 0.5 = secondary. Calls lean conservative,
 // since a generous 0.5 makes a muscle look covered when it isn't.
 
@@ -28,9 +32,9 @@ const CHEST: Exercise[] = [
   a({ id: 'low-to-high-cable-fly', name: 'Low-to-high cable fly', load: 'cable', equipment: ['cable'],
     pattern: 'isolation', muscles: { chest: 1, frontDelts: 0.5 }, reps: MID }),
   a({ id: 'push-up', name: 'Push-up', load: 'bodyweight', equipment: [],
-    pattern: 'horizontalPush', muscles: { chest: 1, triceps: 0.5, frontDelts: 0.5 }, reps: [10, 20] }),
+    pattern: 'horizontalPush', muscles: { chest: 1, triceps: 0.5, frontDelts: 0.5 }, reps: [10, 20], bodyShare: 0.65 }),
   a({ id: 'dips', name: 'Dips', load: 'bodyweight', equipment: ['dipBars'],
-    pattern: 'verticalPush', muscles: { chest: 1, triceps: 1, frontDelts: 0.5 }, reps: STANDARD }),
+    pattern: 'verticalPush', muscles: { chest: 1, triceps: 1, frontDelts: 0.5 }, reps: STANDARD, bodyShare: 1 }),
   a({ id: 'close-grip-bench-press', name: 'Close-grip bench press', load: 'barbell', equipment: ['barbell', 'bench', 'rack'],
     pattern: 'horizontalPush', muscles: { triceps: 1, chest: 0.5, frontDelts: 0.5 }, reps: HEAVY }),
   // BBB variations (Wendler's list), so the 5 x 10 has somewhere to go.
@@ -86,9 +90,9 @@ const SHOULDERS: Exercise[] = [
 
 const BACK: Exercise[] = [
   a({ id: 'pull-up', name: 'Pull-up', load: 'bodyweight', equipment: ['pullupBar'],
-    pattern: 'verticalPull', muscles: { lats: 1, upperBack: 0.5, biceps: 0.5 }, reps: HEAVY }),
+    pattern: 'verticalPull', muscles: { lats: 1, upperBack: 0.5, biceps: 0.5 }, reps: HEAVY, bodyShare: 1 }),
   a({ id: 'chin-up', name: 'Chin-up', load: 'bodyweight', equipment: ['pullupBar'],
-    pattern: 'verticalPull', muscles: { lats: 1, biceps: 0.5, upperBack: 0.5 }, reps: HEAVY }),
+    pattern: 'verticalPull', muscles: { lats: 1, biceps: 0.5, upperBack: 0.5 }, reps: HEAVY, bodyShare: 1 }),
   a({ id: 'band-assisted-pull-up', name: 'Band-assisted pull-up', load: 'band', equipment: ['pullupBar', 'bands'],
     pattern: 'verticalPull', muscles: { lats: 1, upperBack: 0.5, biceps: 0.5 }, reps: HEAVY }),
   a({ id: 'lat-pulldown', name: 'Lat pulldown', load: 'cable', equipment: ['cable'],
@@ -115,7 +119,7 @@ const BACK: Exercise[] = [
     pattern: 'horizontalPull', muscles: { upperBack: 1, lats: 1, rearDelts: 0.5, lowerBack: 0.5 }, reps: HEAVY,
     lowerBack: 'high' }),
   a({ id: 'inverted-row', name: 'Inverted row', load: 'bodyweight', equipment: ['barbell', 'rack'],
-    pattern: 'horizontalPull', muscles: { upperBack: 1, lats: 0.5, rearDelts: 0.5, biceps: 0.5 }, reps: STANDARD }),
+    pattern: 'horizontalPull', muscles: { upperBack: 1, lats: 0.5, rearDelts: 0.5, biceps: 0.5 }, reps: STANDARD, bodyShare: 0.6 }),
   a({ id: 'db-shrug', name: 'DB shrug', load: 'dumbbell', equipment: ['dumbbells'],
     pattern: 'isolation', muscles: { upperBack: 1, forearms: 0.5 }, reps: MID }),
   a({ id: 'trap-bar-shrug', name: 'Trap bar shrug', load: 'trapBar', equipment: ['trapBar'],
@@ -145,18 +149,18 @@ const ARMS: Exercise[] = [
   a({ id: 'db-skull-crusher', name: 'DB skull crusher', load: 'dumbbell', equipment: ['dumbbells', 'bench'],
     pattern: 'isolation', muscles: { triceps: 1 }, reps: STANDARD }),
   a({ id: 'overhead-db-extension', name: 'Overhead DB extension', load: 'dumbbell', equipment: ['dumbbells'],
-    pattern: 'isolation', muscles: { triceps: 1 }, reps: MID, tags: ['overhead'] }),
+    pattern: 'isolation', muscles: { triceps: 1 }, reps: MID, tags: ['overhead'], oneDumbbell: true }),
   a({ id: 'db-kickback', name: 'DB kickback', load: 'dumbbell', equipment: ['dumbbells', 'bench'],
     pattern: 'isolation', muscles: { triceps: 1 }, reps: MID }),
   a({ id: 'diamond-push-up', name: 'Diamond push-up', load: 'bodyweight', equipment: [],
-    pattern: 'horizontalPush', muscles: { triceps: 1, chest: 0.5 }, reps: [10, 20] }),
+    pattern: 'horizontalPush', muscles: { triceps: 1, chest: 0.5 }, reps: [10, 20], bodyShare: 0.65 }),
   a({ id: 'bench-dip', name: 'Bench dip', load: 'bodyweight', equipment: ['bench'],
-    pattern: 'verticalPush', muscles: { triceps: 1, frontDelts: 0.5 }, reps: MID, tags: ['shoulderRisk'] }),
+    pattern: 'verticalPush', muscles: { triceps: 1, frontDelts: 0.5 }, reps: MID, tags: ['shoulderRisk'], bodyShare: 0.6 }),
 ]
 
 const LEGS: Exercise[] = [
   a({ id: 'goblet-squat', name: 'Goblet squat', load: 'dumbbell', equipment: ['dumbbells'], region: 'lower',
-    pattern: 'squat', muscles: { quads: 1, glutes: 0.5, abs: 0.5 }, reps: STANDARD }),
+    pattern: 'squat', muscles: { quads: 1, glutes: 0.5, abs: 0.5 }, reps: STANDARD, oneDumbbell: true }),
   a({ id: 'bulgarian-split-squat', name: 'Bulgarian split squat', load: 'dumbbell', equipment: ['dumbbells', 'bench'],
     region: 'lower', pattern: 'lunge', muscles: { quads: 1, glutes: 1, adductors: 0.5 }, reps: HEAVY }),
   a({ id: 'db-walking-lunge', name: 'DB walking lunge', load: 'dumbbell', equipment: ['dumbbells'], region: 'lower',
@@ -198,7 +202,7 @@ const LEGS: Exercise[] = [
   a({ id: 'barbell-hip-thrust', name: 'Barbell hip thrust', load: 'barbell', equipment: ['barbell', 'bench'],
     region: 'lower', pattern: 'hinge', muscles: { glutes: 1, hamstrings: 0.5 }, reps: STANDARD }),
   a({ id: 'db-hip-thrust', name: 'DB hip thrust', load: 'dumbbell', equipment: ['dumbbells', 'bench'], region: 'lower',
-    pattern: 'hinge', muscles: { glutes: 1, hamstrings: 0.5 }, reps: MID }),
+    pattern: 'hinge', muscles: { glutes: 1, hamstrings: 0.5 }, reps: MID, oneDumbbell: true }),
   a({ id: 'glute-bridge', name: 'Glute bridge', load: 'bodyweight', equipment: [], region: 'lower',
     pattern: 'hinge', muscles: { glutes: 1, hamstrings: 0.5 }, reps: LIGHT }),
   a({ id: 'lateral-band-walk', name: 'Lateral band walk', short: 'Band walk', load: 'band', equipment: ['bands'],

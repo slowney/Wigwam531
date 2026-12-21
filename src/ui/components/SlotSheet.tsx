@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { findExercise } from '../../data/exercises.ts'
+import { exerciseName } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import type { Tier } from '../../engine/program.ts'
 import { changeExercise, type SlotFields } from '../../engine/programEdit.ts'
@@ -19,15 +19,13 @@ const TIERS: ReadonlyArray<{ value: Tier; label: string }> = [
 // Offered as TM sources even before they have a TM: most percent work hangs off one of them.
 const BIG_FOUR = ['bench-press', 'squat', 'overhead-press', 'deadlift']
 
-const nameOf = (id: string) => findExercise(id)?.name ?? id
-
 function progressionText(scheme: Scheme | undefined, tmName: string): string {
   if (!scheme) return ''
   if (scheme.kind === 'range') {
     return `Double progression: the weight goes up once every set reaches ${scheme.reps[1]} reps.`
   }
   if (scheme.cycle) {
-    return `Moves the ${tmName} TM once a cycle: +5 (upper body) or +10 (lower) after the last wave week, if every 1+ set made its reps.`
+    return `Moves the ${tmName} TM once a cycle: +5 (upper body) or +10 (lower) after the last wave week, if every 5+, 3+ and 1+ set made its reps.`
   }
   if (scheme.waves?.length) {
     return `Changes week to week with the wave, and follows the ${tmName} TM as that moves.`
@@ -133,7 +131,7 @@ export function SlotSheet(props: {
 
   const sources = [...new Set([...BIG_FOUR, ...Object.keys(props.tms), ...(fields.tmExerciseId ? [fields.tmExerciseId] : [])])]
     .filter((id) => id !== fields.exerciseId)
-    .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+    .sort((a, b) => exerciseName(a).localeCompare(exerciseName(b)))
   const tmLabel = (id: string) => (hasTm(id) ? `TM ${props.tms[id]}` : 'no TM yet')
 
   return (
@@ -142,7 +140,7 @@ export function SlotSheet(props: {
       <div className="field">
         <span className="label">Lift</span>
         <button type="button" className="pick-row" onClick={() => setPicking('exercise')}>
-          <span className="grow">{nameOf(fields.exerciseId)}</span>
+          <span className="grow">{exerciseName(fields.exerciseId)}</span>
           <span className="muted small">Change</span>
         </button>
       </div>
@@ -182,13 +180,13 @@ export function SlotSheet(props: {
             <option value="">Its own TM ({tmLabel(fields.exerciseId)})</option>
             {sources.map((id) => (
               <option key={id} value={id}>
-                {nameOf(id)}'s TM ({tmLabel(id)})
+                {exerciseName(id)}'s TM ({tmLabel(id)})
               </option>
             ))}
           </select>
           {!hasTm(tmId) && (
             <p className="small warn-text no-margin">
-              No {nameOf(tmId)} TM yet. Set one on the profile so this lift can be planned.
+              No {exerciseName(tmId)} TM yet. Set one on the profile so this lift can be planned.
             </p>
           )}
         </div>
@@ -203,10 +201,10 @@ export function SlotSheet(props: {
                 key={id}
                 type="button"
                 className="chip"
-                aria-label={`Remove ${nameOf(id)} from the alternates`}
+                aria-label={`Remove ${exerciseName(id)} from the alternates`}
                 onClick={() => setFields({ ...fields, alternates: fields.alternates?.filter((a) => a !== id) })}
               >
-                {nameOf(id)} ×
+                {exerciseName(id)} ×
               </button>
             ))}
           </div>
@@ -229,7 +227,7 @@ export function SlotSheet(props: {
         Warm-up sets before the first working set
       </label>
 
-      <p className="muted small">{progressionText(scheme, nameOf(tmId))}</p>
+      <p className="muted small">{progressionText(scheme, exerciseName(tmId))}</p>
       {error && <p className="error">{error}</p>}
 
       <div className="actions">

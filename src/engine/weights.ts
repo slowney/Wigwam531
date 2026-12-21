@@ -81,6 +81,20 @@ export function platesPerSide(total: number, bar: number, plates: PlatePair[]): 
   return best.get(side)
 }
 
+/** Every weight from the lightest to the heaviest, which always counts even when the steps don't land on it. */
+export function weightRange(from: number, to: number, step: number): number[] {
+  if (step <= 0) return from < to ? [from, to] : [to]
+  const out: number[] = []
+  for (let w = from; w < to; w = round2(w + step)) out.push(w)
+  return [...out, to]
+}
+
+/** The other way round, for a list to be changed by its ends and its step. */
+export function rangeOf(list: ReadonlyArray<number>): { from: number; to: number; step: number } {
+  const [from = 5, second] = list
+  return { from, to: list.at(-1) ?? from, step: second === undefined ? 5 : round2(second - from) }
+}
+
 export function maxLoad(bar: number, plates: PlatePair[]): number {
   return bar + 2 * plates.reduce((sum, p) => sum + p.weight * p.pairs, 0)
 }

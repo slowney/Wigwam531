@@ -1,15 +1,15 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { db, type ProfileRow } from '../../db/db.ts'
-import { updateProfile } from '../../db/profiles.ts'
+import type { ProfileRow } from '../../db/db.ts'
+import { loadProfile, updateProfile } from '../../db/profiles.ts'
 import type { Sex } from '../../engine/metrics.ts'
 import { BackLink, ColorPicker, Segmented, TextInput } from '../components/forms.tsx'
+import { useLive } from '../hooks.ts'
 
 export function ProfileEdit() {
   const { id = '' } = useParams()
   // null, not undefined, for a missing profile: undefined means still loading.
-  const profile = useLiveQuery(async () => (await db.profiles.get(id)) ?? null, [id])
+  const profile = useLive(async () => (await loadProfile(id)) ?? null, [id])
   if (profile === undefined) return null
   if (profile === null) {
     return (

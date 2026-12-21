@@ -158,6 +158,7 @@ const SHAPES: Record<string, Shape> = {
   restrictions: shape<RestrictionRow>('restriction', 'restrictions', {
     id: text,
     profileId: text,
+    name: text,
     muscles: list,
     patterns: list,
     tags: list,

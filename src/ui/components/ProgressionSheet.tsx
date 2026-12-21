@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { findExercise } from '../../data/exercises.ts'
-import { setProgressionTable } from '../../db/programs.ts'
+import type { ProfileRow } from '../../db/db.ts'
+import { cycleStepFor, progressionTableFor } from '../../db/profiles.ts'
+import { setCycleStep, setProgressionTable } from '../../db/programs.ts'
 import { defaultTable, increaseFor, type ProgressionTable } from '../../engine/progression.ts'
 import { Stepper } from './forms.tsx'
 import { Sheet } from './Sheet.tsx'
@@ -16,42 +18,49 @@ const BRACKETS = [
 
 const steps = (table: ProgressionTable) => BRACKETS.map((b) => increaseFor(b.minReps, table))
 
-/** How much each TM goes up at Start Week, by the reps on its ★ set. Per person, per lift. */
+/**
+ * How much each TM goes up at Start Week. An nSuns lift goes by the reps on
+ * its ★ set each week; a 5/3/1 lift by one step for a finished cycle.
+ */
 export function ProgressionSheet(props: {
-  profileId: string
-  lifts: string[]
-  tables: Readonly<Record<string, ProgressionTable>>
+  profile: ProfileRow
+  /** Every lift whose TM the program moves, and which way it moves. */
+  lifts: ReadonlyArray<{ id: string; weekly: boolean; cycle: boolean }>
   onClose: () => void
 }) {
-  const [open, setOpen] = useState(props.lifts[0])
+  const { profile, lifts } = props
+  const [open, setOpen] = useState(lifts[0]?.id)
   const [error, setError] = useState<string>()
 
-  const save = (exerciseId: string, table: ProgressionTable | undefined) => {
+  const save = (work: Promise<void>) => {
     setError(undefined)
-    setProgressionTable(props.profileId, exerciseId, table).catch((e: unknown) => setError((e as Error).message))
+    work.catch((e: unknown) => setError((e as Error).message))
   }
 
   return (
     <Sheet title="TM increases" onClose={props.onClose}>
       <p className="muted small">
-        How much a TM goes up at Start Week, by the reps on its ★ set. Two weeks running at 0–1 reps still counts as a
-        stall.
+        What Start Week offers to add.
+        {lifts.some((l) => l.weekly) && ' By the reps on the ★ set: two weeks running at 0–1 still counts as a stall.'}
+        {lifts.some((l) => l.cycle) && ' For a 5/3/1 lift, once a cycle, if every 5+, 3+ and 1+ set made its reps.'}
       </p>
       {error && <p className="error">{error}</p>}
       <ul className="list">
-        {props.lifts.map((id) => {
+        {lifts.map(({ id, weekly, cycle }) => {
           const exercise = findExercise(id)
-          const usual = defaultTable(exercise?.region ?? 'upper')
-          const current = steps(props.tables[id] ?? usual)
-          const changed = props.tables[id] !== undefined
+          const usual = steps(defaultTable(exercise?.region ?? 'upper'))
+          const current = steps(progressionTableFor(profile, id))
+          const step = cycleStepFor(profile, id)
+          const changed = (weekly && profile.progressionTables?.[id] !== undefined) || (cycle && profile.cycleSteps?.[id] !== undefined)
           const isOpen = open === id
+          const now = [...(weekly ? [current.map((n) => `+${n}`).join(' / ')] : []), ...(cycle ? [`+${step} a cycle`] : [])]
           return (
             <li key={id} className="prog-lift">
               <button type="button" className="pick-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? undefined : id)}>
                 <span className="grow stack">
                   <span>{exercise?.name ?? id}</span>
                   <span className="muted small">
-                    {current.map((n) => `+${n}`).join(' / ')}
+                    {now.join(', ')}
                     {changed ? ' · changed' : ''}
                   </span>
                 </span>
@@ -62,25 +71,41 @@ export function ProgressionSheet(props: {
               {isOpen && (
                 <>
                   <div className="counts counts-spaced">
-                    {BRACKETS.map((b, i) => (
+                    {weekly &&
+                      BRACKETS.map((b, i) => (
+                        <Stepper
+                          key={b.minReps}
+                          label={b.label}
+                          value={current[i]!}
+                          max={50}
+                          step={5}
+                          format={(n) => `+${n}`}
+                          onChange={(n) => {
+                            const next = current.map((v, j) => (j === i ? n : v))
+                            const table = BRACKETS.map((x, j) => ({ minReps: x.minReps, increase: next[j]! }))
+                            save(setProgressionTable(profile.id, id, next.every((v, j) => v === usual[j]) ? undefined : table))
+                          }}
+                        />
+                      ))}
+                    {cycle && (
                       <Stepper
-                        key={b.minReps}
-                        label={b.label}
-                        value={current[i]!}
-                        min={0}
+                        label="A finished cycle"
+                        value={step}
                         max={50}
-                        step={5}
+                        step={2.5}
                         format={(n) => `+${n}`}
-                        onChange={(n) => {
-                          const next = current.map((v, j) => (j === i ? n : v))
-                          const same = next.every((v, j) => v === steps(usual)[j])
-                          save(id, same ? undefined : BRACKETS.map((x, j) => ({ minReps: x.minReps, increase: next[j]! })))
-                        }}
+                        onChange={(n) => save(setCycleStep(profile.id, id, n))}
                       />
-                    ))}
+                    )}
                   </div>
                   {changed && (
-                    <button type="button" className="btn btn-quiet btn-small" onClick={() => save(id, undefined)}>
+                    <button
+                      type="button"
+                      className="btn btn-quiet btn-small"
+                      onClick={() =>
+                        save(setProgressionTable(profile.id, id, undefined).then(() => setCycleStep(profile.id, id, undefined)))
+                      }
+                    >
                       Back to the usual
                     </button>
                   )}

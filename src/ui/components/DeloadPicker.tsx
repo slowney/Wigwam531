@@ -1,4 +1,4 @@
-import { findExercise } from '../../data/exercises.ts'
+import { shortName } from '../../data/exercises.ts'
 import { DELOAD_STYLES, deloadDayOptions, deloadGroups, type DeloadChoice, type DeloadStyle } from '../../engine/deload.ts'
 import type { Program } from '../../engine/program.ts'
 import { ChoiceList, Segmented } from './forms.tsx'
@@ -32,7 +32,7 @@ export function DeloadPicker(props: { program: Program; value: DeloadChoice; onC
 
 /** "Bench + Squat · OHP + Deadlift": what each day of the week will be. */
 function daysText(program: Program, count: number): string {
-  const lift = (id: string | undefined) => (id ? (findExercise(id)?.short ?? findExercise(id)?.name ?? id) : '?')
+  const lift = (id: string | undefined) => (id ? shortName(id) : '?')
   return deloadGroups(program.days, count)
     .map((group) => group.map((d) => lift(d.mains[0]?.exerciseId)).join(' + '))
     .join(' · ')

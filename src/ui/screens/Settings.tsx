@@ -1,10 +1,14 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { db, isPersisted } from '../../db/db.ts'
+import { isPersisted } from '../../db/db.ts'
+import { loadDefaults } from '../../db/defaults.ts'
+import { loadGym } from '../../db/gyms.ts'
+import type { Equipment } from '../../engine/types.ts'
 import { maxLoad } from '../../engine/weights.ts'
 import { BackupSection } from '../BackupSection.tsx'
 import { RepeatsSection } from '../RepeatsSection.tsx'
+import { restText } from '../format.ts'
+import { useLive } from '../hooks.ts'
 
 function isStandalone(): boolean {
   // navigator.standalone is the iOS-only flag; the media query covers the rest.
@@ -20,57 +24,66 @@ function storageLabel(persisted: boolean | undefined | null): string {
   return persisted ? 'Persistent' : 'Best effort (iOS may clear it)'
 }
 
-const span = (weights: number[]) => (weights.length ? `${weights[0]}–${weights[weights.length - 1]} lb` : 'none')
+const span = (weights: number[]) => (weights.length > 1 ? `${weights[0]}–${weights.at(-1)}` : String(weights[0]))
 
-function GymSection() {
-  const gym = useLiveQuery(() => db.gyms.get('home'), [])
-  if (!gym) return null
-  const plates = gym.plates.map((p) => (p.pairs > 1 ? `${p.weight} ×${p.pairs}` : String(p.weight))).join(', ')
+function LinkList({ links }: { links: ReadonlyArray<{ to: string; label: string; hint?: string }> }) {
   return (
-    <section className="card">
-      <h2>{gym.name} gym</h2>
-      <dl className="facts">
-        <dt>Bars</dt>
-        <dd>
-          Barbell {gym.bars.barbell}, trap bar {gym.bars.trapBar ?? '–'}, EZ bar {gym.bars.ezBar ?? '–'}
-        </dd>
-        <dt>Plate pairs</dt>
-        <dd>
-          {plates} (barbell max {maxLoad(gym.bars.barbell, gym.plates)})
-        </dd>
-        <dt>Dumbbells</dt>
-        <dd>{span(gym.dumbbells)}</dd>
-        <dt>Kettlebell</dt>
-        <dd>{span(gym.kettlebells)}</dd>
-        <dt>Cable stack</dt>
-        <dd>{gym.cableStep} lb steps</dd>
-      </dl>
-    </section>
+    <ul className="list">
+      {links.map((l) => (
+        <li key={l.to}>
+          <Link to={l.to} className="list-row">
+            <span className="grow stack">
+              <span>{l.label}</span>
+              {l.hint && <span className="muted small">{l.hint}</span>}
+            </span>
+            <span className="chev" aria-hidden="true">
+              ›
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   )
 }
 
-const LIBRARY = [
-  { to: '/settings/exercises', label: 'Exercises' },
-  { to: '/settings/schemes', label: 'Set schemes' },
-  { to: '/settings/programs', label: 'My programs' },
-]
+function GarageSection() {
+  const data = useLive(async () => ({ gym: await loadGym(), rest: (await loadDefaults()).rest }), [])
+  if (!data) return null
+  const { gym, rest } = data
+  const has = (item: Equipment) => gym.equipment.includes(item)
+  const kit = [
+    `Barbell up to ${maxLoad(gym.bars.barbell, gym.plates)} lb`,
+    ...(has('dumbbells') && gym.dumbbells.length ? [`dumbbells ${span(gym.dumbbells)}`] : []),
+    ...(has('kettlebell') && gym.kettlebells.length ? [`kettlebell ${span(gym.kettlebells)}`] : []),
+  ]
+  return (
+    <section className="card">
+      <h2>In the garage</h2>
+      <LinkList
+        links={[
+          { to: '/settings/garage', label: 'Equipment', hint: kit.join(', ') },
+          {
+            to: '/settings/workout',
+            label: 'Rest and warm-ups',
+            hint: `Rest ${restText(rest.heavy)} heavy, ${restText(rest.main)} others, ${restText(rest.accessory)} accessories`,
+          },
+        ]}
+      />
+    </section>
+  )
+}
 
 function LibrarySection() {
   return (
     <section className="card">
       <h2>Library</h2>
-      <ul className="list">
-        {LIBRARY.map((l) => (
-          <li key={l.to}>
-            <Link to={l.to} className="list-row">
-              <span className="grow">{l.label}</span>
-              <span className="chev" aria-hidden="true">
-                ›
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <LinkList
+        links={[
+          { to: '/settings/exercises', label: 'Exercises' },
+          { to: '/settings/schemes', label: 'Set schemes' },
+          { to: '/settings/programs', label: 'My programs' },
+        ]}
+      />
     </section>
   )
 }
@@ -87,8 +100,8 @@ export function Settings() {
       <h1>Settings</h1>
       <BackupSection />
       <RepeatsSection />
+      <GarageSection />
       <LibrarySection />
-      <GymSection />
       <section className="card">
         <h2>This device</h2>
         <dl className="facts">

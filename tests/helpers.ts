@@ -45,6 +45,8 @@ export interface Lifter {
   dayId: string
   /** Reps on the 1+ set. */
   star?: number
+  /** Reps on every other + set: 5/3/1's 5+, 3+ and 1+. */
+  top?: number
   /** Weight for rep-range work with nothing carried over yet. */
   startWeight?: number
   /** Added before logging; shared with this lifter's followers in the session. */
@@ -78,7 +80,8 @@ export async function doWorkout(db: WigwamDb, lifters: Lifter[], now: number): P
     const plan = await planFor(db, entry.profileId, entry.id)
     for (const slot of plan.slots) {
       for (const [index, set] of slot.sets.entries()) {
-        const reps = set.progression && lifter.star !== undefined ? lifter.star : (set.repsMax ?? set.reps)
+        const chosen = set.progression ? lifter.star : set.amrap ? lifter.top : undefined
+        const reps = chosen ?? set.repsMax ?? set.reps
         const weight = set.weight ?? lifter.startWeight ?? 45
         await logSet(setFromPlan(entry, slot, index, set, { weight, reps }), undefined, db, ++clock)
       }

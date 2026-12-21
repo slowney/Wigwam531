@@ -1,24 +1,11 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router'
-import { db, type ProfileRow, type ProgramRow } from '../../db/db.ts'
-import { restoreProfile } from '../../db/profiles.ts'
-
-export function programLabel(profileId: string, programs: ProgramRow[], profiles: ProfileRow[]): string {
-  const row = programs.find((r) => r.profileId === profileId)
-  if (!row) return ''
-  if (row.followsProfileId) {
-    return `Follows ${profiles.find((p) => p.id === row.followsProfileId)?.name ?? 'someone'}`
-  }
-  return row.program?.name ?? ''
-}
+import { loadEveryone, loadProgramLabels, restoreProfile } from '../../db/profiles.ts'
+import { useLive } from '../hooks.ts'
 
 export function Profiles() {
-  const data = useLiveQuery(async () => {
-    const profiles = (await db.profiles.toArray()).sort((a, b) => a.createdAt - b.createdAt)
-    return { profiles, programs: await db.programs.toArray() }
-  }, [])
+  const data = useLive(async () => ({ profiles: await loadEveryone(), labels: await loadProgramLabels() }), [])
   if (!data) return null
-  const { profiles, programs } = data
+  const { profiles, labels } = data
   const active = profiles.filter((p) => !p.archived)
   const archived = profiles.filter((p) => p.archived)
 
@@ -35,7 +22,7 @@ export function Profiles() {
                 <span className="dot" style={{ background: p.color }} />
                 <span className="grow stack">
                   <strong>{p.name}</strong>
-                  <span className="muted small">{programLabel(p.id, programs, profiles)}</span>
+                  <span className="muted small">{labels[p.id]}</span>
                 </span>
                 <span className="chev">›</span>
               </Link>
