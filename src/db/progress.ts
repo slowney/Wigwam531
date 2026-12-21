@@ -71,16 +71,3 @@ export async function loadLift(profileId: string, exerciseId: string, db: Wigwam
     load: loadOf(bodyweights, findExercise),
   }
 }
-
-/** Loads one thing for each person compared, keeping the place each holds, since that's their colour. */
-export async function loadCompared<T>(
-  slots: ReadonlyArray<string | undefined>,
-  load: (profileId: string) => Promise<T | undefined>,
-): Promise<Array<T & { slot: number }>> {
-  const out: Array<T & { slot: number }> = []
-  for (const [slot, id] of slots.entries()) {
-    const found = id ? await load(id) : undefined
-    if (found) out.push({ ...found, slot })
-  }
-  return out
-}

@@ -1,16 +1,14 @@
 import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
-import { loadProfiles } from '../../db/profiles.ts'
 import { loadLift } from '../../db/progress.ts'
 import { bests, e1rmPrs, e1rmSeries, outsideWeeks, rangeStart, repMaxes, tmSteps, weeklyWork, type Range } from '../../engine/metrics.ts'
 import { LineChart, type ChartSeries } from '../charts/LineChart.tsx'
 import { WeekColumns } from '../charts/VolumeCharts.tsx'
-import { compared, formatSlots, MAX_COMPARED, parseSlots, toggleSlot } from '../compare.ts'
 import { BackLink, Segmented } from '../components/forms.tsx'
 import { formatDate } from '../format.ts'
-import { COMPARE_COLORS, ExerciseCompare } from './ProgressCompare.tsx'
 import { useLive } from '../hooks.ts'
+import { useMe } from '../me.ts'
 
 const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
   { value: '3M', label: '3M' },
@@ -19,82 +17,17 @@ const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
   { value: 'All', label: 'All' },
 ]
 
-/** One exercise for one person: its chart, rep maxes and every workout it was in. */
+/** One exercise: its chart, rep maxes and every workout it was in. */
 export function ExerciseDetail() {
-  const { profileId = '', exerciseId = '' } = useParams()
+  const me = useMe()
+  const { exerciseId = '' } = useParams()
   const [range, setRange] = useState<Range>('All')
-  const [params, setParams] = useSearchParams()
-  const slots = params.has('c') ? parseSlots(params.get('c')) : undefined
-  const everyone = useLive(() => loadProfiles(), [])
-  const lift = useLive(async () => ({ found: await loadLift(profileId, exerciseId) }), [profileId, exerciseId])
-  if (!lift) return null
-  const data = lift.found
+  const data = useLive(() => loadLift(me.id, exerciseId), [me.id, exerciseId])
+  if (!data) return null
   const exercise = findExercise(exerciseId)
   const name = exercise?.name ?? exerciseId
-  const back = `/progress?p=${profileId}`
-  if (!data) {
-    return (
-      <>
-        <BackLink to="/progress" label="Progress" />
-        <p className="muted">That profile doesn't exist.</p>
-      </>
-    )
-  }
-
   const { profile, sets } = data
   const now = Date.now()
-  const modes =
-    everyone && everyone.length > 1 ? (
-      <div className="range-picker">
-        <Segmented
-          label="Show"
-          value={slots ? 'compare' : 'one'}
-          onChange={(mode) => setParams(mode === 'compare' ? { c: profileId } : {}, { replace: true })}
-          options={[
-            { value: 'one', label: profile.name },
-            { value: 'compare', label: 'Compare' },
-          ]}
-        />
-      </div>
-    ) : null
-
-  if (slots && everyone) {
-    const full = compared(slots).length >= MAX_COMPARED
-    return (
-      <>
-        <BackLink to={back} label="Progress" />
-        <h1>{name}</h1>
-        {modes}
-        <div className="chips person-chips" aria-label="Who to compare">
-          {everyone.map((p) => {
-            const slot = slots.indexOf(p.id)
-            const on = slot >= 0
-            return (
-              <button
-                key={p.id}
-                type="button"
-                aria-pressed={on}
-                disabled={!on && full}
-                className={on ? 'chip chip-on' : 'chip'}
-                onClick={() => setParams({ c: formatSlots(toggleSlot(slots, p.id)) }, { replace: true })}
-              >
-                {on ? (
-                  <span className="compare-key" style={{ background: COMPARE_COLORS[slot] }} />
-                ) : (
-                  <span className="dot" style={{ background: p.color }} />
-                )}
-                {p.name}
-              </button>
-            )
-          })}
-        </div>
-        <div className="range-picker">
-          <Segmented label="Range" value={range} onChange={setRange} options={RANGES} />
-        </div>
-        <ExerciseCompare exerciseId={exerciseId} slots={slots} from={rangeStart(range, now)} to={now} />
-      </>
-    )
-  }
 
   const timed = exercise?.unit === 'seconds'
   // Deload weeks are light on purpose: off the lines, so they don't read as a drop.
@@ -127,9 +60,8 @@ export function ExerciseDetail() {
 
   return (
     <>
-      <BackLink to={back} label="Progress" />
+      <BackLink to="/progress" label="Progress" />
       <h1>{name}</h1>
-      {modes ?? <p className="muted">{profile.name}</p>}
 
       {sets.length === 0 ? (
         <p className="muted">Nothing logged yet.</p>

@@ -25,7 +25,7 @@ describe('what a past workout is called', () => {
     expect(await name()).toBe('Day 2: Squat/Sumo')
     await applyProgram(lead, FIVE_THREE_ONE_BBB, undefined, db)
     expect(await name()).toBe('Day 2: Squat/Sumo')
-    expect((await loadPastWorkouts(lead, 5, db)).rows[0]!.people[0]).toMatchObject({ day: 'Day 2: Squat/Sumo', empty: false })
+    expect((await loadPastWorkouts(lead, 5, db)).rows[0]).toMatchObject({ day: 'Day 2: Squat/Sumo', empty: false })
   })
 
   it('goes by the lifts done for one from before names were kept, once its day is gone', async () => {
@@ -37,7 +37,7 @@ describe('what a past workout is called', () => {
     expect((await loadPastWorkout(id, db)).people[0]!.name).toBe('Day 2: Squat/Sumo')
     await applyProgram(lead, NSUNS_4DAY, undefined, db)
     expect((await loadPastWorkout(id, db)).people[0]!.name).toBe('Squat/Sumo')
-    expect((await loadPastWorkouts(lead, 5, db)).rows[0]!.people[0]!.day).toBe('Squat/Sumo')
+    expect((await loadPastWorkouts(lead, 5, db)).rows[0]!.day).toBe('Squat/Sumo')
   })
 
   it('is filled in on launch for older workouts, while their day is still there', async () => {

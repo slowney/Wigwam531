@@ -58,7 +58,7 @@ export function WorkoutSheet(props: {
   if (sheet.kind === 'accessory') {
     return (
       <AccessoryPicker
-        title={`${view.extra ? 'Exercise' : 'Accessory'} for ${view.person.profile.name}`}
+        title={view.extra ? 'Add an exercise' : 'Add an accessory'}
         base={suggestBase(view, props.gym)}
         lastTime={(exerciseId) => lastTimeText(view, exerciseId)}
         backDayNext={view.backDayNext}
@@ -403,8 +403,8 @@ function SaveGroupSheet(props: {
     <Sheet title={props.savedDay ? 'Save this day' : 'Save as a group'} onClose={props.onClose}>
       <p className="muted small">
         {props.savedDay
-          ? 'Offered to everyone on this phone whenever they add an extra day. Saving under a name already used replaces that one.'
-          : `Offered on ${props.dayName} from now on, ranked by how the workouts that used it went. Anyone following this program gets it too.`}
+          ? 'Offered whenever you add an extra day. Saving under a name already used replaces that one.'
+          : `Offered on ${props.dayName} from now on, ranked by how the workouts that used it went.`}
       </p>
       <ul className="plain-list small">
         {props.items.map((i) => (

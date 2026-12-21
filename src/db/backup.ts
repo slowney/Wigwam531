@@ -212,7 +212,7 @@ export interface BackupState {
   lastBackupAt: number | null
   /** "Not now" on a week-finished prompt. */
   dismissedAt: number | null
-  /** The most recent week anyone finished. */
+  /** The most recent week finished, by anyone whose training is on this phone: a backup holds them all. */
   lastWeekDoneAt: number | null
   hasProfiles: boolean
 }
@@ -243,7 +243,9 @@ export async function loadBackupState(db: WigwamDb = defaultDb): Promise<BackupS
   }
 }
 
-export function backupFileName(now: Date): string {
+/** `whose` is for a file with one other person's training in it. */
+export function backupFileName(now: Date, whose?: string): string {
   const pad = (n: number) => String(n).padStart(2, '0')
-  return `wigwam531-backup-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`
+  const label = whose?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'backup'
+  return `wigwam531-${label}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`
 }

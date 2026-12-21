@@ -85,14 +85,14 @@ export function LineUpCard(props: {
 }
 
 /** Undo Start Week: back to it, to pick the week type, deload and TMs again. */
-export function RestartCard(props: { week: WeekRow; profileId: string; inWorkout: boolean }) {
+export function RestartCard(props: { week: WeekRow; inWorkout: boolean }) {
   const navigate = useNavigate()
   const [error, setError] = useState<string>()
   const first = props.week.number === 1
   const restart = () =>
     restartWeek(props.week.id).then(
       (next) => {
-        if (next === 'startWeek') navigate(`/start-week?ids=${props.profileId}`)
+        if (next === 'startWeek') navigate('/start-week')
       },
       (e: unknown) => setError((e as Error).message),
     )

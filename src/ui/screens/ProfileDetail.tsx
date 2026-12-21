@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import type { BodyweightRow, RestrictionRow } from '../../db/db.ts'
@@ -11,51 +11,36 @@ import { ProgressionSheet } from '../components/ProgressionSheet.tsx'
 import { RestrictionSheet } from '../components/RestrictionSheet.tsx'
 import {
   addBodyweight,
-  archiveProfile,
   deleteBodyweight,
   loadBodyweights,
-  loadProfile,
-  loadSetup,
+  loadProgram,
   loadTms,
   removeFocus,
-  restoreProfile,
   setTm,
 } from '../../db/profiles.ts'
 import { requiredTms } from '../../engine/program.ts'
 import { tmDrivers } from '../../engine/progression.ts'
 import { tmFromOneRepMax } from '../../engine/weights.ts'
-import { BackLink, ConfirmButton, parseLb, Segmented } from '../components/forms.tsx'
+import { ConfirmButton, parseLb, Segmented } from '../components/forms.tsx'
 import { formatDate } from '../format.ts'
 import { useLive } from '../hooks.ts'
+import { useMe } from '../me.ts'
 
 export function ProfileDetail() {
-  const { id = '' } = useParams()
-  const data = useLive(async () => {
-    const profile = await loadProfile(id)
-    if (!profile) return {}
-    return {
-      profile,
-      setup: await loadSetup(id),
-      tms: await loadTms(id),
-      bodyweights: await loadBodyweights(id),
-      restrictions: await loadRestrictions(id),
-    }
-  }, [id])
+  const me = useMe()
+  const data = useLive(
+    async () => ({
+      program: await loadProgram(me.id),
+      tms: await loadTms(me.id),
+      bodyweights: await loadBodyweights(me.id),
+      restrictions: await loadRestrictions(me.id),
+    }),
+    [me.id],
+  )
   const [editingIncreases, setEditingIncreases] = useState(false)
   if (!data) return null
 
-  const { profile, setup } = data
-  if (!profile || !setup) {
-    return (
-      <>
-        <BackLink to="/profiles" label="Profiles" />
-        <p className="muted">That profile doesn't exist.</p>
-      </>
-    )
-  }
-
-  const tms = data.tms ?? {}
-  const { program } = setup
+  const { tms, program } = data
   const lifts = program ? requiredTms(program, findScheme) : []
   // TMs for lifts the program no longer uses stay visible; they're still history.
   const extra = Object.keys(tms).filter((id) => !lifts.includes(id))
@@ -66,28 +51,20 @@ export function ProfileDetail() {
 
   return (
     <>
-      <BackLink to="/profiles" label="Profiles" />
       <div className="title-row">
-        <span className="dot dot-big" style={{ background: profile.color }} />
-        <h1 className="grow">{profile.name}</h1>
-        <Link to={`/profiles/${profile.id}/edit`} className="btn btn-quiet btn-small">
+        <span className="dot dot-big" style={{ background: me.color }} />
+        <h1 className="grow">{me.name}</h1>
+        <Link to="/profile/edit" className="btn btn-quiet btn-small">
           Edit
         </Link>
       </div>
-      {profile.archived && <p className="muted">Archived.</p>}
 
       <section className="card">
         <h2>Program</h2>
-        <p className="no-margin">
-          {setup.follows ? `Follows ${setup.follows.leader?.name ?? 'someone'}: ` : ''}
-          {program?.name ?? 'None'}
-        </p>
-        <div className="link-row week-link">
-          <Link to={`/profiles/${profile.id}/week`} className="btn btn-quiet btn-small">
-            This week's plan
-          </Link>
-          <Link to={`/profiles/${profile.id}/program`} className="btn btn-quiet btn-small">
-            Edit program
+        <div className="row">
+          <span className="grow">{program?.name ?? 'None'}</span>
+          <Link to="/profile/program" className="btn btn-quiet btn-small">
+            Edit
           </Link>
         </div>
       </section>
@@ -95,7 +72,7 @@ export function ProfileDetail() {
       <section className="card">
         <h2>Training maxes</h2>
         {[...lifts, ...extra].map((exerciseId) => (
-          <TmRow key={exerciseId} profileId={profile.id} exerciseId={exerciseId} value={tms[exerciseId]} />
+          <TmRow key={exerciseId} profileId={me.id} exerciseId={exerciseId} value={tms[exerciseId]} />
         ))}
         {moved.length > 0 && (
           <button type="button" className="btn btn-quiet btn-small week-link" onClick={() => setEditingIncreases(true)}>
@@ -103,37 +80,17 @@ export function ProfileDetail() {
           </button>
         )}
         {editingIncreases && (
-          <ProgressionSheet profile={profile} lifts={moved} onClose={() => setEditingIncreases(false)} />
+          <ProgressionSheet profile={me} lifts={moved} onClose={() => setEditingIncreases(false)} />
         )}
       </section>
 
-      <BodyweightCard profileId={profile.id} entries={data.bodyweights ?? []} />
+      <BodyweightCard profileId={me.id} entries={data.bodyweights} />
 
-      <GoalsCard profileId={profile.id} />
+      <GoalsCard profileId={me.id} />
 
       {/* Below here is set once and left alone, so it's out of the way of the rest. */}
       <h2 className="section-title">Setup</h2>
-      <AccessoriesCard profileId={profile.id} restrictions={data.restrictions ?? []} focuses={profile.focuses ?? []} />
-
-      <section className="card">
-        {profile.archived ? (
-          <button type="button" className="btn btn-quiet" onClick={() => void restoreProfile(profile.id)}>
-            Restore profile
-          </button>
-        ) : (
-          <>
-            <ConfirmButton
-              label="Archive profile"
-              confirmLabel="Tap again to archive"
-              onConfirm={() => void archiveProfile(profile.id)}
-            />
-            <p className="muted small">
-              Archiving hides {profile.name} without deleting anything.
-              {setup.followers.length ? ' Anyone following them keeps a copy of the program as it is now.' : ''}
-            </p>
-          </>
-        )}
-      </section>
+      <AccessoriesCard profileId={me.id} restrictions={data.restrictions} focuses={me.focuses ?? []} />
     </>
   )
 }
@@ -227,10 +184,10 @@ function AccessoriesCard(props: { profileId: string; restrictions: RestrictionRo
     <section className="card">
       <h2>Accessory suggestions</h2>
       <div className="link-row">
-        <Link to={`/profiles/${profileId}/exercises`} className="btn btn-quiet btn-small">
+        <Link to="/profile/exercises" className="btn btn-quiet btn-small">
           Exercise ratings
         </Link>
-        <Link to={`/profiles/${profileId}/targets`} className="btn btn-quiet btn-small">
+        <Link to="/profile/targets" className="btn btn-quiet btn-small">
           Muscle targets
         </Link>
       </div>

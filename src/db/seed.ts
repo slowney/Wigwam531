@@ -1,5 +1,6 @@
 import { HOME_GYM } from '../data/gym.ts'
 import { keepWorkoutNames } from './history.ts'
+import { settleOwner } from './owner.ts'
 import { db as defaultDb, type WigwamDb } from './db.ts'
 
 const OLD_CABLE_STEP = 10
@@ -18,4 +19,5 @@ export async function ensureSeeded(db: WigwamDb = defaultDb): Promise<void> {
     else if (home.cableStep === OLD_CABLE_STEP && !home.edited) await db.gyms.update(HOME_GYM.id, { cableStep: HOME_GYM.cableStep })
   })
   await keepWorkoutNames(db)
+  await settleOwner(db)
 }

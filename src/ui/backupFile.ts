@@ -1,5 +1,6 @@
-import { backupFileName, exportBackup } from '../db/backup.ts'
-import { setSetting } from '../db/db.ts'
+import { backupFileName, exportBackup, type BackupFile } from '../db/backup.ts'
+import { setSetting, type ProfileRow } from '../db/db.ts'
+import { exportPerson, markHandedOver } from '../db/owner.ts'
 import { useLive } from './hooks.ts'
 
 export type SaveResult = 'shared' | 'downloaded' | 'cancelled'
@@ -38,16 +39,29 @@ function saveFile(text: string, name: string): Promise<SaveResult> {
  * It's a live query, so it's always the current data. `save` records the
  * backup time unless the share sheet was cancelled.
  */
-export function useBackupSaver(): { ready: boolean; save: () => Promise<SaveResult> } {
-  const prepared = useLive(() => exportBackup(), [])
+export function useBackupSaver(): Saver {
+  return saverFor(useLive(() => exportBackup(), []), undefined, (at) => setSetting('lastBackupAt', at))
+}
+
+/** The same for someone else's training, to open on their own phone. */
+export function usePersonSaver(person: ProfileRow): Saver {
+  return saverFor(useLive(() => exportPerson(person.id), [person.id]), person.name, (at) => markHandedOver(person.id, undefined, at))
+}
+
+interface Saver {
+  ready: boolean
+  save: () => Promise<SaveResult>
+}
+
+function saverFor(prepared: BackupFile | undefined, whose: string | undefined, onSaved: (at: number) => Promise<void>): Saver {
   return {
     ready: prepared !== undefined,
     save: () => {
       if (!prepared) return Promise.resolve('cancelled')
       const now = new Date()
       const text = JSON.stringify({ ...prepared, exportedAt: now.toISOString() })
-      return saveFile(text, backupFileName(now)).then(async (result) => {
-        if (result !== 'cancelled') await setSetting('lastBackupAt', now.getTime())
+      return saveFile(text, backupFileName(now, whose)).then(async (result) => {
+        if (result !== 'cancelled') await onSaved(now.getTime())
         return result
       })
     },

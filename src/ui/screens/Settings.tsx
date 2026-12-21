@@ -6,6 +6,7 @@ import { loadGym } from '../../db/gyms.ts'
 import type { Equipment } from '../../engine/types.ts'
 import { maxLoad } from '../../engine/weights.ts'
 import { BackupSection } from '../BackupSection.tsx'
+import { OthersSection } from '../OthersSection.tsx'
 import { RepeatsSection } from '../RepeatsSection.tsx'
 import { restText } from '../format.ts'
 import { useLive } from '../hooks.ts'
@@ -99,6 +100,7 @@ export function Settings() {
     <>
       <h1>Settings</h1>
       <BackupSection />
+      <OthersSection />
       <RepeatsSection />
       <GarageSection />
       <LibrarySection />

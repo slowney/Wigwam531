@@ -30,7 +30,7 @@ import { GroupChoices, SavedDayChoices } from '../workout/choices.tsx'
 import { useKeepInPlace, WORKOUT_END_ID } from '../workout/keepInPlace.ts'
 import { LiftCard } from '../workout/LiftCard.tsx'
 import { NotesField } from '../workout/NotesField.tsx'
-import { PersonTabs, RestBar } from '../workout/rest.tsx'
+import { DayProgress, PersonTabs, RestBar } from '../workout/rest.tsx'
 import { WorkoutSheet, type SheetState } from '../workout/sheets.tsx'
 import { exerciseOf, platesText, targetText, weightText } from '../workout/text.ts'
 import { useWorkout } from '../workout/useWorkout.ts'
@@ -284,19 +284,27 @@ export function Session({ planId }: { planId?: string } = {}) {
     <div className="session">
       {plan && <BackLink to="/" label="Home" />}
       <div className={session ? 'session-top' : undefined} ref={header}>
-        {session && (
-          <PersonTabs views={views} active={active} onPick={(id) => run(() => setActiveProfile(session.id, id))} />
-        )}
+        {session &&
+          (views.length > 1 ? (
+            <PersonTabs views={views} active={active} onPick={(id) => run(() => setActiveProfile(session.id, id))} />
+          ) : (
+            <DayProgress view={active} />
+          ))}
         <RestBar key={entry.id} entry={entry} onChange={(ends, secs) => run(() => setRest(entry.id, ends, secs))} />
       </div>
 
       <div className="session-head">
         <div className="grow">
-          {plan && <span className="muted small">Planning {profile.name}'s </span>}
-          <strong>{active.dayName}</strong>
+          {plan && <span className="muted small">Planning </span>}
+          {/* On your own, the day is already in the header. */}
+          {(plan || views.length > 1) && (
+            <>
+              <strong>{active.dayName}</strong>
+              <span className="muted small"> · </span>
+            </>
+          )}
           <span className="muted small">
-            {' '}
-            · Week {week?.number ?? 1}
+            Week {week?.number ?? 1}
             {week?.type === 'deload' ? ' · Deload' : ''}
             {week?.type === 'tmTest' ? ' · TM test' : ''}
           </span>

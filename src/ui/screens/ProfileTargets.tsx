@@ -1,23 +1,22 @@
-import { useParams } from 'react-router'
 import { DEFAULT_TARGETS } from '../../data/targets.ts'
-import { loadProfile, loadTargets, resetMuscleTargets, setMuscleTarget } from '../../db/profiles.ts'
+import { loadTargets, resetMuscleTargets, setMuscleTarget } from '../../db/profiles.ts'
 import { MUSCLE_LABELS, MUSCLES } from '../../engine/types.ts'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
 import { useLive } from '../hooks.ts'
+import { useMe } from '../me.ts'
 
 export function ProfileTargets() {
-  const { id = '' } = useParams()
-  const data = useLive(async () => ({ profile: await loadProfile(id), targets: await loadTargets(id) }), [id])
-  if (!data) return null
-  const { profile, targets } = data
-  if (!profile) return <p className="muted">That profile doesn't exist.</p>
+  const me = useMe()
+  const { id } = me
+  const targets = useLive(() => loadTargets(id), [id])
+  if (!targets) return null
   const changed = MUSCLES.some((m) => targets[m] !== DEFAULT_TARGETS[m])
   const now = Date.now()
-  const active = (profile.focuses ?? []).filter((f) => f.until === undefined || f.until > now)
+  const active = (me.focuses ?? []).filter((f) => f.until === undefined || f.until > now)
 
   return (
     <>
-      <BackLink to={`/profiles/${id}`} label={profile.name} />
+      <BackLink to="/profile" label="Profile" />
       <h1>Muscle targets</h1>
       <p className="muted">
         Weekly sets per muscle. Main lifts count too: a set counts in full for the muscles it mainly works and as half
@@ -26,7 +25,7 @@ export function ProfileTargets() {
       {active.length > 0 && (
         <p className="small">
           On top of these, {active.map((f) => `${f.name} focus (+${f.extraSets} accessory sets a week each)`).join(' and ')}{' '}
-          comes first. Change it on the profile.
+          comes first. Change it on Profile.
         </p>
       )}
       <section className="card">

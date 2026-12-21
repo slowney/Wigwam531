@@ -627,15 +627,6 @@ h2 {
   text-transform: uppercase;
 }
 
-.today-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  margin: 0 0 var(--s4);
-  padding: 0;
-  list-style: none;
-}
-
 /* The whole row opens Plan and Skip, so the day has room to be read. */
 .today-day {
   display: flex;
@@ -655,7 +646,7 @@ h2 {
   color: var(--muted);
 }
 
-/* A person's week: one dot a day in their colour. */
+/* The week: one dot a day. */
 .week-dots {
   display: flex;
   gap: 5px;
@@ -697,18 +688,6 @@ h2 {
 }
 
 /* Start workout and Start Week */
-
-.person-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 56px;
-}
-
-.person-row + .person-row {
-  border-top: 1px solid var(--border);
-}
 
 .select {
   min-width: 132px;
@@ -837,6 +816,25 @@ h2 {
   background: var(--surface-3);
   border-color: var(--person, var(--border));
   opacity: 1;
+}
+
+.day-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.day-progress .row {
+  min-height: 0;
+}
+
+.btn.today-other {
+  margin: var(--s2) 0 0;
+}
+
+.today-day strong {
+  font-size: var(--fs-title);
+  line-height: 1.25;
 }
 
 .ptab-name {
@@ -1451,21 +1449,6 @@ h2 {
   color: var(--accent);
 }
 
-/* A long day ("Day 4: Deadlift/Front squat") gets the width to be read. */
-.person-row-on {
-  flex-wrap: wrap;
-  padding: var(--s2) 0;
-}
-
-.person-row .select {
-  flex: 1 0 100%;
-  min-width: 0;
-}
-
-.person-chip {
-  flex: none;
-}
-
 /* Accessory suggestions */
 
 .acc-head {
@@ -2042,10 +2025,6 @@ h2 {
 
 /* Progress */
 
-.person-chips {
-  margin-bottom: 12px;
-}
-
 .range-picker {
   margin-bottom: 12px;
 }
@@ -2108,21 +2087,6 @@ h2 {
 .rep-table caption {
   margin: 14px 0 4px;
   text-align: left;
-}
-
-/* Comparing people: a short line in their chart colour marks each one. */
-.compare-key {
-  display: inline-block;
-  width: 14px;
-  height: 3px;
-  border-radius: 2px;
-  vertical-align: middle;
-  margin-right: 6px;
-}
-
-.compare-table th[scope='row'] {
-  color: var(--text);
-  font-weight: 600;
 }
 
 /* Last time's note on an exercise, and nudging a rep-range weight. */

@@ -5,43 +5,37 @@ import { db as defaultDb, type EntryRow, type ProfileRow, type SavedDayRow, type
 import { loadDefaults } from './defaults.ts'
 import { loadGym } from './gyms.ts'
 import { loadPlans } from './plans.ts'
-import { loadProfiles, loadProgram, loadTms } from './profiles.ts'
+import { loadProgram, loadTms } from './profiles.ts'
 import { loadSavedDays } from './savedDays.ts'
 import { activeSession } from './sessions.ts'
 import { canChangeDeload, loadWeekOverview, loadWeekReview, loadWeeks, type WeekOverview, type WeekReview } from './weeks.ts'
 import type { WarmupPlan } from '../engine/defaults.ts'
 
-// What the screens around a workout show: Home, Start workout, a person's
-// week, and Start Week.
+// What the screens around a workout show: Home, Start workout, the week page
+// and Start Week.
 
 export interface HomeData {
-  profiles: ProfileRow[]
-  overviews: Record<string, WeekOverview>
-  /** Days planned ahead, by person then day. */
-  plans: Record<string, Record<string, EntryRow>>
+  overview: WeekOverview
+  /** Days planned ahead this week, by day. */
+  plans: Record<string, EntryRow>
   active?: SessionRow
 }
 
-export async function loadHome(db: WigwamDb = defaultDb): Promise<HomeData> {
-  const profiles = await loadProfiles(db)
-  const overviews: HomeData['overviews'] = {}
-  const plans: HomeData['plans'] = {}
-  for (const p of profiles) {
-    const o = (overviews[p.id] = await loadWeekOverview(p.id, db))
-    plans[p.id] = o.week ? await loadPlans(p.id, o.week.id, db) : {}
+export async function loadHome(profileId: string, db: WigwamDb = defaultDb): Promise<HomeData> {
+  const overview = await loadWeekOverview(profileId, db)
+  return {
+    overview,
+    plans: overview.week ? await loadPlans(profileId, overview.week.id, db) : {},
+    active: await activeSession(db),
   }
-  return { profiles, overviews, plans, active: await activeSession(db) }
 }
 
 export interface StartData extends HomeData {
   saved: SavedDayRow[]
-  /** Who trained last time. */
-  lastGroup: string[]
 }
 
-export async function loadStart(db: WigwamDb = defaultDb): Promise<StartData> {
-  const last = (await db.sessions.toArray()).sort((a, b) => b.startedAt - a.startedAt)[0]
-  return { ...(await loadHome(db)), saved: await loadSavedDays(db), lastGroup: last?.participants ?? [] }
+export async function loadStart(profileId: string, db: WigwamDb = defaultDb): Promise<StartData> {
+  return { ...(await loadHome(profileId, db)), saved: await loadSavedDays(db) }
 }
 
 export interface WeekPage {
@@ -94,7 +88,6 @@ export async function loadWeekPage(profileId: string, db: WigwamDb = defaultDb):
 }
 
 export interface WeekToStart {
-  profile: ProfileRow
   overview: WeekOverview
   review: WeekReview
   /** The program as written: next week's days, whatever this week folded them into. */
@@ -102,17 +95,14 @@ export interface WeekToStart {
   weeks: WeekRow[]
 }
 
-/** Who Start Week is for: the people named, or everyone whose week is finished. */
-export async function loadWeeksToStart(ids?: ReadonlyArray<string>, db: WigwamDb = defaultDb): Promise<WeekToStart[]> {
-  const out: WeekToStart[] = []
-  for (const profile of await loadProfiles(db)) {
-    if (ids && !ids.includes(profile.id)) continue
-    const overview = await loadWeekOverview(profile.id, db)
-    if (!ids && !overview.complete) continue
-    const review = await loadWeekReview(profile.id, db)
-    if (review) {
-      out.push({ profile, overview, review, program: await loadProgram(profile.id, db), weeks: await loadWeeks(profile.id, db) })
-    }
+/** What Start Week looks over: the week that's ending, and the TMs it suggests. */
+export async function loadWeekToStart(profileId: string, db: WigwamDb = defaultDb): Promise<WeekToStart | undefined> {
+  const review = await loadWeekReview(profileId, db)
+  if (!review) return undefined
+  return {
+    overview: await loadWeekOverview(profileId, db),
+    review,
+    program: await loadProgram(profileId, db),
+    weeks: await loadWeeks(profileId, db),
   }
-  return out
 }

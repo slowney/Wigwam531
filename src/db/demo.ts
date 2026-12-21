@@ -1,11 +1,12 @@
-// Six months of made-up training for one "Demo" profile, to check the
-// Progress charts against in the dev preview. Only the dev build imports
+// Six months of made-up training for a "Demo" profile, which takes over the
+// phone, to check the screens against in the dev preview. Only the dev build imports
 // this; it never ships. The numbers are invented, nobody's real lifts.
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { planWeek } from '../engine/plan.ts'
 import { defaultTable, increaseFor } from '../engine/progression.ts'
 import { db as defaultDb, newId, type SetRow, type WigwamDb } from './db.ts'
+import { claimPhone } from './owner.ts'
 import { createProfile, loadProgram } from './profiles.ts'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -44,7 +45,7 @@ const ACCESSORIES: Record<string, { exerciseId: string; start: number; reps: [nu
 
 /**
  * Each call adds another demo lifter ("Demo", "Demo 2", ...), lighter and
- * with their own luck, so comparisons have different lines to show.
+ * with their own luck. The one before is then one of the phone's others.
  */
 export async function loadDemo(db: WigwamDb = defaultDb, now = Date.now()): Promise<string> {
   const earlier = (await db.profiles.toArray()).filter((p) => p.name.startsWith('Demo')).length
@@ -196,5 +197,6 @@ export async function loadDemo(db: WigwamDb = defaultDb, now = Date.now()): Prom
       }
     }
   })
+  await claimPhone(profileId, db, now)
   return profileId
 }

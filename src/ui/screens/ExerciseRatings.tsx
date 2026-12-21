@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { useParams } from 'react-router'
 import { allExercises } from '../../data/exercises.ts'
 import { loadRatings } from '../../db/library.ts'
-import { loadProfile } from '../../db/profiles.ts'
 import { MUSCLES, MUSCLE_LABELS, primaryMuscle, type Rating } from '../../engine/types.ts'
 import { BackLink, Segmented } from '../components/forms.tsx'
 import { RatingSheet } from '../components/RatingSheet.tsx'
 import { useLive } from '../hooks.ts'
+import { useMe } from '../me.ts'
 
 type Show = 'all' | 'rated' | 'new' | 'hidden'
 
@@ -20,16 +19,14 @@ function RatingText({ rating }: { rating?: Rating }) {
   )
 }
 
-/** Every exercise with this person's rating. Tapping one rates it, so nothing gets rated by a stray thumb while scrolling. */
+/** Every exercise with its rating. Tapping one rates it, so nothing gets rated by a stray thumb while scrolling. */
 export function ExerciseRatings() {
-  const { id = '' } = useParams()
-  const data = useLive(async () => ({ profile: await loadProfile(id), ratings: await loadRatings(id) }), [id])
+  const { id } = useMe()
+  const ratings = useLive(() => loadRatings(id), [id])
   const [query, setQuery] = useState('')
   const [show, setShow] = useState<Show>('all')
   const [rating, setRating] = useState<string>()
-  if (!data) return null
-  const { profile, ratings } = data
-  if (!profile) return <p className="muted">That profile doesn't exist.</p>
+  if (!ratings) return null
 
   const q = query.trim().toLowerCase()
   const list = allExercises().filter((e) => {
@@ -46,7 +43,7 @@ export function ExerciseRatings() {
 
   return (
     <>
-      <BackLink to={`/profiles/${id}`} label={profile.name} />
+      <BackLink to="/profile" label="Profile" />
       <h1>Exercise ratings</h1>
       <p className="muted">
         Tap one to rate or hide it. Suggestions sort by these, and one with no rating counts as 3 stars. Hidden ones never get suggested,

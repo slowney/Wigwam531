@@ -209,11 +209,11 @@ export function ProgramLibrary() {
       <BackLink to="/settings" label="Settings" />
       <h1>My programs</h1>
       <p className="muted small">
-        Programs saved from a profile's program editor. New profiles can start from one, and anyone can switch to one.
-        Each profile runs its own copy, so changing or deleting these changes nobody's training.
+        Programs saved from the program editor, to switch to whenever you like. You train on a copy, so changing or
+        deleting these doesn't change your training.
       </p>
       {templates.length === 0 && (
-        <p className="muted">None yet. Open a profile's program and use Save to My programs.</p>
+        <p className="muted">None yet. Edit your program from Profile and use Save to My programs.</p>
       )}
       {templates.map((t) => (
         <TemplateCard key={t.id} template={t} />

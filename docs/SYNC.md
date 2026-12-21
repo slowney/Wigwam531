@@ -4,16 +4,22 @@
 choices were settled in December 2026 and are listed under "Decisions".
 **The focus for now is the garage;** tracking groups come later.
 
-Today one iPhone logs the whole group, and the data lives only on that
-phone (plus backups). This plan adds a group with an account and a server,
-so people can use their own phones, start a workout that others join, and
+Today each phone logs one person, and their data lives only on that phone
+(plus backups). Phones know nothing of each other. This plan adds a group with
+an account and a server, so people can start a workout that others join and
 see each other's progress. Two things must survive it: the app works with no
 signal, and it never loses a logged set.
 
+One phone used to log the whole garage. That was removed in December 2026, as
+everyone having their own replaces it. The screens it needed (Compare, the
+follower's program editor, picking who's training) are in the `multi-profile`
+tag. What's underneath stayed: following with per-lift changes, workouts with
+several people in them, and the workout screen's tabs and Rotate.
+
 ## What it should do
 
-- **Each person can log on their own phone,** and one phone can still log
-  everyone. Both can happen in the same workout.
+- **Each person logs on their own phone,** and the leader can log for someone
+  in a workout who hasn't got theirs.
 - **Start a workout and have others join,** seeing each other's sets as
   they're logged.
 - **Shared exercises:** one person's accessory picks can go to everyone in
@@ -50,11 +56,10 @@ else.
 
 ### What people would see
 
-1. **Start.** Someone starts a workout as now, for themselves or several
-   people. It shows up for the group: "Garage workout, started 5:42".
+1. **Start.** Someone starts a workout as now. It shows up for the group: "Garage workout, started 5:42".
 2. **Join.** On another phone, Home shows it with a Join button. What
    happens depends on who's joining:
-   - **Already being logged on the first phone:** their tab moves to their
+   - **Already being logged by the leader:** their tab moves to their
      own phone. Sets already logged stay, and the workout carries on from
      the next one.
    - **Not in it yet:** they pick their day, as at Start workout, and are added.
@@ -118,8 +123,8 @@ Three separate things, all needed:
 1. **The group's library:** custom exercises, schemes, saved days and saved
    programs. An exercise has to arrive before a pick that names it, so a
    shared pick carries the exercise with it.
-2. **Picks during a workout.** Today, "share with followers" copies a pick
-   to followers logged on the same phone. Across phones it works the same
+2. **Picks during a workout.** Within one phone's workout, a pick is already
+   copied to followers (`forFollowers`). Across phones it works the same
    way, with each person keeping their own weight and reps.
 3. **Personal fit.** A pick that goes against someone's restrictions, or that
    they've hidden, arrives as a suggestion to accept, not an addition. The
@@ -182,8 +187,8 @@ the plan's pace is used, and the app says it's a rougher guess.
 **I'd build first:** Goal duel, Call your shot and Group week. They're one of
 each kind: long, instant and shared.
 
-**These don't need a server.** The garage's regulars are all on one phone
-already, so duels between them could be built before any syncing exists.
+**These need the server,** now that everyone has their own phone. Only Ghost
+works before then, since it's against yourself.
 
 ### Rules for anything built here
 
@@ -320,12 +325,13 @@ now a core need, so the trial has to cover it. A passes only if:
 
 - **A group** has a leader and members, invited with a link or code.
 - **Sign-in** is a one-time code by email, so no passwords.
-- **"Who am I"** is picked once per phone.
-- **Joining with data already on the phone:** the first phone's data starts
-  the group. If a second phone already has its own history for someone, that
-  has to be matched up by hand, once.
+- **"Who am I"** is already stored on each phone (`owner` in settings).
+- **Joining with data already on the phone:** each phone brings its own
+  person. Someone moved off a shared phone with their file keeps the same ids,
+  so their history can't end up in the group twice, even if the old phone
+  still has a copy.
 - **Leaving:** you take a full copy with you, and can have the server's copy
-  deleted. Profiles can only be archived today, so a real delete is needed.
+  deleted. Removing one person from a phone already works (`removePerson`).
 
 ## What to change in today's code
 
@@ -358,13 +364,12 @@ allowing more than one workout at once (`activeSession` assumes one).
 
 ## Order of work
 
-**Now, for the garage**
+**Done**
 
 1. **Clean up:** the first table above, as part of the audit fixes.
-2. **Challenges between regulars, on one phone** (optional, whenever wanted):
-   Goal duel, Call your shot, Group week. No server needed.
+2. **One person per phone,** with a file to move each partner to their own.
 
-**When people want their own phones**
+**Next**
 
 3. **Server trial:** a throwaway app with two phones and one workout, against
    the five tests above. It comes first because it's the biggest unknown.
@@ -372,14 +377,16 @@ allowing more than one workout at once (`activeSession` assumes one).
    pure functions in the engine. Nothing visible changes.
 5. **One phone and a server:** sign in and sync. In practice, an automatic
    backup, useful on its own.
-6. **More phones:** join the garage's group, pick who you are, sync both ways.
+6. **More phones:** join the garage's group, see who's in it, follow the
+   leader's program from your own phone.
 7. **Garage workouts:** join, live sets, shared picks, taking over a tab.
+8. **Challenges:** Goal duel, Call your shot and Group week first.
+9. **Notifications.**
 
 **Later expansion**
 
-8. **Tracking groups:** friends on their own programs, picked in Compare.
-9. **Notifications,** and challenges with friends outside the garage.
-10. **Other gyms,** with their own equipment.
+10. **Tracking groups:** friends on their own programs, picked in Compare.
+11. **Other gyms,** with their own equipment.
 
 Each step is usable without the next.
 
@@ -412,6 +419,7 @@ Each step is usable without the next.
 **Still open**
 
 1. **Which server,** after the trial and a price check.
-2. **Existing data on other phones:** does anyone have their own to bring in?
+2. **Someone without their phone:** does the leader still need to log for them,
+   now that everyone has their own?
 3. **Cost:** what's acceptable a month?
 4. **Backups:** keep the reminders once the server has a copy?

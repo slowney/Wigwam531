@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import { loadWeekPage } from '../../db/overview.ts'
@@ -22,6 +22,7 @@ import { BackLink, ConfirmButton } from '../components/forms.tsx'
 import { LineUpCard, RestartCard } from '../components/WeekPlace.tsx'
 import { accessoryText, plannedLine } from '../format.ts'
 import { useLive } from '../hooks.ts'
+import { useMe } from '../me.ts'
 
 const STATUS_LABEL: Record<DayStatus, string> = { pending: 'To do', done: 'Done', skipped: 'Skipped' }
 
@@ -43,42 +44,41 @@ function setsText(slot: PlannedSlot): string {
 }
 
 export function WeekView() {
-  const { id = '' } = useParams()
+  const me = useMe()
   const navigate = useNavigate()
-  const data = useLive(async () => ({ page: await loadWeekPage(id) }), [id])
+  const data = useLive(async () => ({ page: await loadWeekPage(me.id) }), [me.id])
   if (!data) return null
   const { page } = data
   if (!page?.overview.program) {
     return (
       <>
-        <BackLink to="/profiles" label="Profiles" />
+        <BackLink to="/" label="Home" />
         <p className="muted">Nothing to show.</p>
       </>
     )
   }
 
-  const { profile, overview } = page
+  const { overview } = page
   const { week, complete } = overview
   const program = page.overview.program
   const number = week?.number ?? 1
   const label = week?.type === 'deload' ? ' · Deload' : week?.type === 'tmTest' ? ' · TM test' : ''
 
   async function setStatus(dayId: string, status: DayStatus) {
-    const w = week ?? (await ensureFirstWeek(profile.id))
+    const w = week ?? (await ensureFirstWeek(me.id))
     await setDayStatus(w.id, dayId, status)
   }
 
   return (
     <>
-      <BackLink to={`/profiles/${profile.id}`} label={profile.name} />
+      <BackLink to="/" label="Home" />
       <h1>
         Week {number}
         <span className="muted">{label}</span>
       </h1>
-      <p className="muted">{profile.name}</p>
       <BackupReminder only="weekDone" />
       {complete && (
-        <Link to={`/start-week?ids=${profile.id}`} className="btn btn-big">
+        <Link to="/start-week" className="btn btn-big">
           Start Week {number + 1}
         </Link>
       )}
@@ -187,7 +187,7 @@ export function WeekView() {
                 <button
                   type="button"
                   className="btn btn-quiet btn-small"
-                  onClick={() => void planDay(profile.id, day.id).then((entryId) => navigate(`/plan/${entryId}`))}
+                  onClick={() => void planDay(me.id, day.id).then((entryId) => navigate(`/plan/${entryId}`))}
                 >
                   {planned ? 'Edit plan' : 'Plan'}
                 </button>
@@ -229,7 +229,7 @@ export function WeekView() {
         <button
           type="button"
           className="btn btn-quiet btn-wide"
-          onClick={() => void planExtraDay(profile.id).then((entryId) => navigate(`/plan/${entryId}`))}
+          onClick={() => void planExtraDay(me.id).then((entryId) => navigate(`/plan/${entryId}`))}
         >
           + Add an extra day
         </button>
@@ -245,7 +245,7 @@ export function WeekView() {
         </section>
       )}
       {week && <LineUpCard week={week} program={program} weeks={page.weeks} inWorkout={page.inWorkout} />}
-      {week && <RestartCard week={week} profileId={profile.id} inWorkout={page.inWorkout} />}
+      {week && <RestartCard week={week} inWorkout={page.inWorkout} />}
     </>
   )
 }

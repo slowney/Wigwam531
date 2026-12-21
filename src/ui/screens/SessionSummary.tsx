@@ -151,11 +151,17 @@ export function SessionSummary() {
 
         return (
           <section key={entry.id} className="card">
-            <div className="title-row">
-              <span className="dot" style={{ background: profile.color }} />
-              <h2 className="grow no-margin">{profile.name}</h2>
-            </div>
-            <p className="muted small no-margin">{person.name}</p>
+            {data.people.length > 1 ? (
+              <>
+                <div className="title-row">
+                  <span className="dot" style={{ background: profile.color }} />
+                  <h2 className="grow no-margin">{profile.name}</h2>
+                </div>
+                <p className="muted small no-margin">{person.name}</p>
+              </>
+            ) : (
+              <h2>{person.name}</h2>
+            )}
             {sets.length === 0 ? (
               <p className="muted">
                 {entry.status === 'done'
@@ -278,7 +284,7 @@ function FixWorkout({ sessionId }: { sessionId: string }) {
       {error && <p className="error">{error}</p>}
       <p className="muted small">
         Reopen picks it back up with everything kept, for a workout finished too early. Delete removes it and every set
-        logged in it, and its days go back to to-do. Neither changes a TM that Start Week has already set from it.
+        logged in it, and its day goes back to to-do. Neither changes a TM that Start Week has already set from it.
       </p>
     </section>
   )

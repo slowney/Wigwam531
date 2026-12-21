@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { RATING_PRESETS, type RatingPresetId } from '../../data/ratingPresets.ts'
 import { findScheme } from '../../data/schemes.ts'
-import type { ProfileRow, TemplateRow } from '../../db/db.ts'
-import { createProfile, loadLeaders, loadProfiles, loadTms, type Leader, type ProgramChoice } from '../../db/profiles.ts'
+import type { TemplateRow } from '../../db/db.ts'
+import { setUpPhone } from '../../db/owner.ts'
+import type { ProgramChoice } from '../../db/profiles.ts'
 import { loadTemplates } from '../../db/programs.ts'
 import { requiredTms } from '../../engine/program.ts'
 import { MAX_DAYS } from '../../engine/programEdit.ts'
@@ -23,58 +24,44 @@ import {
 import { optionProgram, programOptions } from '../programChoices.ts'
 import { useLive } from '../hooks.ts'
 
+/** First run: a name, a program and some maxes, and the phone is theirs. */
 export function ProfileCreate() {
   const navigate = useNavigate()
-  const data = useLive(
-    async () => ({ profiles: await loadProfiles(), leaders: await loadLeaders(), templates: await loadTemplates() }),
-    [],
-  )
-  if (!data) return null
+  const templates = useLive(() => loadTemplates(), [])
+  if (!templates) return null
   return (
     <CreateForm
-      {...data}
+      templates={templates}
       // A program built from scratch has nothing in it yet, so that's where they go next.
-      onCreated={(id, blank) => navigate(blank ? `/profiles/${id}/program` : `/profiles/${id}`, { replace: true })}
+      onCreated={(blank) => navigate(blank ? '/profile/program' : '/', { replace: true })}
     />
   )
 }
 
 function choiceOf(value: string, days: number): ProgramChoice {
   const [kind = '', id = ''] = value.split(':')
-  if (kind === 'follow') return { kind: 'follow', leaderId: id }
   if (kind === 'template') return { kind: 'template', templateId: id }
   if (kind === 'blank') return { kind: 'blank', days }
   return { kind: 'preset', presetId: id }
 }
 
-function CreateForm(props: {
-  profiles: ProfileRow[]
-  leaders: Leader[]
-  templates: TemplateRow[]
-  onCreated: (id: string, blank: boolean) => void
-}) {
-  const { profiles, leaders, templates } = props
+function CreateForm(props: { templates: TemplateRow[]; onCreated: (blank: boolean) => void }) {
+  const { templates } = props
 
   const [name, setName] = useState('')
-  const [color, setColor] = useState<string>(
-    () => PROFILE_COLORS.find((c) => !profiles.some((p) => p.color === c.value))?.value ?? PROFILE_COLORS[0].value,
-  )
-  // Partners usually follow; the first profile starts its own program.
-  const [choice, setChoice] = useState(leaders[0] ? `follow:${leaders[0].id}` : 'preset:nsuns-4day-row')
+  const [color, setColor] = useState<string>(PROFILE_COLORS[0].value)
+  const [choice, setChoice] = useState('preset:nsuns-4day-row')
   const [days, setDays] = useState(4)
   // Most people know their maxes, not a TM: entering a 1RM as a TM was the setup mistake.
   const [mode, setMode] = useState<'tm' | 'oneRepMax'>('oneRepMax')
   const [inputs, setInputs] = useState<Record<string, string>>({})
-  const [ratingPreset, setRatingPreset] = useState<RatingPresetId>(profiles.length === 0 ? 'dumbbell-first' : 'blank')
+  const [ratingPreset, setRatingPreset] = useState<RatingPresetId>('blank')
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
 
   const program = choiceOf(choice, days)
-  const leaderId = program.kind === 'follow' ? program.leaderId : undefined
-  const leader = profiles.find((p) => p.id === leaderId)
-  const chosen = optionProgram(choice, leaders, templates)
+  const chosen = optionProgram(choice, templates)
   const lifts = chosen ? requiredTms(chosen, findScheme) : []
-  const leaderTms = useLive(() => (leaderId ? loadTms(leaderId) : undefined), [leaderId])
 
   const tmFor = (id: string) => {
     const value = parseLb(inputs[id] ?? '')
@@ -91,7 +78,8 @@ function CreateForm(props: {
         const tm = tmFor(id)
         if (tm !== undefined) tms[id] = tm
       }
-      props.onCreated(await createProfile({ name, color, program, tms, ratingPreset }), program.kind === 'blank')
+      await setUpPhone({ name, color, program, tms, ratingPreset })
+      props.onCreated(program.kind === 'blank')
     } catch (e) {
       setError((e as Error).message)
       setSaving(false)
@@ -100,8 +88,8 @@ function CreateForm(props: {
 
   return (
     <>
-      <BackLink to="/profiles" label="Profiles" />
-      <h1>New profile</h1>
+      <BackLink to="/" label="Back" />
+      <h1>Set up</h1>
 
       <section className="card">
         <TextInput label="Name" value={name} onChange={setName} placeholder="First name" />
@@ -117,7 +105,7 @@ function CreateForm(props: {
           label="Program"
           value={choice}
           onChange={setChoice}
-          options={programOptions({ leaders, templates, follow: true, copy: false })}
+          options={programOptions(templates)}
         />
         {program.kind === 'blank' && (
           <div className="counts counts-spaced">
@@ -130,7 +118,7 @@ function CreateForm(props: {
         <section className="card">
           <h2>Training maxes</h2>
           <p className="muted small no-margin">
-            The program editor opens next to add lifts. TMs for them go on the profile once the lifts are in.
+            The program editor opens next to add lifts. TMs for them go on Profile once the lifts are in.
           </p>
         </section>
       ) : (
@@ -145,18 +133,6 @@ function CreateForm(props: {
               { value: 'tm', label: 'TMs' },
             ]}
           />
-          {leader && leaderTms && Object.keys(leaderTms).length > 0 && (
-            <button
-              type="button"
-              className="btn btn-quiet copy-tms"
-              onClick={() => {
-                setMode('tm')
-                setInputs(Object.fromEntries(lifts.map((id) => [id, leaderTms[id] ? String(leaderTms[id]) : ''])))
-              }}
-            >
-              Copy {leader.name}'s TMs
-            </button>
-          )}
           {lifts.map((id) => {
             const tm = tmFor(id)
             return (
@@ -190,7 +166,7 @@ function CreateForm(props: {
 
       {error && <p className="error">{error}</p>}
       <button type="button" className="btn btn-big" disabled={saving} onClick={() => void save()}>
-        Create profile
+        Start training
       </button>
     </>
   )

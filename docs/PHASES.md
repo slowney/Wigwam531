@@ -336,9 +336,19 @@ Everything still open in [AUDIT.md](AUDIT.md), done together.
 
 **Done when:** a Start Week after a real 5/3/1 cycle, one past set corrected, and the garage's equipment looked over.
 
+## One person per phone
+
+Several profiles on one phone are gone, ahead of groups where everyone uses their own.
+
+- The phone belongs to one person. Home, Start workout, Start Week, Progress and Profile show only them, and Home starts today's workout in one tap.
+- A phone that logged several people asks whose it is, once. Nothing is deleted: the others wait in Settings, each with a file to move to their own phone.
+- A shared workout becomes one per person, so your changes never touch anyone else's sets.
+- Compare, following in the program editor and picking who's training are gone from the screens. They're in the `multi-profile` tag for when groups need them. The workout screen still runs a workout with several people, for one in progress when the update arrives and for joined workouts later.
+
+**Done when:** your phone has picked you, and a partner has restored their file on theirs.
+
 ## Later
 
-- combined group view (sets ordered by weight, who's up next)
-- partners logging on their own phones (needs a sync backend): planned in [SYNC.md](SYNC.md), to go over before scheduling
+- groups, joined workouts and comparing across phones: planned in [SYNC.md](SYNC.md)
 - typing in past TMs so the charts don't start empty
 - kg

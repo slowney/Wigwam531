@@ -1,8 +1,8 @@
 # Wigwam531
 
 5/3/1 training log for a garage gym. It's a PWA installed on an iPhone home
-screen, and it logs a whole group's workouts on one phone. It starts from
-nSuns 4-day, but every part of the program can be edited.
+screen, and each phone logs one person. It starts from nSuns 4-day, but every
+part of the program can be edited.
 
 The design is in `docs/PLAN.md`. The build order and each phase's spec are in
 `docs/PHASES.md`. Read the spec for the phase you're working on before
@@ -18,7 +18,7 @@ writing code.
 - Phase 5 (program editor and custom programs) is built and was clicked through in the phone-size preview. It's waiting on the user restructuring something real and training a week on it.
 - Phase 5b (feedback from the garage) is built and was clicked through in the phone-size preview. On the phone, the user still needs to check that the tab bar stays put after a workout resumes, and that the set editor fits.
 - Phase 6 (progress and metrics) is built and was checked in the phone-size preview against six months of demo data. It's waiting on the user looking at their real data on the phone, plus the trimmed space under the tab bar.
-- Phase 7 (skipping sets, accessory groups, deload and TM-test suggestions, workout and weekly numbers, comparing on exercise pages) is built and was checked in the preview. It's waiting on real use. Phase 8 (5/3/1 waves with BBB and BBS) is built and tested, waiting on a real cycle; partners on their own phones, shared workouts and challenges are planned in `docs/SYNC.md` (nothing built; the garage comes first).
+- Phase 7 (skipping sets, accessory groups, deload and TM-test suggestions, workout and weekly numbers, comparing on exercise pages) is built and was checked in the preview. It's waiting on real use. Phase 8 (5/3/1 waves with BBB and BBS) is built and tested, waiting on a real cycle; groups, joined workouts and challenges across phones are planned in `docs/SYNC.md` (nothing built; the garage comes first).
 - Day focus (accessories follow each day's Upper/Lower/Posterior lean) is built and checked in the preview, waiting on a real week.
 - T2s are a ramp plus 3 × 6–8, PRs need a beaten prescription, and BBB has alternates and a build-up scheme. All checked in the preview, waiting on real use.
 - Supersets (accessories only), skipping a day, and goals (target e1RMs with on-plan and at-your-pace estimates) are built and checked in the preview, waiting on real use.
@@ -29,7 +29,8 @@ writing code.
 - Extra days (a workout on top of the program, with saved days to reuse) and the shorter 1RM build-up are built and checked in the preview, waiting on real use.
 - A full audit is in `docs/AUDIT.md`. Every gap in it is fixed and checked in the preview, except more than one gym, which the user put off. The last batch (5/3/1 cycles judged on every + set, fixing past sets, garage equipment, rest and warm-up settings, the shorter screens) is waiting on real use.
 - The workout screen rework (next set kept in place, plates per side, who's next, one ⋯ menu per exercise, Undo on the set, faster logging), day names on Home, and clearing old double-tap copies in Settings are built and checked in the preview, waiting on real use.
-- **Demo data:** in the dev build only, Progress has "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile. It's imported only behind `import.meta.env.DEV`, so it never ships.
+- One person per phone (the several-profiles screens are gone; "Whose phone is this?", a file to move each partner to their own phone) is built and checked in the preview, waiting on the user's phone and a partner's.
+- **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules
 
@@ -55,6 +56,10 @@ that a screen silently stops updating. A new loader gets a line in
 **Never lose a logged set.** Write every set to IndexedDB the moment it's
 logged. Nothing about an in-progress workout lives only in React state. A
 reload, a crash or an update mid-workout must resume exactly where it was.
+
+**Nobody's training is deleted by itself.** A phone can still hold other people
+from when one phone logged everyone. `removePerson` refuses until their file
+has been saved, and only the user starts it.
 
 **Every set is saved once.** `logSet` refuses a second row for the same entry,
 slot and index, and returns undefined. Buttons that log, delete or confirm
@@ -127,8 +132,8 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Progression** comes from the 95% 1+ set, never the last AMRAP set. `tmDrivers` lists which lifts move which TMs. A 5/3/1 lift is judged on every + set of its cycle (`cycleResults`): a miss holds the TM until the user raises it, and two missed cycles are a stall.
 - **Weight moved** is always `tonnage(sets, loadOf(...))`: both dumbbells of a pair, and a share of bodyweight (`oneDumbbell` and `bodyShare` on the exercise say which).
 - **Day names in history** come from `EntryRow.label`, saved when a workout finishes, so a program change never renames the past. Older entries are named from their sets (`src/db/history.ts`).
-- **Rest times, warm-ups and equipment** are shared by everyone on the phone: `src/db/defaults.ts` and `src/db/gyms.ts`. Pass them in; nothing reads the constants in `src/engine/defaults.ts` directly. `Gym.edited` stops a launch-time correction from undoing the user's own change.
-- **Weeks.** Each profile has its own week, and days aren't tied to the calendar. A skipped lift keeps its TM.
+- **Rest times, warm-ups and equipment** belong to the phone, not the person: `src/db/defaults.ts` and `src/db/gyms.ts`. Pass them in; nothing reads the constants in `src/engine/defaults.ts` directly. `Gym.edited` stops a launch-time correction from undoing the user's own change.
+- **Weeks.** Days aren't tied to the calendar. A skipped lift keeps its TM.
 - **Day focus.** Accessory suggestions lean toward a day's muscles (`dayFocus` in `src/engine/program.ts`): from the first main lift unless set by hand. It orders, never hides.
 - **Supersets** live on the workout entry as lists of accessory pick ids. `setOrder` / `nextSet` go round by round, and `backToBack` decides when there's no rest. Groups store them by item position.
 - **5/3/1 deloads** store only the style and day count on the week (`WeekRow.deload`). `weekProgram` in `src/engine/deload.ts` works out that week's days (folded ids like "d3+d4", no supplemental), so anything that lists or finds a week's days goes through `programFor` / `loadWeekProgram`, and history lookups use `findDay`.
@@ -137,7 +142,8 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Extra days** are entries whose `dayId` starts with `extra:` (`isExtraDay`). No program has them, so nothing may write one into `WeekRow.days`, and labels go through `findDay(program, dayId, entry.extra?.name)`.
 - **Restarted weeks** (`restartedAt`) stay in the table so their sets keep a home, but they don't count. Read a person's weeks with `loadWeeks` / `currentWeek` or filter with `liveWeeks`, except for deload ids (`deloadWeekIds` takes every week, so a restarted deload's light sets still never carry over). A week's `wave` puts it on a cycle week by hand; `waveIndex` counts on from it.
 - **Goals** are target e1RMs on the profile (`goals`); the forecasts are worked out in `src/engine/goals.ts` every time they're shown.
-- **Followers.** Partners follow the leader's program with their own TMs, and can override individual slots.
+- **One person per phone.** Whose it is lives in `settings` (`owner`), and `src/db/owner.ts` has everything about it. Screens get them from `useMe()`, inside the `Mine` route in `App.tsx`; `/session`, `/sessions/:id`, `/plan/:id` and Settings sit outside it, because a workout never waits for "Whose phone is this?". Rows still carry a `profileId`, so always filter by it: other people's may be in the same tables.
+- **Followers and shared workouts** have no way in from the screens any more, but `followProfile`, `overrideSlot`, several participants in a session, and the workout screen's tabs and Rotate all stay: old backups hold them, a group workout can be running when the update arrives, and joined workouts will use them. The removed screens are in the `multi-profile` tag.
 - **Custom exercises** live in IndexedDB. `setCustomExercises` keeps a copy where `findExercise` sees it: `App` refreshes it on every change, and `addCustomExercise` does too. So use `findExercise` and `allExercises()`, never `EXERCISES` alone, anywhere a user's own exercise could turn up.
 - **Look:** the design tokens live at the top of `src/ui/styles.css`: type sizes in rem (`--fs-*`, which follow the iPhone's text size through Dynamic Type), spacing `--s1`–`--s6`, radii `--r-*`, surfaces up to `--surface-3`, and colour roles (amber `--accent` only for primary actions; `--warning` for warnings). Use them, not raw values. Numbers use `.num` / `--font-num` (SF Pro Rounded). Icons come from `src/ui/icons.tsx`; the mark from `src/ui/Mark.tsx`, which shares its shapes with `scripts/make-icons.mjs`. The dev build has a style page at `#/style`. The pre-redesign look is tagged `pre-redesign` (see `docs/LOOK.md`).
 - **Charts** are hand-drawn SVG (`src/ui/charts/`), no chart library. Series colours are `--chart-1` and `--chart-2`, validated for colour-blind separation on `--surface`; text stays in text colours.

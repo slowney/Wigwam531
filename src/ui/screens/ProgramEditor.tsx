@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
 import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import { newId, type ProfileRow } from '../../db/db.ts'
 import { loadHidden } from '../../db/library.ts'
-import { loadProfile, loadSetup, loadTms } from '../../db/profiles.ts'
-import { editProgram, overrideSlot, saveTemplate, unfollow } from '../../db/programs.ts'
+import { loadProgram, loadTms } from '../../db/profiles.ts'
+import { editProgram, saveTemplate } from '../../db/programs.ts'
 import {
   DAY_FOCUS_LABELS,
   dayFocus,
@@ -14,7 +13,6 @@ import {
   type MainSlot,
   type Program,
   type ProgramDay,
-  type ProgramOverrides,
   type Tier,
 } from '../../engine/program.ts'
 import {
@@ -27,7 +25,6 @@ import {
   moveDay,
   moveMainSlot,
   newMainSlot,
-  overrideDiff,
   removeAccessorySlot,
   removeDay,
   removeGroup,
@@ -46,6 +43,7 @@ import { SwitchProgramSheet } from '../components/SwitchProgramSheet.tsx'
 import { accessoryText, schemeSummary } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { useLive } from '../hooks.ts'
+import { useMe } from '../me.ts'
 
 type Tms = Readonly<Record<string, number>>
 
@@ -65,11 +63,6 @@ const FOCUS_HELP: Record<DayFocus, string> = {
   full: 'Suggestions follow whatever is furthest behind for the week.',
 }
 const TIER_BY_POSITION: Tier[] = ['T1', 'T2', 'T3']
-
-function names(list: string[]): string {
-  if (list.length <= 1) return list.join('')
-  return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
-}
 
 /** "T2 · nSuns T2 incline · Bench TM", flagging a TM that hasn't been entered. */
 function SlotMeta({ slot, tms }: { slot: MainSlot; tms: Tms }) {
@@ -135,39 +128,25 @@ function useNotice() {
 }
 
 export function ProgramEditor() {
-  const { id = '' } = useParams()
-  const data = useLive(async () => {
-    const profile = await loadProfile(id)
-    return { profile, setup: await loadSetup(id), tms: await loadTms(id), hidden: await loadHidden(id) }
-  }, [id])
+  const me = useMe()
+  const data = useLive(
+    async () => ({ program: await loadProgram(me.id), tms: await loadTms(me.id), hidden: await loadHidden(me.id) }),
+    [me.id],
+  )
   if (!data) return null
-
-  const { profile, setup, tms, hidden } = data
-  const { program, follows } = setup
-  if (!profile || !program) {
+  const { program, tms, hidden } = data
+  if (!program) {
     return (
       <>
-        <BackLink to="/profiles" label="Profiles" />
+        <BackLink to="/profile" label="Profile" />
         <p className="muted">No program to show.</p>
       </>
     )
   }
-  const common = { profile, program, tms, hidden }
-  return follows ? (
-    <FollowedProgram {...common} leader={follows.leader} leaderProgram={follows.program} overrides={follows.overrides} />
-  ) : (
-    <OwnProgram {...common} followerNames={setup.followers.map((p) => p.name)} />
-  )
+  return <Editor profile={me} program={program} tms={tms} hidden={hidden} />
 }
 
-interface ViewProps {
-  profile: ProfileRow
-  program: Program
-  tms: Tms
-  hidden: ReadonlySet<string>
-}
-
-function OwnProgram(props: ViewProps & { followerNames: string[] }) {
+function Editor(props: { profile: ProfileRow; program: Program; tms: Tms; hidden: ReadonlySet<string> }) {
   const { profile, program, tms } = props
   const [sheet, setSheet] = useState<SheetState>()
   const [notice, setNotice] = useNotice()
@@ -187,7 +166,7 @@ function OwnProgram(props: ViewProps & { followerNames: string[] }) {
 
   return (
     <>
-      <BackLink to={`/profiles/${profile.id}`} label={profile.name} />
+      <BackLink to="/profile" label="Profile" />
       <h1>Program</h1>
 
       <section className="card">
@@ -222,12 +201,6 @@ function OwnProgram(props: ViewProps & { followerNames: string[] }) {
         <p className="muted small no-margin">
           Changes reach the days still to do this week straight away. Sets already logged keep what they were.
         </p>
-        {props.followerNames.length > 0 && (
-          <p className="muted small">
-            {names(props.followerNames)} {props.followerNames.length === 1 ? 'follows' : 'follow'} this program and get
-            your changes too, apart from lifts they've changed for themselves.
-          </p>
-        )}
       </section>
 
       <div className="title-row days-head">
@@ -341,7 +314,6 @@ function OwnProgram(props: ViewProps & { followerNames: string[] }) {
         <SwitchProgramSheet
           profileId={profile.id}
           profileName={profile.name}
-          hasFollowers={props.followerNames.length > 0}
           onClose={close}
         />
       )}
@@ -576,144 +548,15 @@ function DayBody(
   )
 }
 
-function FollowedProgram(
-  props: ViewProps & { leader?: ProfileRow; leaderProgram: Program; overrides?: ProgramOverrides },
-) {
-  const { profile, program, tms, leaderProgram } = props
-  const leaderName = props.leader?.name ?? 'the leader'
-  const [sheet, setSheet] = useState<SheetState>()
-  const [notice, setNotice] = useNotice()
-  const close = () => setSheet(undefined)
-  const leaderSlot = (slotId: string) => leaderProgram.days.flatMap((d) => d.mains).find((m) => m.id === slotId)
-
-  return (
-    <>
-      <BackLink to={`/profiles/${profile.id}`} label={profile.name} />
-      <h1>Program</h1>
-
-      <section className="card">
-        <p className="no-margin">
-          Follows {props.leader ? <Link to={`/profiles/${props.leader.id}/program`}>{leaderName}'s program</Link> : `${leaderName}'s program`}:{' '}
-          <strong>{leaderProgram.name}</strong>
-        </p>
-        <p className="muted small">
-          {leaderName}'s changes reach {profile.name} straight away. Change a lift just for {profile.name} below, or
-          unfollow to make the program their own.
-        </p>
-      </section>
-
-      {program.days.map((day) => (
-        <section key={day.id} className="card day-edit">
-          <h2>{day.name}</h2>
-          {day.mains.length === 0 && <p className="muted small no-margin">No main lifts.</p>}
-          <ul className="list">
-            {day.mains.map((slot) => (
-              <li key={slot.id} className="edit-row">
-                <button type="button" className="edit-main grow" onClick={() => setSheet({ kind: 'slot', slotId: slot.id })}>
-                  <strong>
-                    {exerciseName(slot.exerciseId)}
-                    {props.overrides?.slots[slot.id] && <span className="badge badge-star">Just for {profile.name}</span>}
-                  </strong>
-                  <SlotMeta slot={slot} tms={tms} />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="muted small no-margin accessories-line">
-            Accessories: {accessoryText(day, findExercise)} · {DAY_FOCUS_LABELS[dayFocus(day, findExercise)]} focus
-          </p>
-          {day.groups && day.groups.length > 0 && (
-            <p className="muted small no-margin">Groups: {day.groups.map((g) => g.name).join(' · ')}</p>
-          )}
-        </section>
-      ))}
-
-      <section className="card">
-        <h2>Whole program</h2>
-        <div className="actions no-top">
-          <button type="button" className="btn btn-quiet grow" onClick={() => setSheet({ kind: 'switch' })}>
-            Switch program…
-          </button>
-          <button type="button" className="btn btn-quiet grow" onClick={() => setSheet({ kind: 'save' })}>
-            Save to My programs
-          </button>
-        </div>
-        <div className="sheet-foot">
-          <ConfirmButton
-            label="Unfollow"
-            confirmLabel="Tap again to unfollow"
-            onConfirm={() => void unfollow(profile.id).catch((e: unknown) => setNotice({ text: (e as Error).message, error: true }))}
-          />
-          <p className="muted small">
-            Keeps a copy of the program as it is now, {profile.name}'s changes included, to change freely. {leaderName}'s
-            later changes won't reach it.
-          </p>
-        </div>
-      </section>
-
-      {sheet?.kind === 'slot' &&
-        (() => {
-          const slot = program.days.flatMap((d) => d.mains).find((m) => m.id === sheet.slotId)
-          const theirs = leaderSlot(sheet.slotId)
-          if (!slot || !theirs) return null
-          const changed = Boolean(props.overrides?.slots[slot.id])
-          return (
-            <SlotSheet
-              title={exerciseName(slot.exerciseId)}
-              note={`Just for ${profile.name}: ${leaderName}'s program stays as it is.`}
-              initial={slot}
-              tms={tms}
-              hidden={props.hidden}
-              saveLabel={`Save for ${profile.name}`}
-              onClose={close}
-              onSave={(fields) => overrideSlot(profile.id, slot.id, overrideDiff(theirs, fields)).then(close)}
-              reset={
-                changed
-                  ? {
-                      label: `Use ${leaderName}'s again`,
-                      onReset: () => overrideSlot(profile.id, slot.id, undefined).then(close),
-                    }
-                  : undefined
-              }
-            />
-          )
-        })()}
-
-      {sheet?.kind === 'switch' && (
-        <SwitchProgramSheet
-          profileId={profile.id}
-          profileName={profile.name}
-          leaderId={props.leader?.id}
-          hasFollowers={false}
-          onClose={close}
-        />
-      )}
-
-      {sheet?.kind === 'save' && (
-        <SaveTemplateSheet
-          program={program}
-          onClose={close}
-          onSaved={(name) => {
-            close()
-            setNotice({ text: `Saved to My programs as ${name}.` })
-          }}
-        />
-      )}
-
-      {notice}
-    </>
-  )
-}
-
-/** A snapshot of the program to start other profiles on, or come back to. */
+/** A snapshot of the program to come back to. */
 function SaveTemplateSheet(props: { program: Program; onClose: () => void; onSaved: (name: string) => void }) {
   const [name, setName] = useState(props.program.name)
   const [error, setError] = useState<string>()
   return (
     <Sheet title="Save to My programs" onClose={props.onClose}>
       <p className="muted small">
-        Saves a copy of the program as it is now. New profiles can start from it, and anyone can switch to it later.
-        Changes after this don't touch the saved copy.
+        Saves a copy of the program as it is now, to switch back to later. Changes after this don't touch the saved
+        copy.
       </p>
       <div className="field">
         <label className="label" htmlFor="template-name">

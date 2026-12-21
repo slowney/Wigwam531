@@ -20,7 +20,6 @@ import { startSession } from '../src/db/sessions.ts'
 import { addPinned, removeAccessorySlot } from '../src/engine/programEdit.ts'
 import {
   addFocus,
-  loadProfile,
   loadTargets,
   removeFocus,
   resetMuscleTargets,
@@ -128,7 +127,7 @@ describe('focuses', () => {
   it('are kept on the profile, added and removed one at a time', async () => {
     const db = freshDb()
     const id = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
-    const focuses = async (who: string) => (await loadProfile(who, db))?.focuses ?? []
+    const focuses = async (who: string) => (await db.profiles.get(who))?.focuses ?? []
     expect(await focuses(id)).toEqual([])
 
     const bench = await addFocus(id, { name: 'Bench press', muscles: ['chest', 'frontDelts', 'triceps'], extraSets: 3 }, db)

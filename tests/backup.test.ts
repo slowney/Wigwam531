@@ -13,7 +13,7 @@ import {
   type BackupState,
 } from '../src/db/backup.ts'
 import { SCHEMA_VERSION, getSetting, openDb, setSetting } from '../src/db/db.ts'
-import { addBodyweight, archiveProfile, createProfile, setTm } from '../src/db/profiles.ts'
+import { addBodyweight, createProfile, setTm } from '../src/db/profiles.ts'
 import { loadDemo } from '../src/db/demo.ts'
 import { ensureSeeded } from '../src/db/seed.ts'
 import { planDay } from '../src/db/plans.ts'
@@ -52,7 +52,7 @@ async function seededDb(name: string) {
     2500,
   )
   const gone = (await db.profiles.toArray()).find((p) => p.name === 'Gone')!
-  await archiveProfile(gone.id, db)
+  await db.profiles.update(gone.id, { archived: true })
   await setTm(partner, 'bench-press', 190, 'manual', db, 3000)
   await addBodyweight(lead, 180, db, 4000)
   await db.exercises.add({ ...CUSTOM_EXERCISE, createdAt: 5000 })
@@ -236,6 +236,13 @@ describe('backup reminder', () => {
       lastWeekDoneAt: 900,
       hasProfiles: true,
     })
+  })
+
+  it('names one person’s file after them', () => {
+    const at = new Date(2026, 0, 5)
+    expect(backupFileName(at, 'Mary Jo!')).toBe('wigwam531-mary-jo-2026-01-05.json')
+    // Nothing usable in the name.
+    expect(backupFileName(at, '李')).toBe('wigwam531-backup-2026-01-05.json')
   })
 
   it('names files by local date', () => {

@@ -1,41 +1,23 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
-import type { ProfileRow } from '../../db/db.ts'
-import { loadProfile, updateProfile } from '../../db/profiles.ts'
+import { useNavigate } from 'react-router'
+import { updateProfile } from '../../db/profiles.ts'
 import type { Sex } from '../../engine/metrics.ts'
 import { BackLink, ColorPicker, Segmented, TextInput } from '../components/forms.tsx'
-import { useLive } from '../hooks.ts'
+import { useMe } from '../me.ts'
 
 export function ProfileEdit() {
-  const { id = '' } = useParams()
-  // null, not undefined, for a missing profile: undefined means still loading.
-  const profile = useLive(async () => (await loadProfile(id)) ?? null, [id])
-  if (profile === undefined) return null
-  if (profile === null) {
-    return (
-      <>
-        <BackLink to="/profiles" label="Profiles" />
-        <p className="muted">That profile doesn't exist.</p>
-      </>
-    )
-  }
-  // Keyed so the form's state starts from the stored profile.
-  return <EditForm key={profile.id} profile={profile} />
-}
-
-function EditForm({ profile }: { profile: ProfileRow }) {
+  const profile = useMe()
   const navigate = useNavigate()
   const [name, setName] = useState(profile.name)
   const [color, setColor] = useState(profile.color)
   const [sex, setSex] = useState<Sex | 'unset'>(profile.sex ?? 'unset')
   const [advanced, setAdvanced] = useState(profile.advanced ?? false)
   const [error, setError] = useState<string>()
-  const back = `/profiles/${profile.id}`
 
   async function save() {
     try {
       await updateProfile(profile.id, { name, color, sex: sex === 'unset' ? null : sex, advanced })
-      navigate(back, { replace: true })
+      navigate('/profile', { replace: true })
     } catch (e) {
       setError((e as Error).message)
     }
@@ -43,7 +25,7 @@ function EditForm({ profile }: { profile: ProfileRow }) {
 
   return (
     <>
-      <BackLink to={back} label={profile.name} />
+      <BackLink to="/profile" label="Profile" />
       <h1>Edit profile</h1>
       <section className="card">
         <TextInput label="Name" value={name} onChange={setName} />

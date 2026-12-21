@@ -6,9 +6,9 @@ import { findScheme } from '../src/data/schemes.ts'
 import { openDb, type WigwamDb } from '../src/db/db.ts'
 import {
   addBodyweight,
-  archiveProfile,
   createProfile,
   deleteBodyweight,
+  detachFollower,
   loadBodyweights,
   loadProgram,
   loadTms,
@@ -102,20 +102,19 @@ describe('following', () => {
     await expect(createProfile(follower(partner), db)).rejects.toThrow('Follow the leader directly')
   })
 
-  it("gives followers their own copy, overrides included, when the leader's archived", async () => {
+  it("gives a follower their own copy, overrides included, once they stop following", async () => {
     const db = freshDb()
     const lead = await createProfile(leader(), db)
     const partner = await createProfile(follower(lead), db)
     const row = await db.programs.get(partner)
     await db.programs.put({ ...row!, overrides: { slots: { 'd4-t1': { exerciseId: 'trap-bar-deadlift' } } } })
 
-    await archiveProfile(lead, db)
+    await detachFollower(partner, db)
 
-    expect((await db.profiles.get(lead))?.archived).toBe(true)
     const detached = await db.programs.get(partner)
     expect(detached?.followsProfileId).toBeUndefined()
     expect(slot(detached?.program, 'd4-t1')?.exerciseId).toBe('trap-bar-deadlift')
-    // Later edits to the archived leader no longer reach the partner.
+    // The leader's later edits no longer reach the partner.
     await editLeaderProgram(db, lead, (p) => ({ ...p, name: 'Edited' }))
     expect((await loadProgram(partner, db))?.name).toBe(NSUNS_4DAY_ROW.name)
   })

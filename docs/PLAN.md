@@ -2,8 +2,7 @@
 
 A 5/3/1 training log for a garage gym, run from an iPhone. It starts from
 nSuns 4-day, but nothing about the program is hard-coded: main lifts, days,
-set schemes and accessories can all be edited, and one phone logs everyone
-training that day.
+set schemes and accessories can all be edited. Each phone logs one person.
 
 - App: https://slowney.github.io/Wigwam531/
 - Code: https://github.com/slowney/Wigwam531
@@ -16,20 +15,20 @@ training that day.
 | Changing the split only takes effect after starting a new week | Upcoming workouts are recalculated from the program and current TMs every time they're shown. Edit the program or a TM and the rest of this week updates immediately. Only completed sessions are frozen. |
 | Main lifts can't be changed | Any exercise can go in any main slot, with any set scheme and its own TM. A day can have a third main slot, e.g. a heavy row. |
 | Accessory selection is clunky | Each day has 3 open slots. Tapping one lists exercises for the muscles you're behind on this week, sorted by your own star ratings. One tap fills every slot. Adding something new you saw online takes about 15 seconds, mid-workout. |
-| No multi-user support | Everyone has their own profile, TMs and week. Partners follow your program by default and can break off on any lift where their strengths differ. One phone logs the whole group. |
+| No way to train as a group | Planned: each person logs on their own phone, and joins the others' workout (see [SYNC.md](SYNC.md)). |
 | Busy weeks | Workouts aren't tied to calendar days. Skip a day and that lift's TM stays where it is. Days can be done out of order. |
 
 ## Decisions
 
 - **Name:** Wigwam531.
 - **Platform:** installable web app (PWA) on the iPhone home screen. It works offline and is hosted on GitHub Pages.
-- **Group mode:** one phone logs everyone. Partners follow your program but have their own TMs. Syncing to partners' phones comes later.
+- **One person per phone.** Until December 2026 one phone logged the whole garage. That was taken out ahead of groups, where everyone uses their own phone (see Group training).
 - **Progression:** weekly nSuns TM bumps based on the 1+ set.
 - **Data:** stored on the phone, with JSON backup to Files or iCloud Drive.
-- **Units:** pounds for everyone. Weights round to 5 lb.
+- **Units:** pounds. Weights round to 5 lb.
 - **Accessories:** flex slots by default with no pinning, sorted by star rating, quick to add new ones. Dumbbell work is favored. Upright rows, bench dips and behind-the-neck press/pulldown are hidden.
 - **In v1:** rest timer, warm-up sets, injury swaps, PR board with estimated 1RM (e1RM), bodyweight log, deload and TM-test weeks, set notes and RPE.
-- **Not in v1:** combined group view (sets ordered by weight) and multi-device sync. The data model leaves room for both.
+- **Not yet:** groups and syncing between phones. The data model leaves room for both.
 - **History:** the nSuns app has no export, so history starts fresh. You type in your current TMs once at setup.
 
 ## The garage
@@ -49,7 +48,7 @@ Settings.
 
 ## Core concepts
 
-- **Profile:** one person. Holds their program, TMs, bodyweight log, exercise ratings, weekly muscle targets and any active injuries.
+- **Profile:** the person whose phone it is. Holds their program, TMs, bodyweight log, exercise ratings, weekly muscle targets and any active injuries.
 - **Gym:** an equipment list. "Home" is the default, and others (a hotel gym, a friend's garage) can be added. Suggestions only include exercises the gym can support.
 - **Exercise:** a library entry. It records:
   - the equipment it needs
@@ -61,10 +60,10 @@ Settings.
   - tags such as "shoulder impingement risk"
 
   Its ID never changes once anything has been logged against it. You can add your own exercises at any time.
-- **Template / program:** templates are starting points ("nSuns 4-day", "nSuns 4-day + heavy row"). A profile's program either is its own copy of a template, or *follows* another profile's program (see Group training).
+- **Template / program:** templates are starting points ("nSuns 4-day", "nSuns 4-day + heavy row"). A profile's program is its own copy of one.
 - **Training max (TM):** kept per profile and per lift. Every change is saved with its reason: start, progression, manual, reset or TM test.
 - **Week:** one pass through the program's days for one profile. Normal, deload or TM test.
-- **Session:** one trip to the garage: who was there, which gym, when.
+- **Session:** one trip to the garage: which gym, when, and who was there (just you, until workouts can be joined).
 - **Entry:** one person's workout within a session, i.e. which week and day they did.
 - **Set:** one logged set. It holds the exercise, the prescribed and actual weight and reps, AMRAP and warm-up flags, RPE and a note.
 
@@ -130,9 +129,9 @@ nothing changes until you tap to apply it.
 
 ### Weeks, skipping and order
 
-- Each profile has its own week. "Next workout" is that person's first pending day, but any pending day can be picked.
+- "Next workout" is the week's first pending day, but any pending day can be picked.
 - A day can be skipped. If a lift's ★ set wasn't done that week, its TM stays the same.
-- When every day is done or skipped, the profile's card on the home screen offers **Start Week N+1**. "End week" is available at any time to skip whatever is left.
+- When every day is done or skipped, Home offers **Start Week N+1**. "End week" is available at any time to skip whatever is left.
 - Group sessions usually line up. If a partner missed Day 2, they're offered Day 2 next and a note shows that they're on a different day. They can catch up on it while everyone else does Day 3, or pick Day 3 to stay with the group. Day 2 then stays open until they do it, or End Week skips it.
 
 ### 5/3/1 waves
@@ -194,9 +193,9 @@ Picked at Start Week instead of a normal week.
 
 ### Planning a day ahead
 
-- **Plan** on Home's Today list and on each to-do day of the week page opens that day on the workout screen in planning mode: main lifts folded to a line (they can still be swapped), accessories fully editable (suggestions, Fill all, groups, sets × reps, supersets). Nothing can be logged.
+- **Plan** on Home's Today card and on each to-do day of the week page opens that day on the workout screen in planning mode: main lifts folded to a line (they can still be swapped), accessories fully editable (suggestions, Fill all, groups, sets × reps, supersets). Nothing can be logged.
 - A plan is an entry with status `planned` and no session. Only choices are stored; weights are worked out when it's shown, so a TM change before the workout still counts.
-- Starting that day (from Home, Start workout, or the plan's own Start button) picks the plan up, for each person in a group workout. Cancelling that workout makes it a plan again.
+- Starting that day (from Home, Start workout, or the plan's own Start button) picks the plan up. Cancelling that workout makes it a plan again.
 - Home shows "Planned: …" under the day; the week page shows it in place of the accessory summary.
 - A plan doesn't lock a deload's style or days, but changing them drops the plans. Start Week and Restart this week drop plans too. Plans aren't remembered as sets × reps until they're done.
 
@@ -204,16 +203,15 @@ Picked at Start Week instead of a normal week.
 
 - An **extra day** is a workout on top of the program: pick it in Start workout, or add it from the week page to fill in first (a plan like any other). It starts empty; exercises come from the same picker as accessories, with sets × reps, supersets, notes and rating as usual.
 - It's an entry whose `dayId` is an id of its own (`extra:…`, see `src/engine/extra.ts`), with its name on `EntryRow.extra`. It isn't in the program, so it never counts toward finishing the week, never blocks a deload's style, and can be done after the week is finished (until the next one starts). Its sets count toward that week's volume, history and PRs, and never move a TM.
-- **Saved days** (`savedDays`) keep an extra day's exercises, sets × reps and supersets under a name, shared by everyone on the phone. Saving under the same name replaces it. Weights are never saved: they come from each person's own last sets.
+- **Saved days** (`savedDays`) keep an extra day's exercises, sets × reps and supersets under a name. Saving under the same name replaces it. Weights are never saved: they come from your own last sets.
 - A big lift added here runs as sets × reps from the last time it was done that way, ignoring percentage work. In a 5/3/1 deload week everything gets the usual lighter weight and two sets.
-- In a group, an extra day's picks are only shared with followers who are on an extra day too.
 
 ### Restarting a week and lining up
 
 - **Restart this week** (week page) undoes Start Week. The week is set aside (`restartedAt`), the TM changes Start Week made are deleted, and the week before is current again so Start Week can run again. Week 1 just starts over. Workouts logged in a restarted week stay in history (charts, PRs, the workout list) but don't count for that week's volume, recap, TM changes, cycle place or build-up.
 - **Line up** (week page) is for training partners on their own phones: put this week on a 5/3/1 cycle week (`wave`, which later weeks count on from), and pick the next day. Earlier days not done are skipped; done days stay done. Not while that person is in a workout.
 - **Start Week** shows the cycle week for a normal 5/3/1 week, preselected to where the count lands; it's stored only when changed.
-- **Deloads on the charts:** deload weeks stay off every e1RM line (Progress, exercise pages, Compare, a goal's starting e1RM), since their best set is light on purpose. The sets-per-muscle bars keep them, dimmed and labelled DL.
+- **Deloads on the charts:** deload weeks stay off every e1RM line (Progress, exercise pages, a goal's starting e1RM), since their best set is light on purpose. The sets-per-muscle bars keep them, dimmed and labelled DL.
 - **What uses dates and what uses weeks:** charts, PRs and goals go by date. Per-week volume and the recap go by the week a set was logged in. Cycle place, deload timing and the build-up count weeks in order. A restarted week is left out of everything week-based.
 
 ### Swaps and injuries
@@ -258,13 +256,20 @@ setting away.
 
 ## Group training
 
-Your partners mostly follow your lead and lift similar weights, but this is
-a chance to let them diverge where their strengths differ.
+**Now:** one person per phone. Home, Progress and Profile show the phone's
+owner and nobody else.
+
+- **Whose phone it is** is stored once (`owner` in settings, see `src/db/owner.ts`). A phone with one person on it never asks. One that logged several, or that restores a backup from then, asks "Whose phone is this?" the next time it's opened. A workout in progress always comes first.
+- **Choosing gives everyone their own things:** followers get a copy of the program they were running, and each shared workout becomes one workout per person. So changing or deleting yours can't touch anyone else's.
+- **Nobody is deleted.** The others are listed in Settings under "Also on this phone". Each can be saved as a file with only their training in it, to restore on their own phone, and removed once that's done. Picking the wrong person can be undone there too.
+
+**Later:** groups, joined workouts and comparing with friends come back across
+phones. That's planned in [SYNC.md](SYNC.md), and these ideas carry over:
 
 - **Follow by default.** A partner's program follows yours: same days, same main lifts, same schemes. When you edit your program, their plan updates too.
-- **Their own numbers.** Each person has their own TMs, weeks, progression table, ratings and bodyweight. A new partner can start by copying your TMs and then adjust them. From there each person's 1+ sets move their own TMs, so their numbers drift apart on their own.
-- **Diverge per slot.** A follower can override any single slot, e.g. trap bar instead of conventional deadlift, or a slower bench progression table. Overrides survive your later edits to the rest of the program. "Unfollow" turns their program into an independent copy.
-- **Shared accessories.** In a group session, an accessory you pick is applied to everyone following you by default. Each person's weight prefills from their own history, and anyone can swap theirs out.
+- **Their own numbers.** Each person has their own TMs, weeks, progression table, ratings and bodyweight.
+- **Diverge per slot.** A follower can override any single slot, e.g. trap bar instead of conventional deadlift, and it survives your later edits. "Unfollow" makes their program an independent copy.
+- **Shared accessories.** An accessory you pick goes to everyone following you by default. Each person's weight comes from their own history, and anyone can swap theirs out.
 
 ## Accessory engine
 
@@ -323,10 +328,10 @@ whose back and pulling work evens out the push-heavy upper days.
 Each person rates exercises from **1 to 5 stars**, or **Hide** them.
 
 - **Unrated:** counts as 3★ and carries a "new" tag. The session summary asks you to rate anything new you tried.
-- **Presets:** a new profile starts from a rating preset.
-  - **Yours, "Dumbbell-first, shoulder-safe":** dumbbell accessories start at 4★, and upright rows, bench dips and behind-the-neck press/pulldown start hidden. Everything else stays unrated.
-  - **Partners** start blank.
-- **Editing:** you can change any rating from the person's exercise-ratings list, from the ★ on a suggestion's row, or from the session summary. There's no long-press: it fights the text-selection menu in iPhone home-screen apps.
+- **Presets:** setup starts from a rating preset.
+  - **"Dumbbell-first, shoulder-safe":** dumbbell accessories start at 4★, and upright rows, bench dips and behind-the-neck press/pulldown start hidden. Everything else stays unrated.
+  - **Blank,** the default: everything unrated.
+- **Editing:** you can change any rating from the exercise-ratings list on Profile, from the ★ on a suggestion's row, or from the session summary. There's no long-press: it fights the text-selection menu in iPhone home-screen apps.
 - **Discomfort:** an exercise that's fine light but bothers a joint gets 1★. It sinks to the bottom of suggestions without disappearing, so no separate penalty is needed.
 
 ### How a slot gets its suggestions
@@ -342,7 +347,6 @@ Each person rates exercises from **1 to 5 stars**, or **Hide** them.
 - That exercise's sets go into projected volume before the next slot looks again.
 - A muscle gets a second slot only once every gap has one.
 - "Biggest gap" alone wasn't enough: a chin-up's half set of biceps shrinks the biceps gap, so lats would win the next slot too.
-- When followers are training, Fill all's picks go to them as well, the same as a single pick.
 
 A row hard on the lower back carries a small "deadlifts next" note when the
 next day is a squat or deadlift day. It's a note, not a penalty; your
@@ -400,16 +404,17 @@ failed set (no reps) doesn't count toward the working weight.
 
 ## Screens
 
-- **Home:** a card per profile showing their week number, next day, a Start Week button when the week is done, and a backup reminder. A big **Start workout** button.
-- **Start workout:** pick participants (the last group is preselected). Each person's day defaults to their next one.
+- **Set up** (a new phone): a name, a program and your 1RMs, or restore a backup.
+- **Home:** today's day with one tap to start it, or Start Week when the week is done. Then the week so far, and a backup reminder when one's due.
+- **Start workout** ("Do a different day"): any other day of the week, a planned or saved extra day, or an empty one.
 - **Session:**
-  - **Header:** a tab per person showing their progress and their own rest countdown. "Rotate" moves to the next lifter after each logged set.
+  - **Header:** the day, how far through it you are, and the rest countdown. A workout with several people in it (see Group training) has a tab each instead, and "Rotate" moves to the next lifter after each logged set.
   - **Rest:** visual only: 3:00 after 1–3 rep sets at 80% of TM or more, 2:00 after other main-lift sets, 1:30 after accessories. Changeable in Settings.
   - **Logging:** tap ✓ to log a set as prescribed, or "Missed" to pick the reps you got, down to 0. Rep ranges get a button per rep count. AMRAP sets get a big rep picker. Tapping the set itself opens the editor for weight, reps, RPE and a note.
   - **Last time's note:** a note left on an exercise last time shows on it this time.
   - **Nudging a weight:** rep-range sets have − / + beside the weight, one gym-aware step (the next dumbbell, the next pin, 5 lb on a bar), for grabbing a different weight before the next set.
   - **Skipping a set:** "Skip this set today" leaves a set out (tap it to put it back). To drop it for good, edit the lift's sets in the program.
-  - **Skipping a day:** "Skip" on Home's Today card and on Start workout, and "Skip Day N" in a workout for anyone with no working sets logged. The day is marked skipped (its lifts keep their TMs); in a workout that person leaves it, and it ends when nobody's left.
+  - **Skipping a day:** "Skip this day" on Home's Today card and on the week page, and "Skip Day N" in a workout until a working set is logged. The day is marked skipped, and its lifts keep their TMs.
   - **Supersets:** "Superset with…" on an accessory pairs it with another (three at most). They show together as A1/A2, sets go round by round, and there's no rest or bar hand-over until the round is done, in whichever order it's done. Saving the accessories as a group keeps the supersets.
   - **Undo note:** sits at the end of the page and sticks to the bottom only while there's more below, so it never covers Finish.
   - **Accessory groups:** a program day's saved groups, ranked by how the workouts that used them went and by what's behind this week; one tap adds a group.
@@ -417,21 +422,20 @@ failed set (no reps) doesn't count toward the working weight.
   - **Per set:** swap, notes and RPE.
   - **Accessories:** slots with the picker, plus Fill all.
   - **Exercises fold.** Tap a header to fold an exercise to one line. Finished ones fold themselves unless opened by hand, and the choice is saved with the workout.
-  - **Finish:** a summary with PRs, next week's bumps (or what a 5/3/1 lift's + set means for the cycle), "See or fix the sets", a 1–5 "How was it?" rating per person, and (in Phase 4) ratings for any new exercises.
+  - **Finish:** a summary with PRs, next week's bumps (or what a 5/3/1 lift's + set means for the cycle), "See or fix the sets", a 1–5 "How was it?" rating, and ratings for any new exercises.
 - **Day names** carry their main lifts everywhere: "Day 2: Squat/Sumo".
-- **Start Week:** per profile, a recap of the week (PRs, weight moved, muscles on target, e1RMs), the last 1+ results, suggested bumps (editable), stall warnings and the week type, with a deload or TM test preselected when one is due. Several profiles can be started at once.
-- **Week:** all of a profile's days with weights and done/skipped status.
-- **Program editor** (from a profile's "Edit program"):
+- **Start Week:** a recap of the week (PRs, weight moved, muscles on target, e1RMs), the last 1+ results, suggested bumps (editable), stall warnings and the week type, with a deload or TM test preselected when one is due.
+- **Week:** all the week's days with weights and done/skipped status.
+- **Program editor** (from Profile):
   - **Days:** add, rename, duplicate, remove and reorder with ↑/↓. Days named "Day N" renumber when moved; renamed ones keep their name.
   - **Main lifts:** up to 3 a day, each with its exercise, tier, sets and reps (any rep range, or a percent scheme), whose TM the percentages use, and warm-ups. Progression follows the scheme: a ★ set moves its TM, a rep range uses double progression.
   - **Accessories:** pinned exercises and the number of open slots, per day.
   - **When changes apply:** straight away, to the days still to do this week. History keeps what was prescribed. An edit that would pull a day or a lift out from under today's workout waits until it's finished.
-  - **Followers** see the leader's program with their own changes on top: "Change for me" on any lift, "Use Lead's again", or unfollow to take a copy of their own.
-  - **Whole program:** switch to a preset, one of My programs, a copy of someone's, someone to follow, or empty days to build from scratch. Save the current one to My programs. Followers come along when their leader switches; their per-lift changes don't.
-- **TM increases:** per profile and lift, how much the TM goes up for 0–1 / 2–3 / 4–5 / 6+ reps on the ★ set, or for a finished cycle on a 5/3/1 lift.
-- **Progress:** a Compare mode puts up to three people's main lifts on shared charts, with their best e1RMs side by side (and against bodyweight). One person shows a small chart per main lift (tap for the full one), the PR board, sets per muscle against target, bodyweight and advanced metrics. Workouts lists every finished one, newest first, each opening its summary.
-- **Profile:** TMs, bodyweight, ratings, muscle targets, injuries, who they follow, and the advanced-metrics toggle.
-- **Settings:** the garage's equipment (plates, dumbbells, kettlebell, cable steps, what's there), rest times and warm-ups (shared by everyone on the phone), the library (exercises, set schemes, My programs), backup and restore. Other gyms come later. Exercises and schemes made in the app can be changed or deleted while nothing uses them; built-in ones can be looked at, and schemes copied.
+  - **Whole program:** switch to a preset, one of My programs, or empty days to build from scratch. Save the current one to My programs.
+- **TM increases:** per lift, how much the TM goes up for 0–1 / 2–3 / 4–5 / 6+ reps on the ★ set, or for a finished cycle on a 5/3/1 lift.
+- **Progress:** Charts shows a small chart per main lift (tap for the full one), the PR board, sets per muscle against target, bodyweight and advanced metrics. Workouts lists every finished one, newest first, each opening its summary.
+- **Profile:** TMs, bodyweight, ratings, muscle targets, injuries, goals, and the advanced-metrics toggle.
+- **Settings:** the garage's equipment (plates, dumbbells, kettlebell, cable steps, what's there), rest times and warm-ups, the library (exercises, set schemes, My programs), backup and restore. "Also on this phone" is there while other people's training still is. Other gyms come later. Exercises and schemes made in the app can be changed or deleted while nothing uses them; built-in ones can be looked at, and schemes copied.
 
 Session screen sketch (TM 225 bench):
 
@@ -495,8 +499,8 @@ fantasy bot.
 | exercises | custom exercises (built-ins ship in code) |
 | schemes | custom percent schemes (built-ins ship in code) |
 | programs | profileId, followsProfileId, days → main and accessory slots, slot overrides |
-| savedDays | Extra days' exercises, saved by name to use again; shared by everyone on the phone |
-| templates | My programs: saved programs that profiles start from or switch to, each getting its own copy |
+| savedDays | Extra days' exercises, saved by name to use again |
+| templates | My programs: saved programs to switch to. Switching takes a copy |
 | trainingMaxes | profileId, exerciseId, lb, date, reason |
 | weeks | profileId, number, type, per-day status, when it was completed and ended |
 | sessions | date, gymId, participants, notes |
@@ -504,10 +508,10 @@ fantasy bot.
 | sets | entryId, profileId, exerciseId, role, prescribed and actual weight/reps, AMRAP, warm-up, RPE, note, time |
 | ratings | profileId, exerciseId, stars or hidden |
 | restrictions | profileId, muscles/patterns/tags, note, until |
-| settings | app-wide settings, last backup |
+| settings | whose phone it is (`owner`), app-wide settings, last backup |
 
 `sets` is flat on purpose, since every chart and PR is a query by profile
-and exercise. Three people training four days a week log about 20k sets a
+and exercise. Training four days a week logs about 7k sets a
 year. IndexedDB and in-memory math handle that easily, so PRs, e1RM and
 volume are calculated when read instead of being stored.
 
@@ -534,8 +538,7 @@ volume are calculated when read instead of being stored.
 
 ## Not in v1
 
-- accounts and sync, or partners logging on their own phones
-- combined group view
+- accounts, groups and sync (planned in [SYNC.md](SYNC.md))
 - Apple Health (not available to web apps)
 - kg
 

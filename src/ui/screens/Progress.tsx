@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router'
 import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
 import type { ProfileRow, SetRow } from '../../db/db.ts'
 import { loadPastWorkouts } from '../../db/history.ts'
-import { loadProfiles } from '../../db/profiles.ts'
 import { loadTraining, type Training } from '../../db/progress.ts'
 import {
   bests,
@@ -19,11 +18,11 @@ import { MUSCLE_LABELS, MUSCLES, type Muscle, type MuscleTargets } from '../../e
 import { LineChart } from '../charts/LineChart.tsx'
 import { MiniChart } from '../charts/MiniChart.tsx'
 import { TargetBars, WeekColumns } from '../charts/VolumeCharts.tsx'
+import { DemoButton } from '../components/DemoButton.tsx'
 import { Segmented } from '../components/forms.tsx'
-import { compared, formatSlots, MAX_COMPARED, parseSlots, toggleSlot } from '../compare.ts'
 import { formatDate, signed } from '../format.ts'
-import { COMPARE_COLORS, CompareView } from './ProgressCompare.tsx'
 import { useLive } from '../hooks.ts'
+import { useMe } from '../me.ts'
 
 const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
   { value: '3M', label: '3M' },
@@ -36,103 +35,31 @@ const lb = (n: number) => `${Math.round(n)}`
 const SBD = ['squat', 'bench-press', 'deadlift']
 
 export function Progress() {
+  const me = useMe()
   const [params, setParams] = useSearchParams()
   const [range, setRange] = useState<Range>('6M')
-  const chosen = params.get('p') ?? undefined
-  const data = useLive(async () => {
-    const profiles = await loadProfiles()
-    const profile = profiles.find((p) => p.id === chosen) ?? profiles[0]
-    return { profiles, training: profile && (await loadTraining(profile.id)) }
-  }, [chosen])
-  if (!data) return null
-  const { profiles, training } = data
-  const profile = training?.profile
+  const training = useLive(() => loadTraining(me.id), [me.id])
+  if (!training) return null
   // Read the clock once per render, so every chart shares the same "now".
   const now = Date.now()
-  const slots = params.has('c') ? parseSlots(params.get('c')) : undefined
-  const mode = slots ? 'compare' : params.has('w') ? 'workouts' : 'one'
-  const show = (next: 'one' | 'compare' | 'workouts', id = compared(slots ?? [])[0] ?? profile?.id ?? '') =>
-    setParams(next === 'compare' ? { c: id } : { p: id, ...(next === 'workouts' ? { w: '1' } : {}) }, { replace: true })
-
-  const modes = profile && (
-    <div className="range-picker">
-      <Segmented
-        label="Show"
-        value={mode}
-        onChange={(next) => show(next)}
-        options={[
-          { value: 'one', label: profiles.length > 1 ? 'One person' : 'Charts' },
-          ...(profiles.length > 1 ? [{ value: 'compare' as const, label: 'Compare' }] : []),
-          { value: 'workouts', label: 'Workouts' },
-        ]}
-      />
-    </div>
-  )
-
-  if (slots) {
-    const full = compared(slots).length >= MAX_COMPARED
-    return (
-      <>
-        <h1>Progress</h1>
-        {modes}
-        <div className="chips person-chips" aria-label="Who to compare">
-          {profiles.map((p) => {
-            const slot = slots.indexOf(p.id)
-            const on = slot >= 0
-            return (
-              <button
-                key={p.id}
-                type="button"
-                aria-pressed={on}
-                disabled={!on && full}
-                className={on ? 'chip chip-on' : 'chip'}
-                onClick={() => setParams({ c: formatSlots(toggleSlot(slots, p.id)) }, { replace: true })}
-              >
-                {on ? (
-                  <span className="compare-key" style={{ background: COMPARE_COLORS[slot] }} />
-                ) : (
-                  <span className="dot" style={{ background: p.color }} />
-                )}
-                {p.name}
-              </button>
-            )
-          })}
-        </div>
-        {full && <p className="muted small">Up to three at once, so every line stays easy to tell apart.</p>}
-        <div className="range-picker">
-          <Segmented label="Range" value={range} onChange={setRange} options={RANGES} />
-        </div>
-        <CompareView slots={slots} from={rangeStart(range, now)} to={now} />
-        <p className="muted small">Volume and bodyweight are per person: switch to One person for those.</p>
-      </>
-    )
-  }
+  const mode = params.has('w') ? 'workouts' : 'charts'
 
   return (
     <>
       <h1>Progress</h1>
-      {modes}
-      {profiles.length > 1 && (
-        <div className="chips person-chips" role="radiogroup" aria-label="Whose progress">
-          {profiles.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              role="radio"
-              aria-checked={p.id === profile?.id}
-              className={p.id === profile?.id ? 'chip chip-on' : 'chip'}
-              onClick={() => show(mode, p.id)}
-            >
-              <span className="dot" style={{ background: p.color }} />
-              {p.name}
-            </button>
-          ))}
-        </div>
-      )}
-      {!training ? (
-        <p className="muted">Add a profile to see progress here.</p>
-      ) : mode === 'workouts' ? (
-        <Workouts key={training.profile.id} profileId={training.profile.id} />
+      <div className="range-picker">
+        <Segmented
+          label="Show"
+          value={mode}
+          onChange={(next) => setParams(next === 'workouts' ? { w: '1' } : {}, { replace: true })}
+          options={[
+            { value: 'charts', label: 'Charts' },
+            { value: 'workouts', label: 'Workouts' },
+          ]}
+        />
+      </div>
+      {mode === 'workouts' ? (
+        <Workouts profileId={me.id} />
       ) : (
         <>
           <div className="range-picker">
@@ -147,14 +74,14 @@ export function Progress() {
           )}
         </>
       )}
-      {import.meta.env.DEV && <DemoButton onLoaded={(id) => setParams({ p: id }, { replace: true })} />}
+      {import.meta.env.DEV && <DemoButton />}
     </>
   )
 }
 
 /** Each main lift at a glance: its latest e1RM, which way it's going, and the TM under it. */
 function MainLifts({ training, from, to }: { training: Training; from: number; to: number }) {
-  const { profile, lifts, tmHistory } = training
+  const { lifts, tmHistory } = training
   // Deload weeks are light on purpose, so they'd read as a drop.
   const sets = outsideWeeks(training.sets, training.deloads)
   const shown = lifts.map((id) => ({ id, series: e1rmSeries(sets, id, 'week'), steps: tmSteps(tmHistory, id) }))
@@ -167,7 +94,7 @@ function MainLifts({ training, from, to }: { training: Training; from: number; t
           const [first, last] = [inRange[0], inRange.at(-1)]
           const by = first && last ? Math.round(last.e1rm) - Math.round(first.e1rm) : 0
           return (
-            <Link key={id} to={`/progress/${profile.id}/${id}`} className="lift-tile">
+            <Link key={id} to={`/progress/${id}`} className="lift-tile">
               <span className="lift-tile-name">{shortName(id)}</span>
               <span className="tile-value">
                 {last ? lb(last.e1rm) : '–'} <span className="tile-label">e1RM</span>
@@ -206,14 +133,14 @@ function MainLifts({ training, from, to }: { training: Training; from: number; t
 
 /** Best sets by lift. Each part is kept whole, so a line never breaks inside "245 × 1". */
 function PrBoard({ training }: { training: Training }) {
-  const { profile, sets } = training
+  const { sets } = training
   const lifts = training.lifts.filter((id) => sets.some((s) => s.exerciseId === id))
   // Everything else that's been logged, for the rest of the history.
   const others = [...new Set(sets.filter((s) => !s.warmup).map((s) => s.exerciseId))]
     .filter((id) => !lifts.includes(id))
     .sort((a, b) => exerciseName(a).localeCompare(exerciseName(b)))
   if (lifts.length + others.length === 0) return null
-  const link = (id: string) => `/progress/${profile.id}/${id}`
+  const link = (id: string) => `/progress/${id}`
   return (
     <section className="card">
       <h2>PRs</h2>
@@ -374,7 +301,7 @@ const SHOWN = 15
 const clock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 
 /**
- * This person's finished workouts, newest first. Each opens its summary,
+ * Finished workouts, newest first. Each opens its summary,
  * which is also where one can be reopened or deleted.
  */
 function Workouts({ profileId }: { profileId: string }) {
@@ -387,20 +314,15 @@ function Workouts({ profileId }: { profileId: string }) {
       {data.total === 0 && <p className="muted">None finished yet.</p>}
       {data.rows.length > 0 && (
         <ul className="list card">
-          {data.rows.map(({ session, people }) => (
+          {data.rows.map(({ session, day, empty }) => (
             <li key={session.id}>
               <Link to={`/sessions/${session.id}`} className="list-row workout-row">
                 <span className="grow stack">
-                  <strong>
-                    {formatDate(session.startedAt)} <span className="muted small">{clock(session.startedAt)}</span>
-                  </strong>
-                  {people.map((p) => (
-                    <span key={p.id} className="muted small workout-person">
-                      <span className="dot dot-small" style={{ background: p.color }} />
-                      {p.name}: {p.day}
-                      {p.empty ? ' (nothing logged)' : ''}
-                    </span>
-                  ))}
+                  <strong>{day}</strong>
+                  <span className="muted small">
+                    {formatDate(session.startedAt)}, {clock(session.startedAt)}
+                    {empty ? ' · nothing logged' : ''}
+                  </span>
                 </span>
                 <span className="chev">›</span>
               </Link>
@@ -414,23 +336,5 @@ function Workouts({ profileId }: { profileId: string }) {
         </button>
       )}
     </section>
-  )
-}
-
-/** Dev build only: six months of made-up training to check the charts against. */
-function DemoButton({ onLoaded }: { onLoaded: (profileId: string) => void }) {
-  const [busy, setBusy] = useState(false)
-  return (
-    <button
-      type="button"
-      className="btn btn-quiet btn-wide"
-      disabled={busy}
-      onClick={() => {
-        setBusy(true)
-        void import('../../db/demo.ts').then(({ loadDemo }) => loadDemo()).then(onLoaded).finally(() => setBusy(false))
-      }}
-    >
-      Load demo data (dev only)
-    </button>
   )
 }

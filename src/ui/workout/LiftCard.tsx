@@ -267,7 +267,7 @@ function SlotSets(
     )
   }
 
-  const missingTm = slot.missingTm && <MissingTm view={view} slot={slot} />
+  const missingTm = slot.missingTm && <MissingTm slot={slot} />
   // Once a working set's done, the warm-up is behind them.
   const warmups = slot.warmups.length > 0 && (all || working.length === 0) && (
     <button
@@ -341,11 +341,11 @@ function SlotSets(
   )
 }
 
-function MissingTm({ view, slot }: { view: View; slot: PlannedSlot }) {
+function MissingTm({ slot }: { slot: PlannedSlot }) {
   return (
     <p className="muted small">
-      Set a {exerciseName(slot.tmExerciseId ?? slot.exerciseId)} TM on{' '}
-      <Link to={`/profiles/${view.person.profile.id}`}>{view.person.profile.name}'s profile</Link> to plan this lift.
+      Set a {exerciseName(slot.tmExerciseId ?? slot.exerciseId)} TM on <Link to="/profile">Profile</Link> to plan this
+      lift.
     </p>
   )
 }
@@ -365,7 +365,7 @@ function PlannedSets(props: { view: View; slot: PlannedSlot; exercise?: Exercise
   const nudged = slot.kind === 'range' ? view.person.entry.weights?.[slot.slotId] : undefined
   return (
     <>
-      {slot.missingTm && <MissingTm view={view} slot={slot} />}
+      {slot.missingTm && <MissingTm slot={slot} />}
       {slot.warmups.length > 0 && (
         <p className="muted small no-margin">Warm-up: {slot.warmups.map((w) => `${w.weight}×${w.reps}`).join(' · ')}</p>
       )}

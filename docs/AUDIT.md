@@ -15,6 +15,9 @@ made-up data. Each gap says whether it was **seen** (reproduced) or **read**
 (clear from the code, not reproduced). Baseline: 383 tests pass and the
 build is clean.
 
+**Since then:** the app went to one person per phone, so what's here about
+several people on one phone, Compare and following is history.
+
 ## Gaps, worst first
 
 ### High

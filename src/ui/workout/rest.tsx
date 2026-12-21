@@ -46,6 +46,24 @@ export function PersonTabs(props: { views: View[]; active: View; onPick: (profil
   )
 }
 
+/** The same with one person in it: no name needed, and their rest is right below. */
+export function DayProgress({ view }: { view: View }) {
+  const { done, total } = view.progress
+  return (
+    <div className="day-progress" style={{ '--person': view.person.profile.color } as CSSProperties}>
+      <span className="row">
+        <strong className="grow">{view.dayName}</strong>
+        <span className="small muted num">
+          {done}/{total}
+        </span>
+      </span>
+      <span className="ptab-bar" aria-hidden="true">
+        <span style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+      </span>
+    </div>
+  )
+}
+
 export function RestBar(props: { entry: EntryRow; onChange: (endsAt: number | undefined, seconds: number | undefined) => void }) {
   const { restEndsAt, restSeconds: total } = props.entry
   const now = useNow(1000, restEndsAt !== undefined)

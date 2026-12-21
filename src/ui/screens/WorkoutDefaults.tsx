@@ -15,7 +15,7 @@ const RESTS: ReadonlyArray<{ key: keyof RestTimes; label: string; hint: string }
 // A made-up lift, to show what the steps come out as.
 const EXAMPLE = { tm: 200, first: 150 }
 
-/** Rest times and warm-ups for everyone on this phone. */
+/** Rest times and warm-ups. */
 export function WorkoutDefaults() {
   const data = useLive(async () => ({ ...(await loadDefaults()), gym: await loadGym() }), [])
   if (!data) return null
@@ -29,7 +29,7 @@ export function WorkoutDefaults() {
     <>
       <BackLink to="/settings" label="Settings" />
       <h1>Rest and warm-ups</h1>
-      <p className="muted">For everyone on this phone. A change counts from the next set logged.</p>
+      <p className="muted">A change counts from the next set logged.</p>
 
       <section className="card">
         <h2>Rest after a set</h2>

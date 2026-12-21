@@ -7,9 +7,10 @@ import { loadGoals } from '../src/db/goals.ts'
 import { loadPastWorkout, loadPastWorkouts } from '../src/db/history.ts'
 import { exerciseUse } from '../src/db/library.ts'
 import { findRepeats } from '../src/db/logging.ts'
-import { loadHome, loadStart, loadWeekPage, loadWeeksToStart } from '../src/db/overview.ts'
-import { loadProfiles, loadProgramLabels, loadSetup } from '../src/db/profiles.ts'
-import { loadCompared, loadLift, loadTraining } from '../src/db/progress.ts'
+import { loadHome, loadStart, loadWeekPage, loadWeekToStart } from '../src/db/overview.ts'
+import { exportPerson, loadOthers, loadOwner, markHandedOver } from '../src/db/owner.ts'
+import { loadProgram } from '../src/db/profiles.ts'
+import { loadLift, loadTraining } from '../src/db/progress.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { loadWorkout } from '../src/db/workout.ts'
 import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
@@ -26,26 +27,27 @@ describe('what the screens load', () => {
   const renamed: Change = (db, { lead }) => db.profiles.update(lead, { name: 'Renamed' })
   const skipped: Change = async (db) => db.weeks.toCollection().modify((w) => void (w.days = { ...w.days, d4: 'skipped' }))
   const rated: Change = async (db, { past }) => db.entries.where('sessionId').equals(past).modify({ rating: 5 })
+  const relabelled: Change = async (db, { past }) => db.entries.where('sessionId').equals(past).modify({ label: 'Leg day' })
   const switched: Change = (db, { lead }) => db.programs.update(lead, { updatedAt: 99 })
 
   const cases: Array<[string, (db: WigwamDb, ids: { lead: string; past: string }) => unknown, Change]> = [
     ['the workout, by a set', (db) => loadWorkout(undefined, db), aSet],
     ['the workout, by a setting', (db) => loadWorkout(undefined, db), (db) => saveRestTimes({ heavy: 200 }, db)],
-    ['Home', (db) => loadHome(db), skipped],
-    ['Start workout', (db) => loadStart(db), skipped],
+    ['Home', (db, { lead }) => loadHome(lead, db), skipped],
+    ['Start workout', (db, { lead }) => loadStart(lead, db), skipped],
     ['the week page', (db, { lead }) => loadWeekPage(lead, db), skipped],
     ['the week page, by a set', (db, { lead }) => loadWeekPage(lead, db), aSet],
-    ['Start Week', (db, { lead }) => loadWeeksToStart([lead], db), skipped],
+    ['Start Week', (db, { lead }) => loadWeekToStart(lead, db), skipped],
     ['Progress', (db, { lead }) => loadTraining(lead, db), aSet],
     ['an exercise', (db, { lead }) => loadLift(lead, 'squat', db), aSet],
-    ['comparing', (db, { lead }) => loadCompared([lead], (id) => loadLift(id, 'squat', db)), aSet],
     ['a finished workout', (db, { past }) => loadPastWorkout(past, db), rated],
-    ['the list of workouts', (db, { lead }) => loadPastWorkouts(lead, 5, db), renamed],
-    ['who trains here', (db) => loadProfiles(db), renamed],
-    ['what they run', (db) => loadProgramLabels(db), renamed],
-    ['a program', (db, { lead }) => loadSetup(lead, db), switched],
+    ['the list of workouts', (db, { lead }) => loadPastWorkouts(lead, 5, db), relabelled],
+    ['whose phone it is', (db) => loadOwner(db), renamed],
+    ['who else is on it', (db) => loadOthers(db), (db, { lead }) => markHandedOver(lead, db, 5)],
+    ['a program', (db, { lead }) => loadProgram(lead, db), switched],
     // A backup is made ready before it's asked for, so this one matters most.
     ['a backup', (db) => exportBackup(db), aSet],
+    ['a file for one person', (db, { lead }) => exportPerson(lead, db), aSet],
     ['the backup reminder', (db) => loadBackupState(db), (db) => setSetting('lastBackupAt', 5, db)],
     ['goals', (db, { lead }) => loadGoals(lead, db), aSet],
     ['repeated sets', (db) => findRepeats(db), aSet],

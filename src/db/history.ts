@@ -116,7 +116,9 @@ export async function loadPastWorkout(
 
 export interface PastWorkout {
   session: SessionRow
-  people: Array<{ id: string; name: string; color: string; day: string; empty: boolean }>
+  day: string
+  /** Nothing was logged. */
+  empty: boolean
 }
 
 /** A person's finished workouts, newest first: the latest `limit` of them, and how many there are. */
@@ -128,24 +130,13 @@ export async function loadPastWorkouts(
   const sessions = (await db.sessions.where('status').equals('done').toArray())
     .filter((s) => s.participants.includes(profileId))
     .sort((a, b) => b.startedAt - a.startedAt)
-  const profiles = new Map((await db.profiles.toArray()).map((p) => [p.id, p]))
-  const programs = new Map<string, Program | undefined>()
+  const program = await loadProgram(profileId, db)
   const rows: PastWorkout[] = []
   for (const session of sessions.slice(0, limit)) {
-    const people = []
-    for (const entry of await db.entries.where('sessionId').equals(session.id).toArray()) {
-      if (!programs.has(entry.profileId)) programs.set(entry.profileId, await loadProgram(entry.profileId, db))
-      const lifts = entry.label ? [] : mainLiftsOf(await db.sets.where('entryId').equals(entry.id).toArray())
-      const profile = profiles.get(entry.profileId)
-      people.push({
-        id: entry.id,
-        name: profile?.name ?? 'Someone',
-        color: profile?.color ?? 'var(--muted)',
-        day: workoutName(entry, programs.get(entry.profileId), lifts),
-        empty: entry.status === 'empty',
-      })
-    }
-    rows.push({ session, people })
+    const entry = await db.entries.where('sessionId').equals(session.id).filter((e) => e.profileId === profileId).first()
+    if (!entry) continue
+    const lifts = entry.label ? [] : mainLiftsOf(await db.sets.where('entryId').equals(entry.id).toArray())
+    rows.push({ session, day: workoutName(entry, program, lifts), empty: entry.status === 'empty' })
   }
   return { rows, total: sessions.length }
 }
