@@ -4,7 +4,8 @@ import { findExercise } from '../src/data/exercises.ts'
 import { HOME_GYM } from '../src/data/gym.ts'
 import { FIVE_THREE_ONE_BBB, NSUNS_4DAY } from '../src/data/presets.ts'
 import { findScheme } from '../src/data/schemes.ts'
-import { rememberedPick, startSession } from '../src/db/sessions.ts'
+import { rememberedPick } from '../src/db/accessories.ts'
+import { startSession } from '../src/db/sessions.ts'
 import {
   canChangeDeload,
   currentWeek,

@@ -28,6 +28,7 @@ writing code.
 - 1RM days (a T1 / main lift swapped for a build-up to singles, for one day) and the stricter TM test pass mark (5 reps) are built and checked in the preview, waiting on real use.
 - Extra days (a workout on top of the program, with saved days to reuse) and the shorter 1RM build-up are built and checked in the preview, waiting on real use.
 - A full audit is in `docs/AUDIT.md`, with numbered gaps. The safety ones (double taps, the crash screen, notes saved while typing) are fixed and checked in the preview.
+- The workout screen rework (next set kept in place, plates per side, who's next, one ⋯ menu per exercise, Undo on the set, faster logging), day names on Home, and clearing old double-tap copies in Settings are built and checked in the preview, waiting on real use.
 - **Demo data:** in the dev build only, Progress has "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules
@@ -98,6 +99,14 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **UI:** dark theme, touch targets of 48px or more, safe-area insets respected, nothing that only works on hover.
 - **Layout:** the page itself never scrolls. `.app` is pinned to the viewport and `.scroller` scrolls inside it, with the tab bar as an ordinary flex child. iOS misplaces `position: fixed` bars after the keyboard closes or the app resumes, so don't pin new bars to the screen; overlays (sheets, toasts) are the exception.
 
+## The workout screen
+
+- **Layout:** `src/ui/screens/Session.tsx` is the screen and what its buttons do; the pieces are in `src/ui/workout/`. `view.ts` works out what one person sees, `LiftCard.tsx` and `SetLine.tsx` draw it, `sheets.tsx` has every sheet, and rarely used actions go in its ⋯ menu, not on the card.
+- **One plan builder:** every screen gets a day's plan from `planFor` in `src/engine/planner.ts`. Don't assemble a plan context by hand.
+- **Logging stays fast** because reads are split in `src/db/workout.ts`: `loadWorkout` (today, reruns on every set) and `loadPast` (history, loaded once per workout). Don't read history in the first. Dexie counts a range's end as inside it even with `below` / `above`, which is why `loadPast` stops just short of the session's id.
+- **The next set stays put:** `useKeepInPlace` scrolls it to the same spot when the next set or lifter changes. Anything that changes height above it, in the header especially, needs checking against that. Only `RestBar` and the tabs tick every second, not the whole screen.
+- **Writes** are split by job: `sessions.ts` (start, finish, skip), `logging.ts` (sets, rest, swaps, 1RM), `accessories.ts`, `plans.ts` (planned and extra days).
+
 ## iPhone PWA gotchas
 
 - **Separate storage.** Home-screen apps don't share storage with Safari, and deleting the icon deletes the data. That's why backups matter.
@@ -115,7 +124,7 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Supersets** live on the workout entry as lists of accessory pick ids. `setOrder` / `nextSet` go round by round, and `backToBack` decides when there's no rest. Groups store them by item position.
 - **5/3/1 deloads** store only the style and day count on the week (`WeekRow.deload`). `weekProgram` in `src/engine/deload.ts` works out that week's days (folded ids like "d3+d4", no supplemental), so anything that lists or finds a week's days goes through `programFor` / `loadWeekProgram`, and history lookups use `findDay`.
 - **1RM days** store only the choice (`EntryRow.maxOut`, slot id → optional goal); `planEntry` works out the sets (`src/engine/maxout.ts`). Logged sets carry `maxOut: 'build' | 'attempt'`. `maxResults` feeds Start Week, where a 1RM day can only lower a TM.
-- **Plans** are entries with status `planned` and an empty `sessionId` (`planDay` in `src/db/sessions.ts`); `startSession` adopts them. Anything reading a person's entries must skip `planned` ones unless it wants plans, and anything that loops over "everyone in this session" must not run for an empty `sessionId`.
+- **Plans** are entries with status `planned` and an empty `sessionId` (`planDay` in `src/db/plans.ts`); `startSession` adopts them. Anything reading a person's entries must skip `planned` ones unless it wants plans, and anything that loops over "everyone in this session" must not run for an empty `sessionId`.
 - **Extra days** are entries whose `dayId` starts with `extra:` (`isExtraDay`). No program has them, so nothing may write one into `WeekRow.days`, and labels go through `findDay(program, dayId, entry.extra?.name)`.
 - **Restarted weeks** (`restartedAt`) stay in the table so their sets keep a home, but they don't count. Read a person's weeks with `loadWeeks` / `currentWeek` or filter with `liveWeeks`, except for deload ids (`deloadWeekIds` takes every week, so a restarted deload's light sets still never carry over). A week's `wave` puts it on a cycle week by hand; `waveIndex` counts on from it.
 - **Goals** are target e1RMs on the profile (`goals`); the forecasts are worked out in `src/engine/goals.ts` every time they're shown.

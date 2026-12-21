@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { applyAccessoryGroup, addAccessory, addToSuperset, leaveSuperset, logSet, removeAccessory, setFromPlan, startSession } from '../src/db/sessions.ts'
+import {
+  addAccessory,
+  addToSuperset,
+  applyAccessoryGroup,
+  leaveSuperset,
+  removeAccessory,
+} from '../src/db/accessories.ts'
+import { logSet, setFromPlan } from '../src/db/logging.ts'
+import { startSession } from '../src/db/sessions.ts'
 import { saveAccessoryGroup } from '../src/db/programs.ts'
 import type { PlannedSlot } from '../src/engine/plan.ts'
 import { backToBack, nextSet, setOrder } from '../src/engine/session.ts'

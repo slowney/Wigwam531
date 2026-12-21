@@ -16,15 +16,9 @@ import {
   unfollow,
 } from '../src/db/programs.ts'
 import { deleteScheme, saveScheme } from '../src/db/schemes.ts'
-import {
-  addAccessory,
-  logSet,
-  rememberedPick,
-  setFromPlan,
-  startSession,
-  swapExercise,
-  updateAccessory,
-} from '../src/db/sessions.ts'
+import { addAccessory, rememberedPick, updateAccessory } from '../src/db/accessories.ts'
+import { logSet, setFromPlan, swapExercise } from '../src/db/logging.ts'
+import { startSession } from '../src/db/sessions.ts'
 import { loadWeekOverview, loadWeekReview } from '../src/db/weeks.ts'
 import type { Program } from '../src/engine/program.ts'
 import { addMainSlot, addPinned, removeDay, removeMainSlot, updateMainSlot } from '../src/engine/programEdit.ts'

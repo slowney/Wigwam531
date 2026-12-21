@@ -50,6 +50,37 @@ export function canLoad(total: number, bar: number, plates: PlatePair[]): boolea
   return perSideLoads(plates).includes(round2((total - bar) / 2))
 }
 
+/**
+ * The plates to put on each side, heaviest first: the fewest that make the
+ * weight, since every extra one is another trip to the rack. Empty is just the
+ * bar; undefined can't be made with these plates.
+ */
+export function platesPerSide(total: number, bar: number, plates: PlatePair[]): number[] | undefined {
+  const side = round2((total - bar) / 2)
+  if (side < 0) return undefined
+  // A tie goes to the bigger plate: 35 + 5, not 25 + 15.
+  const better = (a: number[], b: number[]) => {
+    if (a.length !== b.length) return a.length < b.length
+    const i = a.findIndex((w, n) => w !== b[n])
+    return i >= 0 && a[i]! > b[i]!
+  }
+  let best = new Map<number, number[]>([[0, []]])
+  for (const p of [...plates].sort((a, b) => b.weight - a.weight)) {
+    const next = new Map(best)
+    for (const [sum, used] of best) {
+      for (let k = 1; k <= p.pairs; k++) {
+        const heavier = round2(sum + k * p.weight)
+        if (heavier > side) break
+        const loaded = [...used, ...Array<number>(k).fill(p.weight)]
+        const known = next.get(heavier)
+        if (!known || better(loaded, known)) next.set(heavier, loaded)
+      }
+    }
+    best = next
+  }
+  return best.get(side)
+}
+
 export function maxLoad(bar: number, plates: PlatePair[]): number {
   return bar + 2 * plates.reduce((sum, p) => sum + p.weight * p.pairs, 0)
 }

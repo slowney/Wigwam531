@@ -16,7 +16,7 @@ import { bestRecentE1rm, drivesTm, maxOutSets, maxTarget, type MaxOut } from './
 import { extraDay, isExtraDay } from './extra.ts'
 import type { Program, ProgramDay } from './program.ts'
 import { nextWorkingWeight, type DoubleProgression, type RangeRule } from './progression.ts'
-import { checkPr, type PrCheck } from './records.ts'
+import { addToRecords, checkAgainst, noRecords, type PrCheck, type Records } from './records.ts'
 import { rangeSchemeId, schemeShape, type SchemeLookup } from './schemes.ts'
 import type { ExerciseLookup, Gym } from './types.ts'
 import { gymChecks, lighterLoad, nextLoad } from './weights.ts'
@@ -427,26 +427,30 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
  * in `quietWeeks` (deload weeks): light on purpose, never a PR.
  */
 export function prChecks(history: ReadonlyArray<HistorySet>, quietWeeks?: ReadonlySet<string>): Map<string, PrCheck> {
-  const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
-    const list = map.get(key)
-    if (list) list.push(value)
-    else map.set(key, [value])
-  }
   const sessions = new Map<string, HistorySet[]>()
-  for (const s of history) push(sessions, s.sessionId, s)
+  for (const s of history) {
+    const list = sessions.get(s.sessionId)
+    if (list) list.push(s)
+    else sessions.set(s.sessionId, [s])
+  }
   const started = (sets: HistorySet[]) => sets.reduce((min, s) => Math.min(min, s.at), Infinity)
   const ordered = [...sessions.values()].sort((a, b) => started(a) - started(b))
 
-  const before = new Map<string, HistorySet[]>()
+  const records = new Map<string, Records>()
+  const recordsFor = (exerciseId: string) => {
+    let r = records.get(exerciseId)
+    if (!r) records.set(exerciseId, (r = noRecords()))
+    return r
+  }
   const out = new Map<string, PrCheck>()
   for (const sets of ordered) {
     for (const s of sets) {
       if (s.warmup) continue
-      const check = checkPr(s, before.get(s.exerciseId) ?? [])
+      const check = checkAgainst(s, recordsFor(s.exerciseId))
       const quiet = s.weekId !== undefined && quietWeeks?.has(s.weekId) === true
       out.set(s.id, beatPrescription(s) && !quiet ? check : { ...check, heaviest: false, repPr: false, e1rmPr: false })
     }
-    for (const s of sets) push(before, s.exerciseId, s)
+    for (const s of sets) addToRecords(recordsFor(s.exerciseId), s)
   }
   return out
 }

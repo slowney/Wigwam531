@@ -1,0 +1,249 @@
+import { allExercises, findExercise } from '../../data/exercises.ts'
+import { findScheme } from '../../data/schemes.ts'
+import { MAX_SUPERSET } from '../../db/accessories.ts'
+import type { SetRow } from '../../db/db.ts'
+import { weekState } from '../../db/weeks.ts'
+import type { PastTraining, WorkoutPerson } from '../../db/workout.ts'
+import { findDay } from '../../engine/deload.ts'
+import { isExtraDay } from '../../engine/extra.ts'
+import { drivesTm } from '../../engine/maxout.ts'
+import type { PlannedSlot } from '../../engine/plan.ts'
+import { planFor } from '../../engine/planner.ts'
+import { dayFocus, dayLabel, focusMuscles, type DayFocus, type MainSlot } from '../../engine/program.ts'
+import type { PrCheck } from '../../engine/records.ts'
+import { schemeShape } from '../../engine/schemes.ts'
+import {
+  dayProgress,
+  deloadWeekIds,
+  lastSessionSets,
+  nextSet,
+  prChecks,
+  slotCollapsed,
+  supersetOf,
+} from '../../engine/session.ts'
+import { activeRestrictions, behind, focusExtras, type FocusState, type Gap, type SuggestInput } from '../../engine/suggest.ts'
+import type { Gym, Restriction } from '../../engine/types.ts'
+import { projectedWeek, type MuscleCounts } from '../../engine/volume.ts'
+import { statusOf } from '../../engine/week.ts'
+import { formatDate, repRange } from '../format.ts'
+import { exerciseOf, weightText } from './text.ts'
+
+export interface Person extends WorkoutPerson {
+  /** Everything they've logged, today's sets included. */
+  history: SetRow[]
+  /** Their sets outside deload weeks: what "last time" means for a weight. */
+  usual: SetRow[]
+  /** Every other workout of theirs, for ranking accessory groups by how they went. */
+  workouts: Array<{ groups?: string[]; rating?: number }>
+}
+
+export function personOf(person: WorkoutPerson, past: PastTraining): Person {
+  const deloads = deloadWeekIds(person.weeks)
+  const history = [...(past.sets.get(person.profile.id) ?? []), ...person.today]
+  return {
+    ...person,
+    history,
+    usual: deloads.size ? history.filter((s) => !deloads.has(s.weekId)) : history,
+    workouts: past.workouts.get(person.profile.id) ?? [],
+  }
+}
+
+/** One person's workout, worked out from what's stored. */
+export interface View {
+  person: Person
+  slots: PlannedSlot[]
+  dayName: string
+  /** A workout on top of the program: just the exercises chosen for it. */
+  extra: boolean
+  /** This session's sets for this person. */
+  logged: SetRow[]
+  next?: { slotId: string; index: number }
+  progress: { done: number; total: number }
+  prs: Map<string, PrCheck>
+  /** Open accessory slots on today's program day. */
+  flexSlots: number
+  /** Today's accessory focus (see DayFocus). */
+  day: DayFocus
+  /** Muscles projected to finish the week short. */
+  gaps: Gap[]
+  projected: MuscleCounts
+  focus: FocusState
+  restrictions: Restriction[]
+  lastDone: Map<string, number>
+  /** Main slots that can be made a 1RM day today: the TM-driving lift, on a normal week. */
+  maxable: Set<string>
+  /** The next pending day, if it's hard on the lower back. */
+  backDayNext?: string
+}
+
+export function viewOf(person: Person, gym: Gym, now: number): View {
+  const { program, week, weeks, tms, history, entry } = person
+  const source = program && { program, week, weeks, tms, history, gym, lookup: findExercise, schemes: findScheme }
+  const slots = (source && planFor(source, entry.dayId, entry)?.slots) ?? []
+  const logged = person.today
+  // Labelled from the program day, so a swap for today doesn't rename it.
+  const extra = isExtraDay(entry.dayId)
+  const programDay = extra
+    ? findDay(program, entry.dayId, entry.extra?.name)
+    : program?.days.find((d) => d.id === entry.dayId)
+
+  const otherPending = (program?.days ?? []).filter(
+    (d) => d.id !== entry.dayId && (!week || statusOf(weekState(week), d.id) === 'pending'),
+  )
+  const weekSets = history.filter((s) => s.weekId === entry.weekId)
+  const otherPlans = otherPending.flatMap((d) => (source && planFor(source, d.id)?.day) ?? [])
+  const projected = projectedWeek({
+    loggedThisWeek: weekSets,
+    today: slots,
+    loggedToday: logged,
+    otherPendingDays: otherPlans,
+    lookup: findExercise,
+  })
+  // A focus counts accessory sets only, so the same projection without the main lifts.
+  const focus: FocusState = {
+    extras: focusExtras(person.profile.focuses ?? [], now),
+    accessory: projectedWeek({
+      loggedThisWeek: weekSets.filter((s) => s.role === 'accessory'),
+      today: slots.filter((s) => s.role === 'accessory'),
+      loggedToday: logged,
+      otherPendingDays: otherPlans.map((d) => ({ ...d, mains: [] })),
+      lookup: findExercise,
+    }),
+  }
+  const lastDone = new Map<string, number>()
+  for (const s of history) {
+    if (!s.warmup && s.at > (lastDone.get(s.exerciseId) ?? 0)) lastDone.set(s.exerciseId, s.at)
+  }
+  // Today's accessory lean, from the program day as written (a swap doesn't change it).
+  const day: DayFocus = programDay ? dayFocus(programDay, findExercise) : 'full'
+  const nextDay = otherPending[0]
+  const hardOnBack = nextDay?.mains.some((m) => findExercise(m.exerciseId)?.lowerBack === 'high')
+
+  return {
+    person,
+    slots,
+    dayName: programDay ? dayLabel(programDay, findExercise) : 'Unknown day',
+    extra,
+    logged,
+    next: nextSet(slots, logged, entry.supersets),
+    progress: dayProgress(slots, logged),
+    prs: prChecks(history, deloadWeekIds(weeks)),
+    flexSlots: programDay?.accessories.filter((a) => a.kind === 'flex').length ?? 0,
+    // A 5/3/1 deload isn't chasing weekly targets.
+    gaps: week?.deload ? [] : behind(projected, person.targets, focus, focusMuscles(day)),
+    day,
+    projected,
+    focus,
+    restrictions: activeRestrictions(person.restrictions, now),
+    lastDone,
+    maxable: new Set(
+      week?.type === 'normal'
+        ? (programDay?.mains ?? []).filter((m) => drivesTm(findScheme(m.schemeId))).map((m) => m.id)
+        : [],
+    ),
+    backDayNext: nextDay && hardOnBack ? dayLabel(nextDay, findExercise) : undefined,
+  }
+}
+
+/** The pieces of a suggestion request that don't change while the picker is open. */
+export function suggestBase(view: View, gym: Gym): Omit<SuggestInput, 'only' | 'sort'> {
+  return {
+    exercises: allExercises(),
+    ratings: view.person.ratings,
+    equipment: new Set(gym.equipment),
+    restrictions: view.restrictions,
+    gaps: view.gaps,
+    exclude: new Set(view.slots.map((s) => s.exerciseId)),
+    lastDone: view.lastDone,
+    day: view.day,
+  }
+}
+
+/** One lift's working sets logged today. */
+export const setsOf = (view: View, slotId: string): SetRow[] =>
+  view.logged.filter((s) => s.slotId === slotId && !s.warmup)
+
+/** The working set this person logged last, whichever lift it was. */
+export function lastLogged(view: View): SetRow | undefined {
+  return view.logged.reduce<SetRow | undefined>((a, b) => (b.warmup || (a && a.at > b.at) ? a : b), undefined)
+}
+
+/**
+ * The weight a set would be logged at if nothing's changed: the plan's, or
+ * for work without a set weight, one nudged with − / + or the last set's.
+ */
+export function readyWeight(view: View, slot: PlannedSlot, index: number): number | undefined {
+  const planned = slot.sets[index]
+  const nudged = view.person.entry.weights?.[slot.slotId]
+  if (slot.kind === 'range') return nudged ?? setsOf(view, slot.slotId).at(-1)?.weight ?? planned?.weight
+  return planned?.maxOut === 'attempt' ? (nudged ?? planned.weight) : planned?.weight
+}
+
+/** Folded to a line: by hand, or because it's finished. */
+export function isFolded(view: View, slot: PlannedSlot, planning = false): boolean {
+  const manual = view.person.entry.collapsed?.[slot.slotId]
+  // Planning is about the accessories: the main lifts start folded.
+  return planning ? (manual ?? slot.role === 'main') : slotCollapsed(manual, dayProgress([slot], view.logged))
+}
+
+/** "Oct 14 · 35 × 12, 12, 10" for the last session that did this exercise. */
+export function lastTimeText(view: View, exerciseId: string): string | undefined {
+  const sets = lastSessionSets(view.person.usual, exerciseId, view.person.entry.sessionId)
+  const first = sets[0]
+  if (!first) return undefined
+  const top = Math.max(...sets.map((s) => s.weight))
+  const unit = exerciseOf(exerciseId)?.unit === 'seconds' ? ' s' : ''
+  return `${formatDate(first.at)} · ${weightText(top, exerciseOf(exerciseId))} × ${sets.map((s) => s.reps).join(', ')}${unit}`
+}
+
+/** How an alternate would run in this slot: the same sets off its own TM, or the slot's shape at a picked weight. */
+export function swapDetail(view: View, slotId: string, exerciseId: string): string | undefined {
+  const scheme = findScheme(programSlotOf(view, slotId)?.schemeId ?? '')
+  if (!scheme) return undefined
+  if (view.person.tms[exerciseId] !== undefined && scheme.kind === 'percent') return `Same sets, off its own TM`
+  const shape = schemeShape(scheme)
+  return shape ? `${shape.sets} × ${repRange(shape.reps)}, weight you pick` : undefined
+}
+
+/**
+ * Today's accessories in the order they're done, a superset kept together
+ * with its letter (A, B...), anything else on its own.
+ */
+export function accessoryRuns(view: View): Array<{ letter?: string; slots: PlannedSlot[] }> {
+  const accessories = view.slots.filter((s) => s.role === 'accessory')
+  const supersets = view.person.entry.supersets ?? []
+  const runs: Array<{ letter?: string; slots: PlannedSlot[] }> = []
+  const placed = new Set<string>()
+  for (const slot of accessories) {
+    if (placed.has(slot.slotId)) continue
+    const group = supersetOf(supersets, slot.slotId)
+    if (!group) {
+      runs.push({ slots: [slot] })
+      continue
+    }
+    const members = group.flatMap((id) => accessories.filter((s) => s.slotId === id))
+    for (const m of members) placed.add(m.slotId)
+    runs.push({ letter: String.fromCharCode(65 + runs.filter((r) => r.letter).length), slots: members })
+  }
+  return runs
+}
+
+/** Accessories this one could pair with: others with sets left, in no superset or one with room. */
+export function supersetPartners(view: View, slotId: string): PlannedSlot[] {
+  const left = (s: PlannedSlot) => {
+    const p = dayProgress([s], view.logged)
+    return p.done < p.total
+  }
+  return view.slots.filter(
+    (s) =>
+      s.role === 'accessory' &&
+      s.slotId !== slotId &&
+      left(s) &&
+      (supersetOf(view.person.entry.supersets, s.slotId)?.length ?? 1) < MAX_SUPERSET,
+  )
+}
+
+/** A main slot as the program has it today (a follower's overrides applied), before any swap. */
+export function programSlotOf(view: View, slotId: string): MainSlot | undefined {
+  return view.person.program?.days.find((d) => d.id === view.person.entry.dayId)?.mains.find((m) => m.id === slotId)
+}

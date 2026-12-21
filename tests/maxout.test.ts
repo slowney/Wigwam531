@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findScheme } from '../src/data/schemes.ts'
-import { logSet, setFromPlan, setMaxOut, startSession } from '../src/db/sessions.ts'
+import { logSet, setFromPlan, setMaxOut } from '../src/db/logging.ts'
+import { startSession } from '../src/db/sessions.ts'
 import { currentWeek, endWeek, loadWeekReview, startWeeks } from '../src/db/weeks.ts'
 import { bestRecentE1rm, drivesTm, maxOutSets, maxResults, maxTarget } from '../src/engine/maxout.ts'
 import { beatPrescription } from '../src/engine/session.ts'

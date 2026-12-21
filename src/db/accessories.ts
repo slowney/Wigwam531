@@ -1,0 +1,255 @@
+import { FOREVER_ACCESSORIES } from '../data/deload.ts'
+import { findExercise } from '../data/exercises.ts'
+import { DELOAD_ACCESSORY_SETS, dayParts, foreverPicks, lighterPicks } from '../engine/deload.ts'
+import { isExtraDay } from '../engine/extra.ts'
+import type { AccessoryPick } from '../engine/plan.ts'
+import type { AccessoryGroup, ProgramDay } from '../engine/program.ts'
+import { db as defaultDb, newId, type EntryRow, type WeekRow, type WigwamDb } from './db.ts'
+import { workingSetsLogged } from './logging.ts'
+import { loadWeeks } from './weeks.ts'
+
+// Today's accessories: picking them, whole groups of them, their sets and
+// reps, and supersets.
+
+/**
+ * Adds an accessory for today. With `forFollowers`, everyone in the session
+ * who follows this person gets it too, unless they already have it.
+ */
+export async function addAccessory(
+  entryId: string,
+  exerciseId: string,
+  options: { forFollowers: boolean },
+  db: WigwamDb = defaultDb,
+): Promise<void> {
+  const exercise = findExercise(exerciseId)
+  if (!exercise) throw new Error(`Unknown exercise "${exerciseId}".`)
+
+  await db.transaction('rw', [db.entries, db.programs, db.sessions, db.weeks], async () => {
+    const entry = await db.entries.get(entryId)
+    if (!entry) return
+    const pick = async (profileId: string) => (await pickFor(profileId, exerciseId, db, await db.weeks.get(entry.weekId)))!
+    await db.entries.update(entryId, { accessories: [...entry.accessories, await pick(entry.profileId)] })
+    // A plan has no workout, so nobody to share with.
+    if (!options.forFollowers || !entry.sessionId) return
+    const followers = new Set(
+      (await db.programs.where('followsProfileId').equals(entry.profileId).toArray()).map((p) => p.profileId),
+    )
+    for (const other of await db.entries.where('sessionId').equals(entry.sessionId).toArray()) {
+      if (isExtraDay(other.dayId) !== isExtraDay(entry.dayId)) continue // different workouts altogether
+      if (!followers.has(other.profileId) || other.accessories.some((a) => a.exerciseId === exerciseId)) continue
+      await db.entries.update(other.id, { accessories: [...other.accessories, await pick(other.profileId)] })
+    }
+  })
+}
+
+/**
+ * Adds a day's accessory group: each of its exercises not already in today's
+ * workout, at the group's sets and reps. With `forFollowers`, the same goes
+ * to everyone in the session who follows this person. The group is noted
+ * on each workout it went into, for ranking it next time.
+ */
+export async function applyAccessoryGroup(
+  entryId: string,
+  group: AccessoryGroup,
+  options: { forFollowers: boolean },
+  db: WigwamDb = defaultDb,
+): Promise<void> {
+  await db.transaction('rw', [db.entries, db.programs, db.weeks], async () => {
+    const entry = await db.entries.get(entryId)
+    if (!entry) return
+    const add = async (target: EntryRow) =>
+      db.entries.update(target.id, withGroup(target, group, setsCap(await db.weeks.get(target.weekId))))
+    await add(entry)
+    if (!options.forFollowers || !entry.sessionId) return
+    const followers = new Set(
+      (await db.programs.where('followsProfileId').equals(entry.profileId).toArray()).map((p) => p.profileId),
+    )
+    for (const other of await db.entries.where('sessionId').equals(entry.sessionId).toArray()) {
+      if (followers.has(other.profileId) && isExtraDay(other.dayId) === isExtraDay(entry.dayId)) await add(other)
+    }
+  })
+}
+
+/** What a workout becomes with a group added: its picks, its supersets, and a note that it was used. */
+export function withGroup(target: EntryRow, group: AccessoryGroup, cap: number): Partial<EntryRow> {
+  const have = new Set(target.accessories.map((a) => a.exerciseId))
+  const picks: AccessoryPick[] = group.items
+    .filter((i) => !have.has(i.exerciseId) && findExercise(i.exerciseId))
+    .map((i) => ({ id: newId(), exerciseId: i.exerciseId, sets: Math.min(i.sets, cap), reps: [i.reps[0], i.reps[1]] }))
+  const accessories = [...target.accessories, ...picks]
+  // The group's supersets come with it, joining whatever pick each item
+  // ended up as, so long as none of them is in a superset already.
+  const taken = new Set((target.supersets ?? []).flat())
+  const pickOf = (i: number) => {
+    const item = group.items[i]
+    return item && [...accessories].reverse().find((a) => a.exerciseId === item.exerciseId)?.id
+  }
+  const fresh = (group.supersets ?? []).flatMap((indexes) => {
+    const ids = indexes.map(pickOf)
+    const whole = ids.every((id): id is string => id !== undefined && !taken.has(id))
+    return whole && ids.length > 1 ? [ids as string[]] : []
+  })
+  return {
+    accessories,
+    groups: [...new Set([...(target.groups ?? []), group.id])],
+    ...(fresh.length ? { supersets: [...(target.supersets ?? []), ...fresh] } : {}),
+  }
+}
+
+/** Most sets a new pick starts with this week: two on a 5/3/1 deload. */
+export function setsCap(week: WeekRow | undefined): number {
+  return week?.type === 'deload' && week.deload ? DELOAD_ACCESSORY_SETS : Infinity
+}
+
+/**
+ * What a 5/3/1 deload day starts with instead of its pinned accessories.
+ * Forever: band and stability work for the day's lifts. 40/50/60 and 3 x 10:
+ * whatever was done on these days in the last normal week, two sets each.
+ * Undefined when it's not that kind of week, or there's nothing to copy.
+ */
+export async function deloadPreset(
+  profileId: string,
+  week: WeekRow,
+  day: ProgramDay,
+  db: WigwamDb,
+): Promise<AccessoryPick[] | undefined> {
+  if (week.type !== 'deload' || !week.deload) return undefined
+  const withIds = (picks: Array<Omit<AccessoryPick, 'id'>>) =>
+    picks.filter((p) => findExercise(p.exerciseId)).map((p) => ({ ...p, id: newId() }))
+  if (week.deload.style === 'forever') {
+    return withIds(foreverPicks(day, FOREVER_ACCESSORIES, (id) => findExercise(id)?.region))
+  }
+  const normal = new Map(
+    (await loadWeeks(profileId, db)).filter((w) => w.type === 'normal').map((w) => [w.id, w]),
+  )
+  const entries = (await db.entries.where('profileId').equals(profileId).toArray())
+    .filter((e) => e.status === 'done' && normal.has(e.weekId))
+    .sort((a, b) => normal.get(b.weekId)!.number - normal.get(a.weekId)!.number)
+  const lastTime = dayParts(day.id).flatMap((id) => {
+    const entry = entries.find((e) => e.dayId === id)
+    return entry ? [entry.accessories] : []
+  })
+  const picks = withIds(lighterPicks(lastTime))
+  return picks.length ? picks : undefined
+}
+
+/** A new pick, at this person's own last sets × reps for it, else the library's. */
+export async function pickFor(
+  profileId: string,
+  exerciseId: string,
+  db: WigwamDb,
+  week?: WeekRow,
+): Promise<AccessoryPick | undefined> {
+  const exercise = findExercise(exerciseId)
+  if (!exercise) return undefined
+  const last = await rememberedPick(profileId, exerciseId, db)
+  return {
+    id: newId(),
+    exerciseId,
+    sets: Math.min(last?.sets ?? exercise.sets, setsCap(week)),
+    reps: last ? [last.reps[0], last.reps[1]] : [exercise.reps[0], exercise.reps[1]],
+  }
+}
+
+/**
+ * The sets x reps this person used the last time they picked this
+ * accessory. Deload weeks don't count: their two easy sets aren't the usual.
+ */
+export async function rememberedPick(
+  profileId: string,
+  exerciseId: string,
+  db: WigwamDb = defaultDb,
+): Promise<AccessoryPick | undefined> {
+  let latest: { at: number; pick: AccessoryPick } | undefined
+  const deloads = new Set(
+    (await db.weeks.where('profileId').equals(profileId).toArray()).filter((w) => w.type === 'deload').map((w) => w.id),
+  )
+  for (const entry of await db.entries.where('profileId').equals(profileId).toArray()) {
+    // A plan isn't a choice made yet: it's remembered once it's done.
+    if (entry.status === 'planned' || deloads.has(entry.weekId)) continue
+    const pick = [...entry.accessories].reverse().find((a) => a.exerciseId === exerciseId)
+    if (!pick) continue
+    const at = (await db.sessions.get(entry.sessionId))?.startedAt ?? 0
+    if (!latest || at >= latest.at) latest = { at, pick }
+  }
+  return latest?.pick
+}
+
+/** Today's sets × reps for an accessory. It's remembered for next time through `rememberedPick`. */
+export async function updateAccessory(
+  entryId: string,
+  pickId: string,
+  changes: { sets: number; reps: [number, number] },
+  db: WigwamDb = defaultDb,
+): Promise<void> {
+  if (!(changes.sets >= 1 && changes.reps[0] >= 1 && changes.reps[0] <= changes.reps[1])) {
+    throw new Error('Sets and reps need to be at least 1, low end first.')
+  }
+  await db.transaction('rw', [db.entries, db.sets], async () => {
+    const logged = await workingSetsLogged(entryId, pickId, db)
+    if (changes.sets < logged) throw new Error(`${logged} sets are already logged for it today.`)
+    const entry = await db.entries.get(entryId)
+    if (!entry) return
+    await db.entries.update(entryId, {
+      accessories: entry.accessories.map((a) =>
+        a.id === pickId ? { ...a, sets: changes.sets, reps: [changes.reps[0], changes.reps[1]] } : a,
+      ),
+    })
+  })
+}
+
+export async function removeAccessory(entryId: string, pickId: string, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.entries, db.sets], async () => {
+    if (await workingSetsLogged(entryId, pickId, db)) throw new Error('Sets are already logged for that one.')
+    const entry = await db.entries.get(entryId)
+    if (entry) {
+      await db.entries.update(entryId, {
+        accessories: entry.accessories.filter((a) => a.id !== pickId),
+        supersets: withoutPick(entry.supersets, pickId),
+      })
+    }
+  })
+}
+
+/** The most exercises in one superset: three is a giant set, more is a circuit. */
+export const MAX_SUPERSET = 3
+
+/**
+ * Puts one accessory with another, to do back to back. Joining an
+ * accessory that's already in a superset adds to it, up to three.
+ */
+export async function addToSuperset(entryId: string, pickId: string, partnerId: string, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', db.entries, async () => {
+    const entry = await db.entries.get(entryId)
+    if (!entry || pickId === partnerId) return
+    const picks = new Set(entry.accessories.map((a) => a.id))
+    if (!picks.has(pickId) || !picks.has(partnerId)) throw new Error('Supersets are for accessories.')
+    const groups = (entry.supersets ?? []).map((g) => [...g])
+    const mine = groups.find((g) => g.includes(pickId))
+    const theirs = groups.find((g) => g.includes(partnerId))
+    if (mine && mine === theirs) return
+    // A new pair goes in page order; anyone joining goes on the end of the round.
+    const position = (id: string) => entry.accessories.findIndex((a) => a.id === id)
+    let merged: string[]
+    if (mine && theirs) merged = [...mine, ...theirs]
+    else if (mine) merged = [...mine, partnerId]
+    else if (theirs) merged = [...theirs, pickId]
+    else merged = [pickId, partnerId].sort((x, y) => position(x) - position(y))
+    if (merged.length > MAX_SUPERSET) throw new Error(`A superset can hold ${MAX_SUPERSET} exercises at most.`)
+    const rest = groups.filter((g) => g !== mine && g !== theirs)
+    await db.entries.update(entryId, { supersets: [...rest, merged] })
+  })
+}
+
+/** Takes an accessory out of its superset; a superset of one is no superset. */
+export async function leaveSuperset(entryId: string, pickId: string, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', db.entries, async () => {
+    const entry = await db.entries.get(entryId)
+    if (entry) await db.entries.update(entryId, { supersets: withoutPick(entry.supersets, pickId) })
+  })
+}
+
+function withoutPick(supersets: string[][] | undefined, pickId: string): string[][] | undefined {
+  if (!supersets) return undefined
+  return supersets.map((g) => g.filter((id) => id !== pickId)).filter((g) => g.length > 1)
+}

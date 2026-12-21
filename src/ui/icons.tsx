@@ -19,6 +19,7 @@ const PATHS = {
   up: 'M12 19V5M6 11l6-6 6 6',
   down: 'M12 5v14M6 13l6 6 6-6',
   trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13',
+  more: 'M5 12h.1M12 12h.1M19 12h.1',
   barbell: 'M2 12h20M5 8v8M8 6v12M16 6v12M19 8v8',
 } as const
 

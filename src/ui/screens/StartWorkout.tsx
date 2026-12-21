@@ -4,7 +4,8 @@ import { Link, useNavigate } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { db, type EntryRow, type ProfileRow, type SavedDayRow } from '../../db/db.ts'
 import { loadSavedDays } from '../../db/savedDays.ts'
-import { activeSession, loadPlans, startSession, type Participant } from '../../db/sessions.ts'
+import { loadPlans } from '../../db/plans.ts'
+import { activeSession, type Participant, startSession } from '../../db/sessions.ts'
 import { loadWeekOverview, skipDay, type WeekOverview } from '../../db/weeks.ts'
 import { EXTRA_DAY_NAME, isExtraDay } from '../../engine/extra.ts'
 import { dayLabel, type ProgramDay } from '../../engine/program.ts'
@@ -112,7 +113,7 @@ function Picker(props: {
           const on = selected.includes(p.id)
           const weekNumber = o?.week?.number ?? 1
           return (
-            <div key={p.id} className="person-row">
+            <div key={p.id} className={on ? 'person-row person-row-on' : 'person-row'}>
               <button
                 type="button"
                 role="checkbox"
@@ -126,6 +127,19 @@ function Picker(props: {
               </button>
               {on && o ? (
                 <>
+                  {isProgramDay(p.id) && (
+                    <ConfirmButton
+                      small
+                      label="Skip"
+                      confirmLabel="Skip it?"
+                      onConfirm={() => {
+                        const dayId = dayFor(p.id)
+                        // The next pending day takes its place in the picker.
+                        setDays(Object.fromEntries(Object.entries(days).filter(([id]) => id !== p.id)))
+                        skipDay(p.id, dayId).catch((e: unknown) => setError((e as Error).message))
+                      }}
+                    />
+                  )}
                   <select
                     className="input select"
                     aria-label={`${p.name}'s day`}
@@ -152,19 +166,6 @@ function Picker(props: {
                       ))}
                     </optgroup>
                   </select>
-                  {isProgramDay(p.id) && (
-                    <ConfirmButton
-                      small
-                      label="Skip"
-                      confirmLabel="Skip it?"
-                      onConfirm={() => {
-                        const dayId = dayFor(p.id)
-                        // The next pending day takes its place in the picker.
-                        setDays(Object.fromEntries(Object.entries(days).filter(([id]) => id !== p.id)))
-                        skipDay(p.id, dayId).catch((e: unknown) => setError((e as Error).message))
-                      }}
-                    />
-                  )}
                 </>
               ) : o?.complete ? (
                 <Link to={`/start-week?ids=${p.id}`} className="small">

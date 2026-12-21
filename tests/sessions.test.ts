@@ -1,26 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { openDb } from '../src/db/db.ts'
+import { addAccessory, removeAccessory } from '../src/db/accessories.ts'
 import {
-  activeSession,
-  addAccessory,
-  deleteSession,
   deleteSets,
-  discardSession,
-  finishSession,
   logSet,
   logWarmups,
-  rateEntry,
-  reopenSession,
-  removeAccessory,
-  setActiveProfile,
-  setCollapsed,
   setFromPlan,
   setRest,
   setSlotWeight,
-  skipEntry,
   skipSet,
-  startSession,
   swapExercise,
+} from '../src/db/logging.ts'
+import {
+  activeSession,
+  deleteSession,
+  discardSession,
+  finishSession,
+  rateEntry,
+  reopenSession,
+  setActiveProfile,
+  setCollapsed,
+  skipEntry,
+  startSession,
 } from '../src/db/sessions.ts'
 import { endWeek, ensureFirstWeek, loadWeekOverview, setDayStatus, skipDay } from '../src/db/weeks.ts'
 import { dayProgress, nextSet } from '../src/engine/session.ts'

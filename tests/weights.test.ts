@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HOME_GYM } from '../src/data/gym.ts'
-import { canLoad, maxLoad, nextLoad, percentOf, previousLoad, roundWeight, tmFromOneRepMax } from '../src/engine/weights.ts'
+import { canLoad, maxLoad, nextLoad, percentOf, platesPerSide, previousLoad, roundWeight, tmFromOneRepMax } from '../src/engine/weights.ts'
 
 describe('rounding', () => {
   it('rounds to the nearest 5 lb, halves up', () => {
@@ -72,5 +72,42 @@ describe('the next step down', () => {
     expect(previousLoad(5, 'dumbbell', HOME_GYM)).toBeUndefined()
     expect(previousLoad(60, 'cable', HOME_GYM)).toBe(55)
     expect(previousLoad(0, 'bodyweight', HOME_GYM)).toBeUndefined()
+  })
+})
+
+describe('plates to load', () => {
+  const { plates } = HOME_GYM
+  const side = (total: number, bar = 45) => platesPerSide(total, bar, plates)
+
+  it('lists one side, heaviest first', () => {
+    expect(side(135)).toEqual([45])
+    expect(side(190)).toEqual([45, 25, 2.5])
+    expect(side(320)).toEqual([45, 35, 25, 15, 10, 5, 2.5])
+  })
+
+  it('uses the fewest plates, and the bigger one on a tie', () => {
+    expect(side(115)).toEqual([35])
+    expect(side(125)).toEqual([35, 5]) // not 25 + 15
+    expect(side(85)).toEqual([15, 5]) // one pair of each, so never 10 + 10
+  })
+
+  it('knows the empty bar, and what these plates cannot make', () => {
+    expect(side(45)).toEqual([])
+    expect(side(20, 20)).toEqual([])
+    expect(side(40)).toBeUndefined()
+    expect(side(325)).toBeUndefined()
+    expect(side(137)).toBeUndefined()
+  })
+
+  it('agrees with canLoad on every weight, and always adds up', () => {
+    for (let w = 40; w <= 330; w += 2.5) {
+      const found = side(w)
+      expect(found !== undefined, `${w} lb`).toBe(canLoad(w, 45, plates))
+      if (found) expect(45 + 2 * found.reduce((a, b) => a + b, 0)).toBe(w)
+    }
+  })
+
+  it('uses more than one pair when there is one', () => {
+    expect(platesPerSide(225, 45, [{ weight: 45, pairs: 4 }, { weight: 25, pairs: 1 }])).toEqual([45, 45])
   })
 })

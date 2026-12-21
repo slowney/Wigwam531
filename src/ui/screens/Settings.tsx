@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { db, isPersisted } from '../../db/db.ts'
 import { maxLoad } from '../../engine/weights.ts'
 import { BackupSection } from '../BackupSection.tsx'
+import { RepeatsSection } from '../RepeatsSection.tsx'
 
 function isStandalone(): boolean {
   // navigator.standalone is the iOS-only flag; the media query covers the rest.
@@ -85,6 +86,7 @@ export function Settings() {
     <>
       <h1>Settings</h1>
       <BackupSection />
+      <RepeatsSection />
       <LibrarySection />
       <GymSection />
       <section className="card">

@@ -5,7 +5,8 @@ import { HOME_GYM } from '../../data/gym.ts'
 import { findScheme } from '../../data/schemes.ts'
 import { db, type EntryRow } from '../../db/db.ts'
 import { loadProgram, loadTms } from '../../db/profiles.ts'
-import { activeSession, loadPlans, planDay, planExtraDay } from '../../db/sessions.ts'
+import { loadPlans, planDay, planExtraDay } from '../../db/plans.ts'
+import { activeSession } from '../../db/sessions.ts'
 import {
   canChangeDeload,
   endWeek,
@@ -17,10 +18,10 @@ import {
 } from '../../db/weeks.ts'
 import { DELOAD_STYLES } from '../../engine/deload.ts'
 import { EXTRA_DAY_NAME, isExtraDay } from '../../engine/extra.ts'
-import { waveIndex, type PlannedSlot } from '../../engine/plan.ts'
+import type { PlannedSlot } from '../../engine/plan.ts'
+import { planFor } from '../../engine/planner.ts'
 import { dayLabel } from '../../engine/program.ts'
-import { deloadWeekIds, normalWeekIds, planEntry } from '../../engine/session.ts'
-import { liveWeeks, statusOf, type DayStatus } from '../../engine/week.ts'
+import { statusOf, type DayStatus } from '../../engine/week.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
@@ -133,24 +134,19 @@ export function WeekView() {
       {program.days.map((day) => {
         const status = week ? statusOf(weekState(week), day.id) : 'pending'
         const planned = data.plans?.[day.id]
-        const plan = planEntry({
-          program,
-          dayId: day.id,
-          swaps: {},
-          accessories: [],
-          weekType: week?.type ?? 'normal',
-          ...(week?.type === 'deload' && week.deload ? { deloadStyle: week.deload.style } : {}),
-          deloadWeeks: deloadWeekIds(data.weeks ?? []),
-          waveIndex: week ? waveIndex(liveWeeks(data.weeks ?? []), week.number) : 0,
-          normalWeeks: normalWeekIds(liveWeeks(data.weeks ?? [])),
-          weekId: week?.id,
-          tms: data.tms ?? {},
-          history: data.history ?? [],
-          sessionId: '',
-          gym: data.gym!,
-          lookup: findExercise,
-          schemes: findScheme,
-        })
+        const plan = planFor(
+          {
+            program,
+            week,
+            weeks: data.weeks ?? [],
+            tms: data.tms ?? {},
+            history: data.history ?? [],
+            gym: data.gym!,
+            lookup: findExercise,
+            schemes: findScheme,
+          },
+          day.id,
+        )
         return (
           <section key={day.id} className={`card day day-${status}`}>
             <div className="title-row">

@@ -5,7 +5,8 @@ A check of the whole app against what [PLAN.md](PLAN.md) and
 missing, and how the code is laid out. The gaps are numbered so they can be
 picked from.
 
-**Fixed so far:** 1, 2 and 9, the safety ones.
+**Fixed so far:** 1, 2 and 9 (safety), 3 (logging speed) with layout items 1
+to 3, and U1 to U5 and U10 on the screens.
 
 **How it was checked:** all of the engine and database code and nearly all
 the screens were read, suspected bugs were run as throwaway tests or clicked
@@ -28,7 +29,9 @@ appeared ignore taps for 0.4 s, which covers ✓, the rep buttons, warm-ups and
 anything in a sheet. Two related problems turned up and were fixed with it:
 one double tap could both arm and fire "Delete workout", and a set that
 failed to save said so at the top of the screen, out of sight.
-*Left:* copies saved by a double tap before the fix are still in the history.
+*Old copies:* Settings offers to remove any saved before the fix, once a new
+backup is saved. Only exact repeats logged within 10 seconds count, and the
+first of each stays. The card isn't there when there are none.
 
 **2. A crash locks everyone out.** *Seen. Fixed.*
 There's no error screen. One bad record blanked the whole app, tab bar
@@ -43,7 +46,7 @@ trap, so the app still resumes it. A backup's contents are checked before it
 replaces anything: damage is a warning, not a refusal, since a damaged backup
 may be the only one.
 
-**3. Logging slows down as history grows.** *Seen.*
+**3. Logging slows down as history grows.** *Seen. Fixed.*
 Time from tapping ✓ to seeing it, three people, built app, on this desktop
 (the iPhone hasn't been timed):
 
@@ -57,7 +60,19 @@ Every tap reloads everyone's entire history and re-checks every PR ever set.
 The PR check grows with the square of the history: 4 ms a person at 1,000
 sets, over 300 ms at 12,000. A slower screen also widens the window for gap 1, and
 live updates from other phones would trigger the same reload.
-*Fix:* check PRs in one pass, and stop reloading history that hasn't changed.
+*Fixed:* PRs are checked in one pass, past training is loaded once per
+workout, and a logged set reloads only today's. The same tap, timed in both
+builds one after the other on the same made-up data (two years, three people,
+24,000 sets, a bigger set of data than the table's):
+
+| | Before | After |
+|---|---|---|
+| ✓ to the next lifter's set | about 1.3 s | about 0.06 s |
+| Start workout to the first set | about 1.7 s | about 0.55 s |
+
+*Found on the way, and fixed:* an accessory's "last set's weight" could come
+from an earlier set of the day, because today's sets were read in no
+particular order.
 
 ### Medium
 
@@ -171,13 +186,13 @@ calculated everywhere, and nothing prescribed is stored early. The app is
 
 **What should change:**
 
-1. **Split `Session.tsx` (1,900 lines)** into loading, the set and lift
+1. *Done.* **Split `Session.tsx` (1,900 lines)** into loading, the set and lift
    cards, the sheets, and the screen. It's the riskiest file to edit, and
    the one live workouts would touch most.
-2. **Build the plan in one place.** The workout screen, the week page and
+2. *Done.* **Build the plan in one place.** The workout screen, the week page and
    the test helper each assemble the same dozen inputs by hand. Missing one
    shows different weights on different screens.
-3. **Split `sessions.ts` (857 lines)** into starting and finishing, logging,
+3. *Done.* **Split `sessions.ts` (857 lines)** into starting and finishing, logging,
    accessories, and planned or extra days.
 4. **Move reads into `src/db/`.** Screens read tables directly in about 70
    places across 22 files. It works today, but sync needs one place to
@@ -193,8 +208,8 @@ calculated everywhere, and nothing prescribed is stored early. The app is
 ## Suggested order
 
 1. ~~**Safety:** 1, 2 and 9.~~ Done.
-2. **Speed and structure together:** 3, with splits 1 to 3 above. Fixing the
-   reload means reworking that code anyway.
+2. ~~**Speed and structure together:** 3, with splits 1 to 3 above.~~ Done,
+   with U1 to U5 and U10.
 3. **Training logic:** 5, 6, 8, 11, 12, 15, 16, 17.
 4. **History:** 4 and 7.
 5. **Settings:** 10, 13 and 14, as far as they're wanted.
@@ -218,20 +233,23 @@ problems are what's in reach, and how much is on screen at once.
 people without scrolling: from set 5 the next ✓ was under the Undo bar, and
 from set 7 it was off the bottom. That's 10 of 18 sets where you have to
 scroll with chalky hands.
-*Fix:* keep the next set in the same place by scrolling to it, fold finished
-sets into one line, and move Undo onto the set just logged.
+*Fixed:* the next set is kept in the same place, finished sets fold into one
+line, and Undo is on the set just logged. Eighteen sets in a row for two
+people needed no scrolling, on a 375 × 667 screen too.
 
 **U2. It doesn't say which plates to load.** With one pair of each plate,
 that's the question before every set, and with Rotate on, between every
 lifter. The app already works out plate combinations to round weights.
-*Fix:* "45 + 25 + 2.5 a side" under the set, and who's up next with theirs.
+*Fixed:* "45 + 25 + 2.5 a side" under the set, and who's up next with theirs.
 
 **U3. Home cuts off the one thing you open it for.** "Day 2: Squat/S…",
 because Plan and Skip take the space. The day list on Start workout does the
 same.
-*Fix:* the day on its own line, with Plan and Skip behind a tap on it.
+*Fixed:* the day on its own line, with Plan and Skip behind a tap on it.
 
 ### Worth doing
+
+U4, U5 and U10 are done.
 
 | # | Now | Better |
 |---|---|---|
@@ -254,9 +272,7 @@ same.
 - **U14.** The profile page mixes daily things (TMs, bodyweight) with set-once
   things (restrictions, muscle targets).
 
-**Order:** U1 to U3 first, since they're felt on every set or every visit.
-U1, U4, U5 and U10 all change the workout screen, so they fit with splitting
-`Session.tsx`.
+**Order:** U1 to U5 and U10 are done. U6 to U9 next, then the small ones.
 
 ## Languages and platform
 
@@ -273,8 +289,8 @@ written in it, and
 support it directly.
 
 **Speed isn't a reason to change.** The slow part is how PRs are checked, not
-the language: 12,000 sets take about 510 ms today, and 2 ms for a similar
-check done in one pass, both in TypeScript.
+the language: 12,000 sets took about 510 ms, and take 2 ms now it's done in
+one pass, both in TypeScript.
 
 | Choice | Gains | Costs |
 |---|---|---|

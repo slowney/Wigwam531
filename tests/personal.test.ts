@@ -15,7 +15,8 @@ import {
   type NewExercise,
 } from '../src/db/library.ts'
 import { saveProgram } from '../src/db/programs.ts'
-import { addAccessory, startSession } from '../src/db/sessions.ts'
+import { addAccessory } from '../src/db/accessories.ts'
+import { startSession } from '../src/db/sessions.ts'
 import { addPinned, removeAccessorySlot } from '../src/engine/programEdit.ts'
 import {
   addFocus,

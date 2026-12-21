@@ -1,14 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { db, type EntryRow } from '../../db/db.ts'
-import { activeSession, loadPlans, planDay } from '../../db/sessions.ts'
+import { loadPlans, planDay } from '../../db/plans.ts'
+import { activeSession } from '../../db/sessions.ts'
 import { loadWeekOverview, skipDay, weekState, type WeekOverview } from '../../db/weeks.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { statusOf } from '../../engine/week.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
-import { ConfirmButton } from '../components/forms.tsx'
+import { MenuItem } from '../components/forms.tsx'
+import { Sheet } from '../components/Sheet.tsx'
 import { plannedLine } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { Mark } from '../Mark.tsx'
@@ -37,6 +39,8 @@ function WeekDots({ overview, color }: { overview: WeekOverview; color: string }
 
 export function Home() {
   const navigate = useNavigate()
+  /** Whose day has its options open. */
+  const [openFor, setOpenFor] = useState<string>()
   const data = useLiveQuery(async () => {
     const profiles = (await db.profiles.toArray())
       .filter((p) => !p.archived)
@@ -61,6 +65,8 @@ export function Home() {
     const day = overviews[p.id]?.pending[0]
     return day && !overviews[p.id]?.complete ? [{ profile: p, dayId: day.id, day: dayLabel(day, findExercise) }] : []
   })
+
+  const opened = upNext.find((u) => u.profile.id === openFor)
 
   return (
     <>
@@ -110,24 +116,15 @@ export function Home() {
                     const plan = plans[profile.id]?.[dayId]
                     return (
                       <li key={profile.id}>
-                        <span className="dot" style={{ background: profile.color }} />
-                        <span className="grow">
-                          <strong>{profile.name}</strong> <span className="muted">{day}</span>
-                        </span>
-                        <button
-                          type="button"
-                          className="btn btn-quiet btn-small"
-                          onClick={() => void planDay(profile.id, dayId).then((id) => navigate(`/plan/${id}`))}
-                        >
-                          Plan
+                        <button type="button" className="today-day" onClick={() => setOpenFor(profile.id)}>
+                          <span className="dot" style={{ background: profile.color }} />
+                          <span className="grow stack">
+                            <span className="muted small">{profile.name}</span>
+                            <strong>{day}</strong>
+                            {plan && <span className="muted small">{plannedLine(plan.accessories, findExercise)}</span>}
+                          </span>
+                          <Icon name="more" label="Plan or skip" />
                         </button>
-                        <ConfirmButton
-                          small
-                          label="Skip"
-                          confirmLabel="Skip it?"
-                          onConfirm={() => void skipDay(profile.id, dayId)}
-                        />
-                        {plan && <span className="today-plan muted small">{plannedLine(plan.accessories, findExercise)}</span>}
                       </li>
                     )
                   })}
@@ -159,6 +156,27 @@ export function Home() {
             ))}
           </ul>
         </>
+      )}
+
+      {opened && (
+        <Sheet title={`${opened.profile.name}: ${opened.day}`} onClose={() => setOpenFor(undefined)}>
+          <div className="menu">
+            <MenuItem
+              label={plans[opened.profile.id]?.[opened.dayId] ? 'Edit the plan' : 'Plan this day'}
+              hint="Pick accessories and swaps ahead of time"
+              onClick={() => void planDay(opened.profile.id, opened.dayId).then((id) => navigate(`/plan/${id}`))}
+            />
+            <MenuItem
+              label="Skip this day"
+              hint="Its lifts keep their TMs. The week page can bring it back."
+              confirm="Tap again to skip it"
+              onClick={() => {
+                setOpenFor(undefined)
+                void skipDay(opened.profile.id, opened.dayId)
+              }}
+            />
+          </div>
+        </Sheet>
       )}
     </>
   )

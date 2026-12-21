@@ -25,27 +25,86 @@ export interface PrCheck {
   previousBestE1rm?: number
 }
 
-export function checkPr(set: { weight: number; reps: number }, history: ReadonlyArray<SetLike>): PrCheck {
+/**
+ * What the next set of an exercise has to beat. Kept as bests rather than as
+ * the sets themselves, so checking years of history is one pass through it.
+ */
+export interface Records {
+  heaviest: number
+  e1rm?: number
+  /** The most reps done at each weight. Empty until something's been lifted. */
+  repsAt: Map<number, number>
+}
+
+export const noRecords = (): Records => ({ heaviest: -Infinity, repsAt: new Map() })
+
+export function addToRecords(records: Records, set: SetLike): void {
   // A failed set (no reps) wasn't lifted: it's no PR, and it doesn't stand
   // in the way of one later.
-  const working = history.filter((h) => !h.warmup && h.reps > 0)
-  if (working.length === 0) {
-    return { firstTime: true, heaviest: false, repPr: false, e1rmPr: false }
-  }
+  if (set.warmup || set.reps <= 0) return
+  records.heaviest = Math.max(records.heaviest, set.weight)
+  records.repsAt.set(set.weight, Math.max(records.repsAt.get(set.weight) ?? 0, set.reps))
+  const estimate = e1rm(set.weight, set.reps)
+  if (estimate !== undefined) records.e1rm = Math.max(records.e1rm ?? 0, estimate)
+}
+
+export function checkAgainst(set: { weight: number; reps: number }, records: Records): PrCheck {
+  if (records.repsAt.size === 0) return { firstTime: true, heaviest: false, repPr: false, e1rmPr: false }
   if (set.reps < 1) return { firstTime: false, heaviest: false, repPr: false, e1rmPr: false }
 
-  const heaviest = set.weight > Math.max(...working.map((h) => h.weight))
-
   // "At this weight or heavier": 215 x 6 isn't a PR if 225 x 6 is on record.
-  const atOrAbove = working.filter((h) => h.weight >= set.weight)
-  const previousBestReps = atOrAbove.length ? Math.max(...atOrAbove.map((h) => h.reps)) : undefined
-  const repPr = previousBestReps !== undefined && set.reps > previousBestReps
-
-  const estimates = working.map((h) => e1rm(h.weight, h.reps)).filter((e) => e !== undefined)
-  const previousBestE1rm = estimates.length ? Math.max(...estimates) : undefined
+  let previousBestReps: number | undefined
+  for (const [weight, reps] of records.repsAt) {
+    if (weight >= set.weight && reps > (previousBestReps ?? 0)) previousBestReps = reps
+  }
+  const previousBestE1rm = records.e1rm
   const current = e1rm(set.weight, set.reps)
-  const e1rmPr =
-    current !== undefined && previousBestE1rm !== undefined && current > previousBestE1rm + 1e-9
+  return {
+    firstTime: false,
+    heaviest: set.weight > records.heaviest,
+    repPr: previousBestReps !== undefined && set.reps > previousBestReps,
+    e1rmPr: current !== undefined && previousBestE1rm !== undefined && current > previousBestE1rm + 1e-9,
+    previousBestReps,
+    previousBestE1rm,
+  }
+}
 
-  return { firstTime: false, heaviest, repPr, e1rmPr, previousBestReps, previousBestE1rm }
+export function checkPr(set: { weight: number; reps: number }, history: ReadonlyArray<SetLike>): PrCheck {
+  const records = noRecords()
+  for (const h of history) addToRecords(records, h)
+  return checkAgainst(set, records)
+}
+
+/** Two taps this close together were one tap that got counted twice. */
+const REPEAT_MS = 10_000
+
+/**
+ * Copies left by double taps, from before a set could only be saved once: the
+ * same set of the same workout, with the same numbers, seconds after the first.
+ * The first is kept. One that differs in anything was changed by hand, so it stays.
+ */
+export function repeatedSets(
+  sets: ReadonlyArray<{
+    id: string
+    entryId: string
+    slotId: string
+    index: number
+    exerciseId: string
+    warmup: boolean
+    weight: number
+    reps: number
+    rpe?: number
+    note?: string
+    at: number
+  }>,
+): string[] {
+  const lastAt = new Map<string, number>()
+  const repeats: string[] = []
+  for (const s of [...sets].sort((a, b) => a.at - b.at)) {
+    const same = JSON.stringify([s.entryId, s.slotId, s.index, s.exerciseId, s.warmup, s.weight, s.reps, s.rpe, s.note])
+    const before = lastAt.get(same)
+    if (before !== undefined && s.at - before <= REPEAT_MS) repeats.push(s.id)
+    lastAt.set(same, s.at)
+  }
+  return repeats
 }

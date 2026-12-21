@@ -150,12 +150,7 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (col
  * Two taps instead of a dialog: the first arms it, the second does it.
  * Disarms itself after a few seconds so a stray tap later is harmless.
  */
-export function ConfirmButton(props: {
-  label: string
-  confirmLabel: string
-  onConfirm: () => void
-  small?: boolean
-}) {
+function useTwoTaps(onConfirm: () => void): { armed: boolean; tap: () => void } {
   const [armed, setArmed] = useState(false)
   // One double tap must not both arm it and fire it.
   const isRealTap = useTapGuard(String(armed))
@@ -164,19 +159,43 @@ export function ConfirmButton(props: {
     const t = setTimeout(() => setArmed(false), 4000)
     return () => clearTimeout(t)
   }, [armed])
-  const size = props.small ? ' btn-small' : ''
+  return {
+    armed,
+    tap: () => {
+      if (!armed) return setArmed(true)
+      if (!isRealTap()) return
+      setArmed(false)
+      onConfirm()
+    },
+  }
+}
+
+export function ConfirmButton(props: {
+  label: string
+  confirmLabel: string
+  onConfirm: () => void
+  small?: boolean
+  big?: boolean
+  /** The thing to do next, in the colour that says so. */
+  primary?: boolean
+}) {
+  const { armed, tap } = useTwoTaps(props.onConfirm)
+  const look = armed ? ' btn-danger' : props.primary ? '' : ' btn-quiet'
+  const size = props.small ? ' btn-small' : props.big ? ' btn-big' : ''
   return (
-    <button
-      type="button"
-      className={(armed ? 'btn btn-danger' : 'btn btn-quiet') + size}
-      onClick={() => {
-        if (!armed) return setArmed(true)
-        if (!isRealTap()) return
-        setArmed(false)
-        props.onConfirm()
-      }}
-    >
+    <button type="button" className={`btn${look}${size}`} onClick={tap}>
       {armed ? props.confirmLabel : props.label}
+    </button>
+  )
+}
+
+/** One thing to do in a sheet of them. With `confirm`, it takes a second tap. */
+export function MenuItem(props: { label: string; hint?: string; confirm?: string; onClick: () => void }) {
+  const { armed, tap } = useTwoTaps(props.onClick)
+  return (
+    <button type="button" className={armed ? 'menu-item menu-item-armed' : 'menu-item'} onClick={props.confirm ? tap : props.onClick}>
+      <span>{armed ? props.confirm : props.label}</span>
+      {props.hint && <span className="muted small">{props.hint}</span>}
     </button>
   )
 }

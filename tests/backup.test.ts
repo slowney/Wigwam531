@@ -16,7 +16,7 @@ import { SCHEMA_VERSION, getSetting, openDb, setSetting } from '../src/db/db.ts'
 import { addBodyweight, archiveProfile, createProfile, setTm } from '../src/db/profiles.ts'
 import { loadDemo } from '../src/db/demo.ts'
 import { ensureSeeded } from '../src/db/seed.ts'
-import { planDay } from '../src/db/sessions.ts'
+import { planDay } from '../src/db/plans.ts'
 
 let dbCount = 0
 const freshName = () => `backup-test-${dbCount++}`

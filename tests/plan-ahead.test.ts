@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  addAccessory,
-  discardPlan,
-  discardSession,
-  loadPlans,
-  planDay,
-  rememberedPick,
-  startSession,
-  updateAccessory,
-} from '../src/db/sessions.ts'
+import { addAccessory, rememberedPick, updateAccessory } from '../src/db/accessories.ts'
+import { discardPlan, loadPlans, planDay } from '../src/db/plans.ts'
+import { discardSession, startSession } from '../src/db/sessions.ts'
 import { canChangeDeload, currentWeek, endWeek, restartWeek, setDeloadChoice, startWeeks } from '../src/db/weeks.ts'
 import type { WigwamDb } from '../src/db/db.ts'
 import { addFollower, addLeader, doWorkout, freshDb, lifts } from './helpers.ts'

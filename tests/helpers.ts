@@ -6,10 +6,12 @@ import { HOME_GYM } from '../src/data/gym.ts'
 import { findScheme } from '../src/data/schemes.ts'
 import { openDb, type WigwamDb } from '../src/db/db.ts'
 import { createProfile, loadProgram, loadTms } from '../src/db/profiles.ts'
-import { addAccessory, finishSession, logSet, setFromPlan, startSession } from '../src/db/sessions.ts'
-import { waveIndex, type PlannedSet, type PlannedSlot } from '../src/engine/plan.ts'
-import { loadWeeks, programFor } from '../src/db/weeks.ts'
-import { deloadWeekIds, planEntry } from '../src/engine/session.ts'
+import { addAccessory } from '../src/db/accessories.ts'
+import { logSet, setFromPlan } from '../src/db/logging.ts'
+import { finishSession, startSession } from '../src/db/sessions.ts'
+import type { PlannedSet, PlannedSlot } from '../src/engine/plan.ts'
+import { planFor as planPersonDay } from '../src/engine/planner.ts'
+import { programFor } from '../src/db/weeks.ts'
 
 export const freshDb = (): WigwamDb => openDb(`test-${crypto.randomUUID()}`)
 
@@ -93,26 +95,19 @@ export async function planFor(
 ): Promise<{ slots: PlannedSlot[]; sets: PlannedSet[] }> {
   const entry = (await db.entries.get(entryId))!
   const week = (await db.weeks.get(entry.weekId))!
-  const plan = planEntry({
-    maxOut: entry.maxOut,
-    program: programFor((await loadProgram(profileId, db))!, week),
-    dayId: entry.dayId,
-    swaps: entry.swaps,
-    accessories: entry.accessories,
-    skips: entry.skips,
-    weekType: week.type,
-    ...(week.type === 'deload' && week.deload ? { deloadStyle: week.deload.style } : {}),
-    deloadWeeks: deloadWeekIds(await db.weeks.where('profileId').equals(profileId).toArray()),
-    waveIndex: waveIndex(
-      await loadWeeks(profileId, db),
-      (await db.weeks.get(entry.weekId))!.number,
-    ),
-    tms: await loadTms(profileId, db),
-    history: await db.sets.where('profileId').equals(profileId).toArray(),
-    sessionId: entry.sessionId,
-    gym: HOME_GYM,
-    lookup: findExercise,
-    schemes: findScheme,
-  })!
+  const plan = planPersonDay(
+    {
+      program: programFor((await loadProgram(profileId, db))!, week),
+      week,
+      weeks: await db.weeks.where('profileId').equals(profileId).toArray(),
+      tms: await loadTms(profileId, db),
+      history: await db.sets.where('profileId').equals(profileId).toArray(),
+      gym: HOME_GYM,
+      lookup: findExercise,
+      schemes: findScheme,
+    },
+    entry.dayId,
+    entry,
+  )!
   return { slots: plan.slots, sets: plan.slots.flatMap((s) => s.sets) }
 }

@@ -1,0 +1,435 @@
+import { useState } from 'react'
+import { addAccessory, addToSuperset, leaveSuperset, removeAccessory, updateAccessory } from '../../db/accessories.ts'
+import type { SetRow } from '../../db/db.ts'
+import { setMaxOut, skipSet, swapExercise, updateSet } from '../../db/logging.ts'
+import { makeSwapPermanent, saveAccessoryGroup } from '../../db/programs.ts'
+import { saveDay } from '../../db/savedDays.ts'
+import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
+import type { AccessoryGroup } from '../../engine/program.ts'
+import { supersetOf } from '../../engine/session.ts'
+import type { Gym } from '../../engine/types.ts'
+import { AccessoryPicker } from '../components/AccessoryPicker.tsx'
+import { ExercisePicker } from '../components/ExercisePicker.tsx'
+import { MenuItem, Stepper } from '../components/forms.tsx'
+import { RepPicker, SetEditor, type SetValues } from '../components/SetEditor.tsx'
+import { Sheet } from '../components/Sheet.tsx'
+import { repRange } from '../format.ts'
+import { exerciseName, exerciseOf, isBodyweight, sizeText, targetText, weightText } from './text.ts'
+import { lastTimeText, programSlotOf, readyWeight, setsOf, suggestBase, supersetPartners, swapDetail, type View } from './view.ts'
+
+export type SheetState =
+  | { kind: 'edit'; profileId: string; slotId: string; index: number }
+  /** With `short`, only up to the target: logging a failed set. */
+  | { kind: 'reps'; profileId: string; slotId: string; index: number; short?: boolean }
+  /** Everything about a lift that isn't logging it. */
+  | { kind: 'menu'; profileId: string; slotId: string }
+  | { kind: 'swap'; profileId: string; slotId: string }
+  | { kind: 'accessory'; profileId: string }
+  | { kind: 'resize'; profileId: string; slotId: string }
+  | { kind: 'superset'; profileId: string; slotId: string }
+  | { kind: 'goal'; profileId: string; slotId: string }
+  | { kind: 'saveGroup'; profileId: string }
+  /** The ways out other than finishing. */
+  | { kind: 'leave'; profileId: string }
+
+/** The sheet that's open for one person's workout. */
+export function WorkoutSheet(props: {
+  sheet: Exclude<SheetState, { kind: 'leave' }>
+  view: View
+  gym: Gym
+  onClose: () => void
+  /** Goes from this sheet to another. */
+  onSheet: (sheet: SheetState) => void
+  onLog: (slot: PlannedSlot, index: number, planned: PlannedSet, values: SetValues) => void
+  onDelete: (set: SetRow) => void
+  onError: (message: string) => void
+  /** Accessory picks also go to this person's followers in the session. */
+  share: boolean
+  onRate: (exerciseId: string) => void
+  onQuickAdd: (name: string) => void
+}) {
+  const { sheet, view } = props
+  const entry = view.person.entry
+  const inPlan = new Set(view.slots.map((s) => s.exerciseId))
+  const hidden = new Set([...view.person.ratings.values()].filter((r) => r.hidden).map((r) => r.exerciseId))
+
+  if (sheet.kind === 'accessory') {
+    return (
+      <AccessoryPicker
+        title={`${view.extra ? 'Exercise' : 'Accessory'} for ${view.person.profile.name}`}
+        base={suggestBase(view, props.gym)}
+        lastTime={(exerciseId) => lastTimeText(view, exerciseId)}
+        backDayNext={view.backDayNext}
+        onClose={props.onClose}
+        onPick={(exerciseId) => {
+          props.onClose()
+          addAccessory(entry.id, exerciseId, { forFollowers: props.share }).catch((e: unknown) =>
+            props.onError((e as Error).message),
+          )
+        }}
+        onRate={props.onRate}
+        onAdd={props.onQuickAdd}
+      />
+    )
+  }
+
+  if (sheet.kind === 'saveGroup') {
+    const picks = entry.accessories.filter((a) => !a.pinned)
+    return (
+      <SaveGroupSheet
+        {...(view.extra ? { savedDay: { name: entry.extra?.name ?? '' } } : {})}
+        dayName={view.dayName}
+        items={picks.map((p) => ({ exerciseId: p.exerciseId, sets: p.sets, reps: p.reps }))}
+        onClose={props.onClose}
+        onSave={(name, items) => {
+          const group = {
+            name,
+            items,
+            // Today's supersets among these picks, by position, so they come back with the group.
+            supersets: (entry.supersets ?? [])
+              .map((g) => g.map((id) => picks.findIndex((p) => p.id === id)).filter((i) => i >= 0))
+              .filter((g) => g.length > 1),
+          }
+          const saved = view.extra ? saveDay(entry.id, group) : saveAccessoryGroup(view.person.profile.id, entry.dayId, group)
+          return saved.then(props.onClose)
+        }}
+      />
+    )
+  }
+
+  const slot = view.slots.find((s) => s.slotId === sheet.slotId)
+  if (!slot) return null
+  const exercise = exerciseOf(slot.exerciseId)
+
+  const attempt = (work: Promise<unknown>) => {
+    props.onClose()
+    work.catch((e: unknown) => props.onError((e as Error).message))
+  }
+
+  if (sheet.kind === 'menu') {
+    return <LiftMenu view={view} slot={slot} attempt={attempt} onClose={props.onClose} onSheet={props.onSheet} />
+  }
+
+  if (sheet.kind === 'swap') {
+    return (
+      <ExercisePicker
+        title={`Swap ${exercise?.name ?? ''} for today`}
+        hidden={hidden}
+        exclude={inPlan}
+        first={{
+          label: 'Alternates',
+          ids: programSlotOf(view, slot.slotId)?.alternates ?? [],
+          detail: (id) => swapDetail(view, slot.slotId, id),
+        }}
+        onClose={props.onClose}
+        onPick={(exerciseId) => attempt(swapExercise(entry.id, slot.slotId, exerciseId))}
+      />
+    )
+  }
+
+  if (sheet.kind === 'superset') {
+    return (
+      <Sheet title={`Superset ${exercise?.name ?? ''} with`} onClose={props.onClose}>
+        <p className="muted small">
+          Done back to back, a set of each, with the rest after the round. It goes round until they're all done.
+        </p>
+        <div className="picker-list">
+          {supersetPartners(view, slot.slotId).map((p) => (
+            <button
+              key={p.slotId}
+              type="button"
+              className="picker-item"
+              onClick={() => attempt(addToSuperset(entry.id, slot.slotId, p.slotId))}
+            >
+              <span className="grow">{exerciseName(p.exerciseId)}</span>
+              {supersetOf(entry.supersets, p.slotId) && <span className="muted small">joins its superset</span>}
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    )
+  }
+
+  if (sheet.kind === 'goal') {
+    if (!slot.maxOut) return null
+    return (
+      <GoalSheet
+        title={exerciseName(slot.exerciseId)}
+        maxOut={slot.maxOut}
+        onClose={props.onClose}
+        onSave={(goal) =>
+          setMaxOut(entry.id, slot.slotId, goal === undefined ? {} : { goal })
+            .then(props.onClose)
+            .catch((e: unknown) => props.onError((e as Error).message))
+        }
+      />
+    )
+  }
+
+  if (sheet.kind === 'resize') {
+    const pick = entry.accessories.find((a) => a.id === slot.slotId)
+    if (!pick) return null
+    return (
+      <AccessorySizeSheet
+        title={exerciseName(slot.exerciseId)}
+        sets={pick.sets}
+        reps={pick.reps}
+        seconds={exercise?.unit === 'seconds'}
+        onClose={props.onClose}
+        onSave={(sets, reps) => updateAccessory(entry.id, pick.id, { sets, reps }).then(props.onClose)}
+      />
+    )
+  }
+
+  const planned = slot.sets[sheet.index]
+  if (!planned) return null
+  const logged = setsOf(view, slot.slotId).find((s) => s.index === sheet.index)
+  const prefill = readyWeight(view, slot, sheet.index)
+  const title = `${exercise?.name ?? ''} · set ${sheet.index + 1}`
+
+  if (sheet.kind === 'reps' && prefill !== undefined) {
+    return (
+      <RepPicker
+        title={title}
+        target={`${weightText(prefill, exercise)} × ${targetText(planned, exercise)}`}
+        low={planned.reps}
+        high={planned.repsMax}
+        max={sheet.short ? planned.reps : undefined}
+        onClose={props.onClose}
+        onPick={(reps) => props.onLog(slot, sheet.index, planned, { weight: prefill, reps })}
+      />
+    )
+  }
+
+  return (
+    <SetEditor
+      title={title}
+      target={`${weightText(planned.weight, exercise)} × ${targetText(planned, exercise)}`}
+      weight={logged?.weight ?? prefill}
+      reps={logged?.reps ?? planned.repsMax ?? planned.reps}
+      rpe={logged?.rpe}
+      note={logged?.note}
+      weightStep={exercise?.load === 'cable' ? props.gym.cableStep : 5}
+      bodyweight={isBodyweight(exercise)}
+      seconds={exercise?.unit === 'seconds'}
+      saveLabel={logged ? 'Save' : 'Log set'}
+      onClose={props.onClose}
+      onSave={(values) => {
+        if (!logged) return props.onLog(slot, sheet.index, planned, values)
+        attempt(updateSet(logged.id, values))
+      }}
+      onDelete={logged ? () => props.onDelete(logged) : undefined}
+      onSkip={logged ? undefined : () => attempt(skipSet(entry.id, slot.slotId, sheet.index, true))}
+    />
+  )
+}
+
+/**
+ * What used to be a row of buttons above every lift: things done once in a
+ * while, kept out of the way of the check mark.
+ */
+function LiftMenu(props: {
+  view: View
+  slot: PlannedSlot
+  /** Closes the sheet and does it. */
+  attempt: (work: Promise<unknown>) => void
+  onClose: () => void
+  onSheet: (sheet: SheetState) => void
+}) {
+  const { view, slot, attempt } = props
+  const { entry, profile } = view.person
+  const { slotId } = slot
+  const go = (kind: 'swap' | 'resize' | 'superset' | 'goal') => props.onSheet({ kind, profileId: profile.id, slotId })
+  const started = setsOf(view, slotId).length > 0
+  const programmed = programSlotOf(view, slotId)?.exerciseId
+  const swapped = slot.role === 'main' && programmed !== undefined && programmed !== slot.exerciseId
+  const pick = entry.accessories.find((a) => a.id === slotId)
+  const { maxOut } = slot
+  return (
+    <Sheet title={exerciseName(slot.exerciseId)} onClose={props.onClose}>
+      <div className="menu">
+        {pick && (
+          <MenuItem
+            label="Change sets and reps"
+            hint={`Now ${sizeText(pick, exerciseOf(slot.exerciseId))}`}
+            onClick={() => go('resize')}
+          />
+        )}
+        {slot.role === 'main' && !started && (
+          <MenuItem label={swapped ? 'Swap for something else' : 'Swap for today'} hint="The program stays as it is" onClick={() => go('swap')} />
+        )}
+        {swapped && !started && (
+          <MenuItem
+            label={`Back to ${exerciseName(programmed)}`}
+            hint="Undoes the swap"
+            onClick={() => attempt(swapExercise(entry.id, slotId, undefined))}
+          />
+        )}
+        {swapped && (
+          <MenuItem
+            label="Make the swap permanent"
+            hint={`Changes the program from ${exerciseName(programmed)}`}
+            confirm="Tap again to change the program"
+            onClick={() => attempt(makeSwapPermanent(entry.id, slotId))}
+          />
+        )}
+        {maxOut && (
+          <MenuItem
+            label="Set a goal"
+            hint={
+              maxOut.goal !== undefined
+                ? `Now ${maxOut.goal}`
+                : `Now ${maxOut.target}, from ${maxOut.best !== undefined ? 'the best recent e1RM' : 'the TM'}`
+            }
+            onClick={() => go('goal')}
+          />
+        )}
+        {maxOut && !started && (
+          <MenuItem label="Back to normal sets" onClick={() => attempt(setMaxOut(entry.id, slotId, undefined))} />
+        )}
+        {!maxOut && !started && view.maxable.has(slotId) && (
+          <MenuItem label="Make this a 1RM day" hint="Builds up to a max instead of today's sets" onClick={() => attempt(setMaxOut(entry.id, slotId, {}))} />
+        )}
+        {pick && !supersetOf(entry.supersets, slotId) && supersetPartners(view, slotId).length > 0 && (
+          <MenuItem label="Superset with…" hint="Back to back with another accessory" onClick={() => go('superset')} />
+        )}
+        {pick && supersetOf(entry.supersets, slotId) && (
+          <MenuItem label="Take out of the superset" onClick={() => attempt(leaveSuperset(entry.id, slotId))} />
+        )}
+        {pick && !started && <MenuItem label="Remove from today" onClick={() => attempt(removeAccessory(entry.id, slotId))} />}
+        {slot.role === 'main' && started && !swapped && !maxOut && (
+          <p className="muted small">Sets are logged for this lift, so it can't be swapped now. To change or skip a set, tap the line of sets.</p>
+        )}
+      </div>
+    </Sheet>
+  )
+}
+
+/**
+ * A 1RM day's target: the best recent e1RM unless a goal is set. Every set
+ * of the day is worked out from it, so changing it moves them all.
+ */
+function GoalSheet(props: {
+  title: string
+  maxOut: NonNullable<PlannedSlot['maxOut']>
+  onClose: () => void
+  onSave: (goal: number | undefined) => void
+}) {
+  const [goal, setGoal] = useState(props.maxOut.target)
+  return (
+    <Sheet title={`${props.title}: 1RM goal`} onClose={props.onClose}>
+      <p className="muted small">
+        {props.maxOut.best !== undefined
+          ? `Best e1RM in the last 12 weeks: ${Math.round(props.maxOut.best)}.`
+          : 'No recent e1RM, so it starts from the TM.'}{' '}
+        The build-up and attempts are worked out from the goal; the last attempt is the goal itself.
+      </p>
+      <Stepper label="Goal" value={goal} onChange={setGoal} min={45} step={5} format={(v) => `${v} lb`} />
+      <div className="row">
+        <button type="button" className="btn btn-big" onClick={() => props.onSave(goal)}>
+          Save
+        </button>
+        {props.maxOut.goal !== undefined && props.maxOut.best !== undefined && (
+          <button type="button" className="btn btn-quiet" onClick={() => props.onSave(undefined)}>
+            Use best e1RM
+          </button>
+        )}
+      </div>
+    </Sheet>
+  )
+}
+
+/** Today's sets × reps for an accessory. Whatever's chosen is where it starts next time too. */
+function AccessorySizeSheet(props: {
+  title: string
+  sets: number
+  reps: [number, number]
+  seconds: boolean
+  onSave: (sets: number, reps: [number, number]) => Promise<void>
+  onClose: () => void
+}) {
+  const [sets, setSets] = useState(props.sets)
+  const [low, setLow] = useState(props.reps[0])
+  const [high, setHigh] = useState(props.reps[1])
+  const [error, setError] = useState<string>()
+  return (
+    <Sheet title={props.title} onClose={props.onClose}>
+      <div className="counts counts-spaced">
+        <Stepper label="Sets" value={sets} min={1} max={10} onChange={setSets} />
+        <Stepper
+          label={props.seconds ? 'Seconds from' : 'Reps from'}
+          value={low}
+          min={1}
+          onChange={(n) => {
+            setLow(n)
+            if (n > high) setHigh(n)
+          }}
+        />
+        <Stepper label="to" value={high} min={low} onChange={setHigh} />
+      </div>
+      <p className="muted small">Next time this accessory comes up, it starts at this too.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        <button
+          type="button"
+          className="btn grow"
+          onClick={() => props.onSave(sets, [low, high]).catch((e: unknown) => setError((e as Error).message))}
+        >
+          Save
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+/** Names today's picks as a group on this program day, or an extra day's as a saved day, to offer again next time. */
+function SaveGroupSheet(props: {
+  /** An extra day, with the name it goes by already. */
+  savedDay?: { name: string }
+  dayName: string
+  items: AccessoryGroup['items']
+  onSave: (name: string, items: AccessoryGroup['items']) => Promise<void>
+  onClose: () => void
+}) {
+  const [name, setName] = useState(props.savedDay?.name ?? '')
+  const [error, setError] = useState<string>()
+  return (
+    <Sheet title={props.savedDay ? 'Save this day' : 'Save as a group'} onClose={props.onClose}>
+      <p className="muted small">
+        {props.savedDay
+          ? 'Offered to everyone on this phone whenever they add an extra day. Saving under a name already used replaces that one.'
+          : `Offered on ${props.dayName} from now on, ranked by how the workouts that used it went. Anyone following this program gets it too.`}
+      </p>
+      <ul className="plain-list small">
+        {props.items.map((i) => (
+          <li key={i.exerciseId}>
+            {exerciseName(i.exerciseId)}: {i.sets} × {repRange(i.reps)}
+          </li>
+        ))}
+      </ul>
+      <div className="field section-label">
+        <label className="label" htmlFor="group-name">
+          Name
+        </label>
+        <input
+          id="group-name"
+          className="input"
+          value={name}
+          placeholder={props.savedDay ? 'Arms' : 'Back & biceps'}
+          autoComplete="off"
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        <button
+          type="button"
+          className="btn grow"
+          onClick={() => props.onSave(name, props.items).catch((e: unknown) => setError((e as Error).message))}
+        >
+          {props.savedDay ? 'Save day' : 'Save group'}
+        </button>
+      </div>
+    </Sheet>
+  )
+}
