@@ -202,3 +202,94 @@ calculated everywhere, and nothing prescribed is stored early. The app is
 
 Steps 1 and 2 are also the first groundwork for other phones joining in
 ([SYNC.md](SYNC.md)).
+
+## The screens
+
+Every main screen, looked at in the phone-size preview (375 × 812) with six
+months of made-up training.
+
+**What holds up:** text contrast passes on every screen, nothing runs off
+the side, and nearly every button is at least 48 px. The base is good. The
+problems are what's in reach, and how much is on screen at once.
+
+### Biggest wins
+
+**U1. The next ✓ runs off the screen.** Logging nine sets each for two
+people without scrolling: from set 5 the next ✓ was under the Undo bar, and
+from set 7 it was off the bottom. That's 10 of 18 sets where you have to
+scroll with chalky hands.
+*Fix:* keep the next set in the same place by scrolling to it, fold finished
+sets into one line, and move Undo onto the set just logged.
+
+**U2. It doesn't say which plates to load.** With one pair of each plate,
+that's the question before every set, and with Rotate on, between every
+lifter. The app already works out plate combinations to round weights.
+*Fix:* "45 + 25 + 2.5 a side" under the set, and who's up next with theirs.
+
+**U3. Home cuts off the one thing you open it for.** "Day 2: Squat/S…",
+because Plan and Skip take the space. The day list on Start workout does the
+same.
+*Fix:* the day on its own line, with Plan and Skip behind a tap on it.
+
+### Worth doing
+
+| # | Now | Better |
+|---|---|---|
+| U4 | "Make this a 1RM day" sits above every main lift's sets, though it's rarely used. Swap, Remove, Change and Superset also take a row each | One ⋯ menu per exercise |
+| U5 | Finish, Skip and Cancel are three equal buttons, each on two lines | Finish on its own, amber once everything's done. The others in a menu |
+| U6 | Progress is six screens long, and past workouts are at the very bottom | A Workouts tab beside One person and Compare. Four small lift charts, tap to open |
+| U7 | The accessory picker spends half its first screen on filters, so three exercises show | The best five first, filters in one sideways row |
+| U8 | The program editor shows 87 buttons, mostly arrows | One line per day, open one at a time, arrows only while reordering |
+| U9 | Exercise ratings is 545 stars over nine screens, each 30 px wide and easy to mis-tap | Names and current ratings only. Tap one to rate it |
+| U10 | Deleting a logged set happens at once, with no way back | The same Undo as logging |
+
+### Small
+
+- **U11.** The week page keeps finished days at full size, and starts with
+  Line up, which is rarely needed.
+- **U12.** "±0%" shows in green as if it were a gain. Lines on the PR board
+  break in the middle of "245 × 1".
+- **U13.** "Start Week 27" on Start workout is an unstyled browser link, 21 px
+  tall. The profile colour dots are 40 px.
+- **U14.** The profile page mixes daily things (TMs, bodyweight) with set-once
+  things (restrictions, muscle targets).
+
+**Order:** U1 to U3 first, since they're felt on every set or every visit.
+U1, U4, U5 and U10 all change the workout screen, so they fit with splitting
+`Session.tsx`.
+
+## Languages and platform
+
+**Front end: stay with TypeScript and React, as a home-screen web app.
+Back end, when there is one: TypeScript too.**
+
+**Why TypeScript on both ends.** The rules (sets, weights, progression, and
+later merging) are 3,400 lines that run in the app, in Node and on a server
+without changes. A server in another language would need its own copy, and two
+copies drift apart. The likely servers all take it:
+[Supabase's functions](https://supabase.com/docs/guides/functions) are
+written in it, and
+[Cloudflare's](https://developers.cloudflare.com/workers/languages/index.md)
+support it directly.
+
+**Speed isn't a reason to change.** The slow part is how PRs are checked, not
+the language: 12,000 sets take about 510 ms today, and 2 ms for a similar
+check done in one pass, both in TypeScript.
+
+| Choice | Gains | Costs |
+|---|---|---|
+| **Stay as it is** | Free, updates on push, no app store | No alert with the screen off until there's a server. No vibration |
+| **Wrap it with [Capacitor](https://capacitorjs.com/)** | Rest alerts with the screen off, without a server. Vibration. Same code | [$99 a year](https://developer.apple.com/support/enrollment/) to Apple, app builds and installs to manage |
+| **React Native** | Truly native screens | About 9,400 lines of screens rewritten, plus the $99 |
+| **Swift** | The most iPhone features (lock screen, watch, Health) | Everything rewritten, rules included, and it needs a Mac |
+
+**When to change:** if rest alerts with the screen off, a lock-screen timer or
+a watch app become must-haves. Wrapping would come first, since it keeps the
+code. Moving would need care: a wrapped app has its own storage, so the data
+goes across as a backup.
+
+**One risk of staying:** iOS decides what to clear when storage runs low.
+Home-screen apps are
+[more likely to be kept](https://webkit.org/?p=14403), and the app asks for
+that, but it isn't a promise. Backups cover it now, and a server's copy would
+later.
