@@ -324,9 +324,20 @@ From the list after Phase 6. Built:
 
 **Done when:** a real restart after a program change, and a week lined up with a partner.
 
+## The audit list
+
+Everything still open in [AUDIT.md](AUDIT.md), done together.
+
+- **Training rules:** a 5/3/1 lift is judged on every + set of its cycle, with a warning and "Raise it anyway"; two bad cycles offer a reset. Steps per cycle can be changed. Skipped sets don't count as coming up.
+- **History:** any set of any past workout can be fixed or deleted, and old workouts keep their day's name.
+- **Settings:** the garage's equipment, rest times and warm-ups.
+- **Screens:** Progress in three tabs with small charts, a shorter accessory picker, program editor and ratings list, finished days folded on the week page.
+- **Under the hood:** all reads are in `src/db/`, one set of styles, and a test that every screen's data keeps up with changes.
+
+**Done when:** a Start Week after a real 5/3/1 cycle, one past set corrected, and the garage's equipment looked over.
+
 ## Later
 
-- plate calculator (the plate inventory is already stored)
 - combined group view (sets ordered by weight, who's up next)
 - partners logging on their own phones (needs a sync backend): planned in [SYNC.md](SYNC.md), to go over before scheduling
 - typing in past TMs so the charts don't start empty

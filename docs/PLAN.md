@@ -5,7 +5,7 @@ nSuns 4-day, but nothing about the program is hard-coded: main lifts, days,
 set schemes and accessories can all be edited, and one phone logs everyone
 training that day.
 
-- App: https://slowney.github.io/Wigwam531/ (once Phase 0 ships)
+- App: https://slowney.github.io/Wigwam531/
 - Code: https://github.com/slowney/Wigwam531
 - Build order: [PHASES.md](PHASES.md)
 
@@ -29,7 +29,7 @@ training that day.
 - **Units:** pounds for everyone. Weights round to 5 lb.
 - **Accessories:** flex slots by default with no pinning, sorted by star rating, quick to add new ones. Dumbbell work is favored. Upright rows, bench dips and behind-the-neck press/pulldown are hidden.
 - **In v1:** rest timer, warm-up sets, injury swaps, PR board with estimated 1RM (e1RM), bodyweight log, deload and TM-test weeks, set notes and RPE.
-- **Not in v1:** plate calculator, combined group view (sets ordered by weight) and multi-device sync. The data model leaves room for all three.
+- **Not in v1:** combined group view (sets ordered by weight) and multi-device sync. The data model leaves room for both.
 - **History:** the nSuns app has no export, so history starts fresh. You type in your current TMs once at setup.
 
 ## The garage
@@ -42,7 +42,7 @@ Settings.
 | Bars | 45 lb barbell, trap bar, EZ bar |
 | Plates | one pair each of 45, 35, 25, 15, 10, 5 and 2.5. That's a 320 lb maximum on the barbell; the app warns when a prescribed weight is more than that |
 | Rack | Major Fitness F22: J-hooks, safety arms, multi-grip pull-up bar, dip bars, 360° landmine |
-| Cables | dual height-adjustable pulleys at a 2:1 ratio. Weights are logged as the number on the stack (10 lb steps). Lat bar, straight bar, stirrup handles, T-bar handle |
+| Cables | dual height-adjustable pulleys at a 2:1 ratio. Weights are logged as the number on the stack (5 lb steps). Lat bar, straight bar, stirrup handles, T-bar handle |
 | Bench | adjustable (flat / incline) |
 | Dumbbells | 5–55 lb in 5 lb steps |
 | Other | adjustable kettlebell (5–40 lb), band set, ab wheel, ab mat. Trap bar 45 lb, EZ bar 20 lb |
@@ -142,8 +142,11 @@ scheme runs 5s, 3s and 5/3/1 weeks, each ending on a 1+ set; BBS adds
 10 × 5 at that week's first-set percentage, and BBB 5 × 10 at 50%. A
 person's place in the wave is their normal weeks since the last deload or
 TM test. A TM run by the 5/3/1 scheme moves once a cycle (+5 upper body,
-+10 lower) if every 1+ set in the 5/3/1 week made its reps, and holds
-otherwise. Waves are ordinary schemes, so they mix with nSuns days.
++10 lower, changeable per person and lift) if every 5+, 3+ and 1+ set in the
+cycle made its reps. If one fell short, Start Week names it and holds the TM,
+with a button to raise it anyway. Two cycles running that fell short offer a
+10% lower TM and count as a stall when a deload is weighed up. Waves are
+ordinary schemes, so they mix with nSuns days.
 
 **BBB variations.** Wendler's BBB runs the 5 x 10 on the same lift, but lets
 it be swapped for a similar one. Each BBB/BBS supplemental slot comes with
@@ -384,9 +387,10 @@ failed set (no reps) doesn't count toward the working weight.
 ## Progress tracking
 
 - **Main lifts:** e1RM per week (best set, Epley formula, 10 reps or fewer; weekly so a lift done heavy one day and as a T2 another doesn't zigzag), the TM as a step line, PR markers, and a range picker (3M / 6M / 1Y / all).
-- **Any exercise:** top set, e1RM, weekly tonnage, a history list, and a rep-max table (best weight at 1–10 reps).
+- **Any exercise:** top set, e1RM, weight moved per week (reps, for work with no weight), a history list whose rows open the workout, and a rep-max table (best weight at 1–10 reps).
 - **PRs:** a badge appears as you log a rep PR at a given weight, a new e1RM PR, or your heaviest weight yet, but only on a set that beat its prescription (past the minimum on a + set, past the top of a range). The program sets records by itself otherwise: a rising TM makes the top sets the heaviest yet every week, and a 90%×3 backoff estimates above the 95%×1 before it. Sets are compared against earlier sessions only; an nSuns pyramid climbs within a session. Each profile has a PR board.
-- **Muscle volume:** sets per muscle this week against target, plus the last 8 weeks.
+- **Weight moved** counts what was lifted: both dumbbells of a pair, and the share of bodyweight a pull-up, dip or push-up takes. Timed holds don't count. With no bodyweight logged, only the added weight does.
+- **Muscle volume:** sets per muscle this week against target, plus the last 8 weeks. Skipped sets don't count as coming up.
 - **Bodyweight:** a log and a chart.
 - **Advanced (toggle per profile):** each lift ÷ bodyweight, SBD total, and DOTS (needs sex and bodyweight).
 - **Goals:** a target e1RM per lift the program drives, set on the profile. Each shows where it stands (best e1RM of the last six weeks, or the TM's implied max with nothing logged lately), a bar toward the target, and two estimates:
@@ -397,10 +401,10 @@ failed set (no reps) doesn't count toward the working weight.
 ## Screens
 
 - **Home:** a card per profile showing their week number, next day, a Start Week button when the week is done, and a backup reminder. A big **Start workout** button.
-- **Start workout:** pick participants (the last group is preselected) and the gym. Each person's day defaults to their next one.
+- **Start workout:** pick participants (the last group is preselected). Each person's day defaults to their next one.
 - **Session:**
   - **Header:** a tab per person showing their progress and their own rest countdown. "Rotate" moves to the next lifter after each logged set.
-  - **Rest:** visual only: 3:00 after 1–3 rep sets at 80% of TM or more, 2:00 after other main-lift sets, 1:30 after accessories.
+  - **Rest:** visual only: 3:00 after 1–3 rep sets at 80% of TM or more, 2:00 after other main-lift sets, 1:30 after accessories. Changeable in Settings.
   - **Logging:** tap ✓ to log a set as prescribed, or "Missed" to pick the reps you got, down to 0. Rep ranges get a button per rep count. AMRAP sets get a big rep picker. Tapping the set itself opens the editor for weight, reps, RPE and a note.
   - **Last time's note:** a note left on an exercise last time shows on it this time.
   - **Nudging a weight:** rep-range sets have − / + beside the weight, one gym-aware step (the next dumbbell, the next pin, 5 lb on a bar), for grabbing a different weight before the next set.
@@ -413,7 +417,7 @@ failed set (no reps) doesn't count toward the working weight.
   - **Per set:** swap, notes and RPE.
   - **Accessories:** slots with the picker, plus Fill all.
   - **Exercises fold.** Tap a header to fold an exercise to one line. Finished ones fold themselves unless opened by hand, and the choice is saved with the workout.
-  - **Finish:** a summary with PRs, next week's bumps, a 1–5 "How was it?" rating per person, and (in Phase 4) ratings for any new exercises.
+  - **Finish:** a summary with PRs, next week's bumps (or what a 5/3/1 lift's + set means for the cycle), "See or fix the sets", a 1–5 "How was it?" rating per person, and (in Phase 4) ratings for any new exercises.
 - **Day names** carry their main lifts everywhere: "Day 2: Squat/Sumo".
 - **Start Week:** per profile, a recap of the week (PRs, weight moved, muscles on target, e1RMs), the last 1+ results, suggested bumps (editable), stall warnings and the week type, with a deload or TM test preselected when one is due. Several profiles can be started at once.
 - **Week:** all of a profile's days with weights and done/skipped status.
@@ -424,10 +428,10 @@ failed set (no reps) doesn't count toward the working weight.
   - **When changes apply:** straight away, to the days still to do this week. History keeps what was prescribed. An edit that would pull a day or a lift out from under today's workout waits until it's finished.
   - **Followers** see the leader's program with their own changes on top: "Change for me" on any lift, "Use Lead's again", or unfollow to take a copy of their own.
   - **Whole program:** switch to a preset, one of My programs, a copy of someone's, someone to follow, or empty days to build from scratch. Save the current one to My programs. Followers come along when their leader switches; their per-lift changes don't.
-- **TM increases:** per profile and lift, how much the TM goes up for 0–1 / 2–3 / 4–5 / 6+ reps on the ★ set.
-- **Progress:** a Compare mode puts up to three people's main lifts on shared charts, with their best e1RMs side by side (and against bodyweight). Otherwise per profile: main-lift charts, the PR board, sets per muscle against target, bodyweight, advanced metrics, and every finished workout, newest first, each opening its summary.
+- **TM increases:** per profile and lift, how much the TM goes up for 0–1 / 2–3 / 4–5 / 6+ reps on the ★ set, or for a finished cycle on a 5/3/1 lift.
+- **Progress:** a Compare mode puts up to three people's main lifts on shared charts, with their best e1RMs side by side (and against bodyweight). One person shows a small chart per main lift (tap for the full one), the PR board, sets per muscle against target, bodyweight and advanced metrics. Workouts lists every finished one, newest first, each opening its summary.
 - **Profile:** TMs, bodyweight, ratings, muscle targets, injuries, who they follow, and the advanced-metrics toggle.
-- **Settings:** gyms and equipment, the library (exercises, set schemes, My programs), rest timer and warm-up defaults, backup and restore. Exercises and schemes made in the app can be changed or deleted while nothing uses them; built-in ones can be looked at, and schemes copied.
+- **Settings:** the garage's equipment (plates, dumbbells, kettlebell, cable steps, what's there), rest times and warm-ups (shared by everyone on the phone), the library (exercises, set schemes, My programs), backup and restore. Other gyms come later. Exercises and schemes made in the app can be changed or deleted while nothing uses them; built-in ones can be looked at, and schemes copied.
 
 Session screen sketch (TM 225 bench):
 
@@ -496,7 +500,7 @@ fantasy bot.
 | trainingMaxes | profileId, exerciseId, lb, date, reason |
 | weeks | profileId, number, type, per-day status, when it was completed and ended |
 | sessions | date, gymId, participants, notes |
-| entries | sessionId, profileId, weekId, day, status, today's swaps and accessories, rest countdown, folded exercises, notes, workout rating |
+| entries | sessionId, profileId, weekId, day, the day's name as it was, status, today's swaps and accessories, rest countdown, folded exercises, notes, workout rating |
 | sets | entryId, profileId, exerciseId, role, prescribed and actual weight/reps, AMRAP, warm-up, RPE, note, time |
 | ratings | profileId, exerciseId, stars or hidden |
 | restrictions | profileId, muscles/patterns/tags, note, until |
@@ -510,7 +514,7 @@ volume are calculated when read instead of being stored.
 ### Data safety
 
 - **Saved immediately:** every logged set is written as soon as you log it. Killing the app, reloading or updating mid-workout resumes exactly where you were.
-- **Fixing mistakes:** undo the last set, or edit any past session. A finished workout can be reopened (everything logged kept) or deleted (its sets go, and its days go back to to-do). Neither undoes a TM change Start Week has already made.
+- **Fixing mistakes:** undo the last set, or correct or delete any set of any past workout from its summary. PRs, charts and estimates follow, since they're worked out when shown. A finished workout can be reopened (everything logged kept) or deleted (its sets go, and its days go back to to-do). Neither undoes a TM change Start Week has already made.
 - **Backup:** Export sends a JSON file through the share sheet to Files or iCloud Drive, and Import restores it.
   - **When a week finishes:** a backup is offered on that workout's summary, after End Week, and on Home. "Not now" holds it until the next week finishes.
   - **Overdue:** Home also reminds you if there has never been a backup or the last one is more than a week old, until one is saved.
@@ -525,13 +529,12 @@ volume are calculated when read instead of being stored.
 | No signal in the garage | the service worker caches the whole app | fully offline |
 | Storage | separate from Safari; deleted if the home-screen icon is deleted | backups and a reminder |
 | Rest timer | no background timers or local notifications without a push server | keeps the screen awake during a session; flashes when rest is up (visual only, no sound); shows the clock time the rest ends |
-| Vibration | not supported | visual and sound cues |
+| Vibration | not supported | visual cues only |
 | Updates | a new version loads on next launch | never forced mid-session, and the in-progress session survives anyway |
 
 ## Not in v1
 
 - accounts and sync, or partners logging on their own phones
-- plate calculator
 - combined group view
 - Apple Health (not available to web apps)
 - kg

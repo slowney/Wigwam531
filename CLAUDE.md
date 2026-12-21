@@ -27,7 +27,7 @@ writing code.
 - Planning a day ahead (Plan on Home and the week page) is built and checked in the preview, waiting on real use.
 - 1RM days (a T1 / main lift swapped for a build-up to singles, for one day) and the stricter TM test pass mark (5 reps) are built and checked in the preview, waiting on real use.
 - Extra days (a workout on top of the program, with saved days to reuse) and the shorter 1RM build-up are built and checked in the preview, waiting on real use.
-- A full audit is in `docs/AUDIT.md`, with numbered gaps. The safety ones (double taps, the crash screen, notes saved while typing) are fixed and checked in the preview.
+- A full audit is in `docs/AUDIT.md`. Every gap in it is fixed and checked in the preview, except more than one gym, which the user put off. The last batch (5/3/1 cycles judged on every + set, fixing past sets, garage equipment, rest and warm-up settings, the shorter screens) is waiting on real use.
 - The workout screen rework (next set kept in place, plates per side, who's next, one ⋯ menu per exercise, Undo on the set, faster logging), day names on Home, and clearing old double-tap copies in Settings are built and checked in the preview, waiting on real use.
 - **Demo data:** in the dev build only, Progress has "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
@@ -44,7 +44,13 @@ applies" is the main thing it fixes.
 inside logic; pass the time in. That's what lets the engine be tested in
 Node. If the engine needs data, the caller passes it in.
 
-**`src/db/` is the only code that touches IndexedDB.**
+**`src/db/` is the only code that touches IndexedDB.** Screens never import
+`db` or read tables: each has a loader (`overview.ts` for Home, Start and the
+week pages, `progress.ts`, `history.ts`, `workout.ts`, `profiles.ts`), and reads
+it with `useLive` from `src/ui/hooks.ts`, never `useLiveQuery`. Dexie only keeps
+track of a query across awaits when it's handed an `async` function; without
+that a screen silently stops updating. A new loader gets a line in
+`tests/live.test.ts`.
 
 **Never lose a logged set.** Write every set to IndexedDB the moment it's
 logged. Nothing about an in-progress workout lives only in React state. A
@@ -118,7 +124,10 @@ lifting numbers as fixtures; use made-up ones otherwise.
 ## Domain notes
 
 - **TMs.** A TM is 90% of a 1RM. nSuns T2 lifts take their percentages from a *different* lift's TM: incline uses bench, sumo uses deadlift, front squat uses squat. A slot's TM source handles this.
-- **Progression** comes from the 95% 1+ set, never the last AMRAP set.
+- **Progression** comes from the 95% 1+ set, never the last AMRAP set. `tmDrivers` lists which lifts move which TMs. A 5/3/1 lift is judged on every + set of its cycle (`cycleResults`): a miss holds the TM until the user raises it, and two missed cycles are a stall.
+- **Weight moved** is always `tonnage(sets, loadOf(...))`: both dumbbells of a pair, and a share of bodyweight (`oneDumbbell` and `bodyShare` on the exercise say which).
+- **Day names in history** come from `EntryRow.label`, saved when a workout finishes, so a program change never renames the past. Older entries are named from their sets (`src/db/history.ts`).
+- **Rest times, warm-ups and equipment** are shared by everyone on the phone: `src/db/defaults.ts` and `src/db/gyms.ts`. Pass them in; nothing reads the constants in `src/engine/defaults.ts` directly. `Gym.edited` stops a launch-time correction from undoing the user's own change.
 - **Weeks.** Each profile has its own week, and days aren't tied to the calendar. A skipped lift keeps its TM.
 - **Day focus.** Accessory suggestions lean toward a day's muscles (`dayFocus` in `src/engine/program.ts`): from the first main lift unless set by hand. It orders, never hides.
 - **Supersets** live on the workout entry as lists of accessory pick ids. `setOrder` / `nextSet` go round by round, and `backToBack` decides when there's no rest. Groups store them by item position.

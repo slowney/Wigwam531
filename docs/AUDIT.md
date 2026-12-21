@@ -5,8 +5,8 @@ A check of the whole app against what [PLAN.md](PLAN.md) and
 missing, and how the code is laid out. The gaps are numbered so they can be
 picked from.
 
-**Fixed so far:** 1, 2 and 9 (safety), 3 (logging speed) with layout items 1
-to 3, and U1 to U5 and U10 on the screens.
+**All of it is done:** gaps 1 to 21, layout items 1 to 6, and U1 to U14. The
+one part left for later on purpose is more than one gym (10).
 
 **How it was checked:** all of the engine and database code and nearly all
 the screens were read, suspected bugs were run as throwaway tests or clicked
@@ -76,32 +76,38 @@ particular order.
 
 ### Medium
 
-**4. A set from a past week can't be corrected.** *Read.*
+**4. A set from a past week can't be corrected.** *Read. Fixed.*
 PLAN.md says any past session can be edited. In practice a workout can be
 reopened only until the next week starts; after that the only choice is
 deleting all of it. A 500 typed for a 50 stays as a PR and bends the charts
 and goals for good.
+*Fixed:* a past workout's summary has "See or fix the sets". Any set can be
+changed or deleted, and PRs, charts and goals follow. Sets can't be added, and
+a TM that Start Week already set stays as it is.
 
-**5. A 5/3/1 lift that keeps failing is never offered a lower TM.** *Seen.*
+**5. A 5/3/1 lift that keeps failing is never offered a lower TM.** *Seen. Fixed.*
 Three cycles in a row at 0 reps: the TM held each time and nothing was
 suggested. nSuns lifts get a 10% reset after two bad weeks, and two stalled
 lifts bring up a deload. Neither rule sees 5/3/1 lifts. The TM test is the
 only thing that would catch it.
+*Fixed:* two cycles running that fell short offer a TM 10% lower, and count as
+a stall for the deload suggestion.
 
-**6. "Every 1+ set made" isn't what's checked.** *Seen.*
+**6. "Every 1+ set made" isn't what's checked.** *Seen. Fixed.*
 One rep on both the 5+ and 3+ weeks still ended in "5/3/1 cycle done, every
 1+ set made: +5". Only the last week's sets are looked at. PLAN.md says
 that's the rule.
-*Decided:* the TM can still go up, but Start Week warns which 1+ sets were
-missed and asks before raising it.
+*Fixed:* the whole cycle is checked. If a 5+, 3+ or 1+ set fell short, Start
+Week says which and holds the TM, with "Raise it anyway" beside it.
 
-**7. Old workouts lose their names after a program switch.** *Seen.*
+**7. Old workouts lose their names after a program switch.** *Seen. Fixed.*
 Labels come from the current program, so after switching, past workouts read
 "a day no longer in the program". Renaming a day renames its past too. The
 sets themselves are fine.
-*Fix:* name them from what was logged ("Bench/OHP").
+*Fixed:* a workout keeps its day's name from when it was finished. Older ones
+are named from what was logged.
 
-**8. Skipped sets still count as coming up.** *Seen.*
+**8. Skipped sets still count as coming up.** *Seen. Fixed.*
 With six of nine bench sets skipped, the week's projection still counted all
 nine, so accessory suggestions think chest is covered.
 
@@ -110,18 +116,22 @@ If iOS closes the app mid-note, the note is gone. That breaks the rule that
 nothing about a workout lives only on screen.
 *Fixed:* it saves half a second after each pause in typing, and on leaving.
 
-**10. One gym, and it can't be changed.** *Read.*
+**10. One gym, and it can't be changed.** *Read. Fixed for the garage.*
 PLAN.md promises editable equipment, more gyms, and picking the gym at Start
 workout. Settings only shows the Home gym. Every new plate or dumbbell needs
 a code change.
-*Decided:* editing the garage's equipment is enough for now. Other gyms come
-later.
+*Fixed:* Settings has the garage's plates, dumbbells, kettlebell, cable steps
+and kit. Other gyms come later, by choice.
 
-**11. Swapping a lift ignores restrictions.** *Read.*
+**11. Swapping a lift ignores restrictions.** *Read. Fixed.*
 A restricted main lift gets a warning and a Swap button, but the list that
 opens includes other lifts the same restriction covers, unmarked.
+*Fixed:* they're in a group of their own at the bottom, "Covered by your
+restriction". Lifts the garage can't do are grouped the same way.
 
 ### Low
+
+All fixed.
 
 | # | Gap | |
 |---|---|---|
@@ -136,11 +146,18 @@ opens includes other lifts the same restriction covers, unmarked.
 | 20 | Switching programs leaves plans for the old days behind, hidden until the next Start Week | Seen |
 | 21 | Stale words: PLAN.md still says "once Phase 0 ships", 10 lb cable steps and "sound cues"; a code comment says 3–5 reps passes a TM test (it's 5) | Read |
 
+**Also found, checking the finished work.** After reads moved into `src/db/`,
+the workout screen stopped noticing new sets: they were saved, but the screen
+still asked for them. The database library only follows what a query reads if
+the function it's given is marked `async`. Every screen now goes through one
+hook that guarantees it, and a test changes something behind each screen's
+data and checks that it's loaded again. This never went live.
+
 ## Every feature
 
 **OK** means the code was read, it does what PLAN.md says, and tests cover
-its rules. Numbers point at the gaps above. Things only the iPhone can show
-are listed at the end.
+its rules. Numbers are the gaps above, all fixed since. Things only the
+iPhone can show are listed at the end.
 
 | Area | Feature | State |
 |---|---|---|
@@ -158,8 +175,8 @@ are listed at the end.
 | | TM test, 1RM days | OK |
 | | Plan ahead, extra days, saved days | OK |
 | **Progression** | nSuns weekly increases, editable per lift; stalls and resets | OK |
-| | 5/3/1 cycle increases | Partly: 5, 6, 14 |
-| | Deload and TM-test suggestions | Partly: 5 |
+| | 5/3/1 cycle increases | OK, 5, 6, 14 |
+| | Deload and TM-test suggestions | OK, 5 |
 | | Double progression on rep ranges | OK |
 | **Workout** | Logging, misses, rep buttons, weight nudges, RPE, set notes | OK, 1 |
 | | Every set saved at once; resumes after a restart | OK, 2, 9 |
@@ -171,7 +188,7 @@ are listed at the end.
 | | Restrictions | OK, 11 |
 | **Progress** | Charts, PR board, volume, bodyweight, DOTS, compare, goals | OK, 18, 19 |
 | **Phone** | Offline, updates wait for a tap, backup and restore, reminders | OK, 2 |
-| | Gyms and equipment | Missing: 10 |
+| | Gyms and equipment | OK for the garage, 10 |
 
 **Waiting on the phone, not checked here:** the tab bar after resuming, the
 set editor's fit, the share sheet, staying awake, tap speed, and real use of
@@ -184,39 +201,33 @@ clock in it. No screen writes to the database directly. Plans are
 calculated everywhere, and nothing prescribed is stored early. The app is
 190 kB to download.
 
-**What should change:**
+**What was changed** (all done):
 
-1. *Done.* **Split `Session.tsx` (1,900 lines)** into loading, the set and lift
+1. **Split `Session.tsx` (1,900 lines)** into loading, the set and lift
    cards, the sheets, and the screen. It's the riskiest file to edit, and
    the one live workouts would touch most.
-2. *Done.* **Build the plan in one place.** The workout screen, the week page and
+2. **Build the plan in one place.** The workout screen, the week page and
    the test helper each assemble the same dozen inputs by hand. Missing one
    shows different weights on different screens.
-3. *Done.* **Split `sessions.ts` (857 lines)** into starting and finishing, logging,
+3. **Split `sessions.ts` (857 lines)** into starting and finishing, logging,
    accessories, and planned or extra days.
 4. **Move reads into `src/db/`.** Screens read tables directly in about 70
    places across 22 files. It works today, but sync needs one place to
-   decide what's visible.
+   decide what's visible. *Now:* none do. Each screen has a loader.
 5. **Fold the redesign into `styles.css` (2,252 lines).** The new look sits
-   on top of the old rules, so some things are styled twice.
+   on top of the old rules, so some things are styled twice. *Now:* one
+   rule each.
 6. **Small tidying:** helpers copied between screens (`nameOf` five times,
    `primaryMuscle` three), two near-identical lift lists in the engine, five
    functions only tests or nothing use (`nextDay`, `loadFocuses`,
    `saveProgram`, `saveOverrides`, `removeAccessoryGroup`), and two unused
    styles.
 
-## Suggested order
+## What's next
 
-1. ~~**Safety:** 1, 2 and 9.~~ Done.
-2. ~~**Speed and structure together:** 3, with splits 1 to 3 above.~~ Done,
-   with U1 to U5 and U10.
-3. **Training logic:** 5, 6, 8, 11, 12, 15, 16, 17.
-4. **History:** 4 and 7.
-5. **Settings:** 10, 13 and 14, as far as they're wanted.
-6. **The rest:** 18 to 21 and the small tidying.
-
-Steps 1 and 2 are also the first groundwork for other phones joining in
-([SYNC.md](SYNC.md)).
+Nothing on this list. Real use will bring the next one, and
+[SYNC.md](SYNC.md) has the plan for other phones joining in, which this work
+was also the groundwork for.
 
 ## The screens
 
@@ -249,7 +260,7 @@ same.
 
 ### Worth doing
 
-U4, U5 and U10 are done.
+All done.
 
 | # | Now | Better |
 |---|---|---|
@@ -263,6 +274,8 @@ U4, U5 and U10 are done.
 
 ### Small
 
+All done.
+
 - **U11.** The week page keeps finished days at full size, and starts with
   Line up, which is rarely needed.
 - **U12.** "±0%" shows in green as if it were a gain. Lines on the PR board
@@ -271,8 +284,6 @@ U4, U5 and U10 are done.
   tall. The profile colour dots are 40 px.
 - **U14.** The profile page mixes daily things (TMs, bodyweight) with set-once
   things (restrictions, muscle targets).
-
-**Order:** U1 to U5 and U10 are done. U6 to U9 next, then the small ones.
 
 ## Languages and platform
 
