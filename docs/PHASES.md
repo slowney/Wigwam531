@@ -350,7 +350,7 @@ Several profiles on one phone are gone, ahead of groups where everyone uses thei
 ## The ten approved ideas
 
 Picked from a brainstorm in December 2026. Built in three parts, each pushed
-on its own.
+on its own. All three are built and checked in the preview.
 
 **1. The workout screen**
 

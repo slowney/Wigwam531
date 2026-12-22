@@ -6,6 +6,7 @@ import { loadCustomExercises } from '../db/library.ts'
 import { loadCustomSchemes } from '../db/schemes.ts'
 import { loadOwner, type Owner } from '../db/owner.ts'
 import { activeSession } from '../db/sessions.ts'
+import { CycleReview } from './screens/CycleReview.tsx'
 import { ExerciseDetail } from './screens/ExerciseDetail.tsx'
 import { ExerciseRatings } from './screens/ExerciseRatings.tsx'
 import { Garage } from './screens/Garage.tsx'
@@ -110,6 +111,7 @@ export function App() {
                 <Route path="/workout" element={<StartWorkout />} />
                 <Route path="/start-week" element={<StartWeek />} />
                 <Route path="/progress" element={<Progress />} />
+                <Route path="/review" element={<CycleReview />} />
                 <Route path="/progress/:exerciseId" element={<ExerciseDetail />} />
                 <Route path="/profile" element={<ProfileDetail />} />
                 <Route path="/profile/edit" element={<ProfileEdit />} />

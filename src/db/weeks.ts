@@ -1,11 +1,12 @@
-import { findExercise } from '../data/exercises.ts'
+import { findExercise, shortName } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { loadOf, weekRecap, type WeekRecap } from '../engine/metrics.ts'
 import { deloadDayOptions, isFiveThreeOne, weekProgram, type DeloadChoice, type DeloadStyle } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
+import { fatigueReason, fatigueSigns } from '../engine/fatigue.ts'
 import { maxResults } from '../engine/maxout.ts'
 import { cycleWeeks, waveIndex, type WeekType } from '../engine/plan.ts'
-import { requiredTms, type Program, type ProgramDay } from '../engine/program.ts'
+import { progressedTms, requiredTms, type Program, type ProgramDay } from '../engine/program.ts'
 import {
   cycleResults,
   proposeTmChanges,
@@ -203,7 +204,21 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
     mainLifts: requiredTms(program, findScheme),
     load: loadOf(await db.bodyweights.where('profileId').equals(profileId).toArray(), findExercise),
   })
-  return { week, proposals, recap, suggestion: suggestWeekType(weeks, stalledLifts(proposals)) }
+  const stalled = stalledLifts(proposals)
+  const signs = fatigueSigns({
+    weeks,
+    sets,
+    ratings: await loadWorkoutRatings(profileId, db),
+    lifts: progressedTms(program, findScheme),
+    stalled,
+  })
+  return { week, proposals, recap, suggestion: suggestWeekType(weeks, stalled, fatigueReason(signs, shortName)) }
+}
+
+/** How each finished workout was rated, by the week it was in. */
+export async function loadWorkoutRatings(profileId: string, db: WigwamDb = defaultDb): Promise<Array<{ weekId: string; rating: number }>> {
+  const entries = await db.entries.where('profileId').equals(profileId).toArray()
+  return entries.flatMap((e) => (e.status === 'done' && e.rating !== undefined ? [{ weekId: e.weekId, rating: e.rating }] : []))
 }
 
 export interface WeekStart {

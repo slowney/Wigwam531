@@ -1,5 +1,6 @@
 import { exerciseName, findExercise, shortName } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
+import { dayKey } from '../engine/calendar.ts'
 import { findDay } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
 import { ghostFor, race, type Race } from '../engine/ghost.ts'
@@ -7,11 +8,13 @@ import { loadOf, type LoadOf } from '../engine/metrics.ts'
 import { cycleWeeks } from '../engine/plan.ts'
 import { dayLabel, type Program } from '../engine/program.ts'
 import { cycleResults, type CycleState } from '../engine/progression.ts'
-import { deloadWeekIds } from '../engine/session.ts'
+import type { Milestone } from '../engine/milestones.ts'
+import { deloadWeekIds, prChecks, prKind } from '../engine/session.ts'
 import type { Rating } from '../engine/types.ts'
 import { liveWeeks } from '../engine/week.ts'
-import { db as defaultDb, type EntryRow, type ProfileRow, type SessionRow, type SetRow, type WeekRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, type ConditioningRow, type EntryRow, type ProfileRow, type SessionRow, type SetRow, type WeekRow, type WigwamDb } from './db.ts'
 import { loadRatings } from './library.ts'
+import { loadMilestones } from './milestones.ts'
 import { loadProgram } from './profiles.ts'
 import { programFor } from './weeks.ts'
 
@@ -70,6 +73,8 @@ export interface PastPerson {
   load: LoadOf
   /** This workout's main lifts against the same week of last cycle, or last time without one. */
   race?: Race & { cycle: boolean }
+  /** Round numbers this workout reached. */
+  milestones: Milestone[]
 }
 
 /** One finished workout, person by person. */
@@ -127,6 +132,7 @@ export async function loadPastWorkout(
           : {},
       load: loadOf(await db.bodyweights.where('profileId').equals(profileId).toArray(), findExercise),
       ...(raced ? { race: { ...raced, cycle: ghost.cycle } } : {}),
+      milestones: (await loadMilestones(profileId, db, session.startedAt, history)).reached.filter((m) => m.sessionId === sessionId),
     })
   }
   return { session, people }
@@ -157,6 +163,49 @@ export async function loadPastWorkouts(
     rows.push({ session, day: workoutName(entry, program, lifts), empty: entry.status === 'empty' })
   }
   return { rows, total: sessions.length }
+}
+
+export interface CalendarEntry {
+  workouts: Array<{ sessionId: string; name: string; at: number; sets: number; prs: number }>
+  conditioning: ConditioningRow[]
+}
+
+/** Every day something was done, by date ("2026-12-21"), and when the first one was. */
+export async function loadCalendar(
+  profileId: string,
+  db: WigwamDb = defaultDb,
+): Promise<{ days: Record<string, CalendarEntry>; firstAt?: number }> {
+  const days: Record<string, CalendarEntry> = {}
+  const on = (at: number) => (days[dayKey(at)] ??= { workouts: [], conditioning: [] })
+  const program = await loadProgram(profileId, db)
+  const weeks = await db.weeks.where('profileId').equals(profileId).toArray()
+  const all = await db.sets.where('profileId').equals(profileId).toArray()
+  const checks = prChecks(all, deloadWeekIds(weeks))
+  const byEntry = new Map<string, SetRow[]>()
+  for (const s of all) byEntry.set(s.entryId, [...(byEntry.get(s.entryId) ?? []), s])
+
+  const entries = await db.entries.where('profileId').equals(profileId).filter((e) => e.status === 'done').toArray()
+  const sessions = await db.sessions.bulkGet(entries.map((e) => e.sessionId))
+  for (const [i, entry] of entries.entries()) {
+    const session = sessions[i]
+    if (!session) continue
+    const sets = (byEntry.get(entry.id) ?? []).filter((s) => !s.warmup)
+    on(session.startedAt).workouts.push({
+      sessionId: session.id,
+      name: workoutName(entry, program, entry.label ? [] : mainLiftsOf(sets)),
+      at: session.startedAt,
+      sets: sets.length,
+      prs: sets.filter((s) => prKind(checks.get(s.id)) !== undefined).length,
+    })
+  }
+  for (const row of await db.conditioning.where('profileId').equals(profileId).toArray()) on(row.at).conditioning.push(row)
+
+  const times = Object.values(days).flatMap((d) => [...d.workouts, ...d.conditioning].map((x) => x.at))
+  for (const d of Object.values(days)) {
+    d.workouts.sort((a, b) => a.at - b.at)
+    d.conditioning.sort((a, b) => a.at - b.at)
+  }
+  return { days, ...(times.length ? { firstAt: Math.min(...times) } : {}) }
 }
 
 /** One workout's sets, exercise by exercise in the order they were done, to look over or put right. */

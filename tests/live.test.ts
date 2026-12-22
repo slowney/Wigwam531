@@ -5,13 +5,16 @@ import { live, setSetting, type WigwamDb } from '../src/db/db.ts'
 import { loadConditioning, saveConditioning } from '../src/db/conditioning.ts'
 import { loadDefaults, saveRestTimes } from '../src/db/defaults.ts'
 import { loadGoals } from '../src/db/goals.ts'
-import { loadPastWorkout, loadPastWorkouts } from '../src/db/history.ts'
+import { loadCalendar, loadPastWorkout, loadPastWorkouts } from '../src/db/history.ts'
+import { loadMilestones } from '../src/db/milestones.ts'
 import { exerciseUse } from '../src/db/library.ts'
 import { findRepeats } from '../src/db/logging.ts'
 import { loadHome, loadStart, loadWeekPage, loadWeekToStart } from '../src/db/overview.ts'
 import { exportPerson, loadOthers, loadOwner, markHandedOver } from '../src/db/owner.ts'
 import { loadProgram } from '../src/db/profiles.ts'
 import { loadLift, loadTraining } from '../src/db/progress.ts'
+import { loadReview, loadReviewBlocks } from '../src/db/review.ts'
+import { exportSets } from '../src/db/spreadsheet.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { loadWorkout } from '../src/db/workout.ts'
 import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
@@ -48,6 +51,12 @@ describe('what the screens load', () => {
     ['an exercise', (db, { lead }) => loadLift(lead, 'squat', db), aSet],
     ['a finished workout', (db, { past }) => loadPastWorkout(past, db), rated],
     ['the list of workouts', (db, { lead }) => loadPastWorkouts(lead, 5, db), relabelled],
+    ['the calendar', (db, { lead }) => loadCalendar(lead, db), relabelled],
+    ['the calendar, by conditioning', (db, { lead }) => loadCalendar(lead, db), walked],
+    ['milestones', (db, { lead }) => loadMilestones(lead, db), aSet],
+    ['the review', (db, { lead }) => loadReview(lead, 0, db), skipped],
+    ['what there is to review', (db, { lead }) => loadReviewBlocks(lead, db), skipped],
+    ['the spreadsheet', (db, { lead }) => exportSets(lead, db), aSet],
     ['whose phone it is', (db) => loadOwner(db), renamed],
     ['who else is on it', (db) => loadOthers(db), (db, { lead }) => markHandedOver(lead, db, 5)],
     ['a program', (db, { lead }) => loadProgram(lead, db), switched],

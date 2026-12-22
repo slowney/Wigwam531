@@ -7,6 +7,7 @@ import { loadDefaults } from './defaults.ts'
 import { loadGym } from './gyms.ts'
 import { loadPlans } from './plans.ts'
 import { loadProgram, loadTms } from './profiles.ts'
+import { loadReviewBlocks } from './review.ts'
 import { loadSavedDays } from './savedDays.ts'
 import { activeSession } from './sessions.ts'
 import { canChangeDeload, loadWeekOverview, loadWeekReview, loadWeeks, type WeekOverview, type WeekReview } from './weeks.ts'
@@ -105,6 +106,8 @@ export interface WeekToStart {
   program?: Program
   weeks: WeekRow[]
   conditioning?: Conditioning
+  /** This week was the last of a cycle (or of four), so there's a review to read. */
+  reviewReady: boolean
 }
 
 /** What Start Week looks over: the week that's ending, and the TMs it suggests. */
@@ -117,5 +120,6 @@ export async function loadWeekToStart(profileId: string, db: WigwamDb = defaultD
     program: await loadProgram(profileId, db),
     weeks: await loadWeeks(profileId, db),
     conditioning: await loadConditioning(profileId, db),
+    reviewReady: (await loadReviewBlocks(profileId, db)).at(-1)?.at(-1)?.id === review.week.id,
   }
 }

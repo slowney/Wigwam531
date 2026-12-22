@@ -17,6 +17,7 @@ import type { Rating, Stars } from '../../engine/types.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { ConditioningNudge } from '../components/Conditioning.tsx'
 import { ConfirmButton } from '../components/forms.tsx'
+import { milestoneDetail, milestoneTitle } from '../components/Milestones.tsx'
 import { StarPicker } from '../components/RatingSheet.tsx'
 import { formatDate } from '../format.ts'
 import { Icon } from '../icons.tsx'
@@ -206,6 +207,16 @@ export function SessionSummary() {
                     </p>
                   ) : null
                 })}
+                {person.milestones.length > 0 && (
+                  <ul className="pr-list">
+                    {person.milestones.map((m) => (
+                      <li key={`${m.kind}${m.exerciseId ?? ''}`}>
+                        <span className="badge badge-pr">Milestone</span> {milestoneTitle(m)}
+                        {milestoneDetail(m) ? ` (${milestoneDetail(m)})` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {highlights.length > 0 && (
                   <ul className="pr-list">
                     {highlights.map(({ set, kind }) => (

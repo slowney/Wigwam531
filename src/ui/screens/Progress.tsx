@@ -4,6 +4,7 @@ import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
 import type { ProfileRow, SetRow } from '../../db/db.ts'
 import { loadPastWorkouts } from '../../db/history.ts'
 import { loadTraining, type Training } from '../../db/progress.ts'
+import { loadReviewBlocks } from '../../db/review.ts'
 import {
   bests,
   dots,
@@ -18,8 +19,10 @@ import { MUSCLE_LABELS, MUSCLES, type Muscle, type MuscleTargets } from '../../e
 import { LineChart } from '../charts/LineChart.tsx'
 import { MiniChart } from '../charts/MiniChart.tsx'
 import { TargetBars, WeekColumns } from '../charts/VolumeCharts.tsx'
+import { Calendar } from '../components/Calendar.tsx'
 import { DemoButton } from '../components/DemoButton.tsx'
 import { Segmented } from '../components/forms.tsx'
+import { MilestonesCard } from '../components/Milestones.tsx'
 import { formatDate, signed } from '../format.ts'
 import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
@@ -59,14 +62,19 @@ export function Progress() {
         />
       </div>
       {mode === 'workouts' ? (
-        <Workouts profileId={me.id} />
+        <>
+          <Calendar profileId={me.id} />
+          <Workouts profileId={me.id} />
+        </>
       ) : (
         <>
           <div className="range-picker">
             <Segmented label="Range" value={range} onChange={setRange} options={RANGES} />
           </div>
           <MainLifts training={training} from={rangeStart(range, now)} to={now} />
+          <ReviewLink profileId={me.id} />
           <PrBoard training={training} />
+          <MilestonesCard profileId={me.id} />
           <Volume sets={training.sets} weeks={training.weeks} targets={training.targets} />
           <Bodyweight entries={training.bodyweights} from={rangeStart(range, now)} to={now} />
           {training.profile.advanced && (
@@ -128,6 +136,28 @@ function MainLifts({ training, from, to }: { training: Training; from: number; t
         </span>
       </div>
     </>
+  )
+}
+
+/** The way into the last cycle's review, once there is one. */
+function ReviewLink({ profileId }: { profileId: string }) {
+  const blocks = useLive(() => loadReviewBlocks(profileId), [profileId])
+  const last = blocks?.at(-1)
+  if (!last) return null
+  return (
+    <ul className="list card">
+      <li>
+        <Link to="/review" className="list-row">
+          <span className="grow stack">
+            <strong>How the last weeks went</strong>
+            <span className="muted small">
+              Weeks {last[0]!.number}–{last.at(-1)!.number}: what went up, what stalled, what to change
+            </span>
+          </span>
+          <span className="chev">›</span>
+        </Link>
+      </li>
+    </ul>
   )
 }
 

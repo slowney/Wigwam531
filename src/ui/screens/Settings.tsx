@@ -8,6 +8,7 @@ import { maxLoad } from '../../engine/weights.ts'
 import { BackupSection } from '../BackupSection.tsx'
 import { OthersSection } from '../OthersSection.tsx'
 import { RepeatsSection } from '../RepeatsSection.tsx'
+import { SpreadsheetSection } from '../SpreadsheetSection.tsx'
 import { restText } from '../format.ts'
 import { useLive } from '../hooks.ts'
 
@@ -102,6 +103,7 @@ export function Settings() {
       <BackupSection />
       <OthersSection />
       <RepeatsSection />
+      <SpreadsheetSection />
       <GarageSection />
       <LibrarySection />
       <section className="card">

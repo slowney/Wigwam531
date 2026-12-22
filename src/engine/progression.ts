@@ -220,17 +220,20 @@ export function stalledLifts(proposals: ReadonlyArray<TmProposal>): number {
 
 /**
  * What the next week should be, if not a normal one. Two or more lifts
- * stalling (see `stalledLifts`) calls for a deload. Otherwise, after six normal weeks, a deload or a TM test comes
+ * stalling (see `stalledLifts`) calls for a deload, and so do two or more
+ * signs of fatigue (`fatigueReason`). Otherwise, after six normal weeks, a deload or a TM test comes
  * up, taking turns: a TM test if the last one was a deload, a deload if it
  * was a TM test. `weeks` is every week so far, the ending one included.
  */
 export function suggestWeekType(
   weeks: ReadonlyArray<{ number: number; type: WeekType }>,
   stalled: number,
+  fatigue?: string,
 ): WeekTypeSuggestion | undefined {
   if (stalled >= 2) {
     return { type: 'deload', reason: `${stalled} lifts have stalled.` }
   }
+  if (fatigue) return { type: 'deload', reason: fatigue }
   let normal = 0
   let last: WeekType | undefined
   for (const w of [...weeks].sort((a, b) => b.number - a.number)) {

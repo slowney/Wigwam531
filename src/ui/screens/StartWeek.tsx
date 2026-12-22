@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import type { Conditioning } from '../../db/conditioning.ts'
@@ -177,6 +177,11 @@ function Review({ profileId, item }: { profileId: string; item: WeekToStart }) {
         <section className="card">
           <h2>Week {n}</h2>
           <Recap n={n} recap={review.recap} conditioning={item.conditioning} />
+          {item.reviewReady && (
+            <Link to="/review" className="btn btn-quiet btn-wide review-link">
+              See how these weeks went
+            </Link>
+          )}
         </section>
       )}
 

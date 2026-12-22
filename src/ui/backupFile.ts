@@ -1,6 +1,7 @@
 import { backupFileName, exportBackup, type BackupFile } from '../db/backup.ts'
 import { setSetting, type ProfileRow } from '../db/db.ts'
 import { exportPerson, markHandedOver } from '../db/owner.ts'
+import { exportSets, spreadsheetName } from '../db/spreadsheet.ts'
 import { useLive } from './hooks.ts'
 
 export type SaveResult = 'shared' | 'downloaded' | 'cancelled'
@@ -10,9 +11,9 @@ export type SaveResult = 'shared' | 'downloaded' | 'cancelled'
  * with the tap's "user activation" still live, and any await before
  * navigator.share() would spend it.
  */
-function saveFile(text: string, name: string): Promise<SaveResult> {
-  // JSON first; plain text if this Safari won't share JSON files.
-  for (const type of ['application/json', 'text/plain']) {
+function saveFile(text: string, name: string, mime = 'application/json'): Promise<SaveResult> {
+  // Its own type first; plain text if this Safari won't share files like that.
+  for (const type of [mime, 'text/plain']) {
     const file = new File([text], name, { type })
     if (navigator.canShare?.({ files: [file] })) {
       return navigator.share({ files: [file] }).then(
@@ -25,7 +26,7 @@ function saveFile(text: string, name: string): Promise<SaveResult> {
     }
   }
   // Desktop browsers: a plain download.
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  const url = URL.createObjectURL(new Blob([text], { type: mime }))
   const link = document.createElement('a')
   link.href = url
   link.download = name
@@ -46,6 +47,16 @@ export function useBackupSaver(): Saver {
 /** The same for someone else's training, to open on their own phone. */
 export function usePersonSaver(person: ProfileRow): Saver {
   return saverFor(useLive(() => exportPerson(person.id), [person.id]), person.name, (at) => markHandedOver(person.id, undefined, at))
+}
+
+/** Every set as a CSV. Kept ready like a backup, but it isn't one, so it doesn't count as having backed up. */
+export function useSpreadsheetSaver(profileId: string): Saver & { sets: number } {
+  const prepared = useLive(() => exportSets(profileId), [profileId])
+  return {
+    ready: prepared !== undefined,
+    sets: prepared?.sets ?? 0,
+    save: () => (prepared ? saveFile(prepared.text, spreadsheetName(new Date()), 'text/csv') : Promise.resolve('cancelled')),
+  }
 }
 
 interface Saver {

@@ -19,6 +19,11 @@ export function liveWeeks<W extends { restartedAt?: number }>(weeks: ReadonlyArr
   return weeks.filter((w) => w.restartedAt === undefined)
 }
 
+/** Every day done or skipped, or ended by hand. */
+export function isFinished(week: { endedAt?: number; completedAt?: number }): boolean {
+  return week.endedAt !== undefined || week.completedAt !== undefined
+}
+
 export function statusOf(week: WeekState, dayId: string): DayStatus {
   return week.days[dayId] ?? 'pending'
 }

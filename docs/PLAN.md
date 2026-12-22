@@ -173,6 +173,12 @@ don't count.
 Picked at Start Week instead of a normal week.
 
 - **Deload:** main lifts at 40/50/60% × 5, 2 accessory slots by default, and no progression.
+- **When one is suggested:** two stalled lifts, or two signs of fatigue, or six normal weeks since the last. The signs, each needing three normal weeks behind it:
+  - best e1RMs down two weeks running on two or more main lifts, by 2.5% or more
+  - four or more main-lift sets short of their reps in two weeks
+  - the same lifts at the same percentages feeling a point of RPE harder than in the weeks before
+  - workouts rated 2.5 stars or less over two weeks
+  - one stalled lift
 - **TM test:** main lifts at 70/80/90/100% × 5, as in 5/3/1 Forever. Five reps at 100% passes. Three or four holds the TM, flagged as borderline with the lower TM offered. Under three suggests a TM 10% lower.
 - **5/3/1 programs** (any program with a 5/3/1 wave) get more on these weeks:
   - **No supplemental work** on a deload or TM test: the 5 × 10 sits out, so the lift isn't doubled up.
@@ -411,6 +417,13 @@ failed set (no reps) doesn't count toward the working weight.
   - **At your pace:** how the TM actually moved over the last 12 weeks, stalls and resets included; it needs a month of TM history, and says so when the TM hasn't moved.
   - Both are straight lines and gains slow down, so the card says later dates are likely optimistic. The goal shows as a dashed line on that lift's charts.
 
+- **Cycle review:** a finished 5/3/1 cycle, or four finished normal weeks on other programs, against the one before.
+  - **Each lift:** its TM going in and coming out, its best e1RM and the change. Within 1% has held. It's stalled when neither the TM nor the best e1RM went up.
+  - **What to change:** a 10% TM reset for a stalled lift, fewer days when under 70% got done, a focus for muscles well under target, and an easier stretch when workouts were rated poorly. Nothing changes by itself.
+- **Milestones:** plates on the bar for the four main lifts (135, 185, 225 and so on, for a rep made), each 100 lb of squat + bench + deadlift e1RM, and finished weeks in a row.
+  - The first workout with a lift sets where it starts and isn't a milestone.
+  - A week with a skipped day pauses the run. A week with nothing done, or three weeks without a workout, starts it over. Deloads count.
+
 ## Screens
 
 - **Set up** (a new phone): a name, a program, your 1RMs and the conditioning you'd do, or restore a backup.
@@ -435,9 +448,9 @@ failed set (no reps) doesn't count toward the working weight.
   - **Per set:** swap, notes and RPE.
   - **Accessories:** slots with the picker, plus Fill all.
   - **Exercises fold.** Tap a header to fold an exercise to one line. Finished ones fold themselves unless opened by hand, and the choice is saved with the workout.
-  - **Finish:** a summary with PRs, next week's bumps (or what a 5/3/1 lift's + set means for the cycle), "See or fix the sets", a 1–5 "How was it?" rating, and ratings for any new exercises.
+  - **Finish:** a summary with PRs, any milestone reached, next week's bumps (or what a 5/3/1 lift's + set means for the cycle), "See or fix the sets", a 1–5 "How was it?" rating, and ratings for any new exercises.
 - **Day names** carry their main lifts everywhere: "Day 2: Squat/Sumo".
-- **Start Week:** a recap of the week (PRs, weight moved, muscles on target, e1RMs), the last 1+ results, suggested bumps (editable), stall warnings and the week type, with a deload or TM test preselected when one is due.
+- **Start Week:** a recap of the week (PRs, weight moved, muscles on target, e1RMs), the last 1+ results, suggested bumps (editable), stall warnings and the week type, with a deload or TM test preselected when one is due. When a cycle has just ended, it links to its review.
 - **Week:** all the week's days with weights and done/skipped status, and its conditioning.
 - **Program editor** (from Profile):
   - **Days:** add, rename, duplicate, remove and reorder with ↑/↓. Days named "Day N" renumber when moved; renamed ones keep their name.
@@ -446,9 +459,9 @@ failed set (no reps) doesn't count toward the working weight.
   - **When changes apply:** straight away, to the days still to do this week. History keeps what was prescribed. An edit that would pull a day or a lift out from under today's workout waits until it's finished.
   - **Whole program:** switch to a preset, one of My programs, or empty days to build from scratch. Save the current one to My programs.
 - **TM increases:** per lift, how much the TM goes up for 0–1 / 2–3 / 4–5 / 6+ reps on the ★ set, or for a finished cycle on a 5/3/1 lift.
-- **Progress:** Charts shows a small chart per main lift (tap for the full one), the PR board, sets per muscle against target, bodyweight and advanced metrics. Workouts lists every finished one, newest first, each opening its summary.
+- **Progress:** Charts shows a small chart per main lift (tap for the full one), the PR board, milestones, sets per muscle against target, bodyweight and advanced metrics, and links to the cycle review. Workouts has a calendar (a bar for lifting, a star with a PR, a ring for conditioning; tap a day to see what was done), then every finished one, newest first, each opening its summary.
 - **Profile:** TMs, bodyweight, ratings, muscle targets, injuries, goals, conditioning, and the advanced-metrics toggle.
-- **Settings:** the garage's equipment (plates, dumbbells, kettlebell, cable steps, what's there), rest times and warm-ups, the library (exercises, set schemes, My programs), backup and restore. "Also on this phone" is there while other people's training still is. Other gyms come later. Exercises and schemes made in the app can be changed or deleted while nothing uses them; built-in ones can be looked at, and schemes copied.
+- **Settings:** the garage's equipment (plates, dumbbells, kettlebell, cable steps, what's there), rest times and warm-ups, the library (exercises, set schemes, My programs), backup and restore, and every set as a spreadsheet (CSV). "Also on this phone" is there while other people's training still is. Other gyms come later. Exercises and schemes made in the app can be changed or deleted while nothing uses them; built-in ones can be looked at, and schemes copied.
 
 Session screen sketch (TM 225 bench):
 
