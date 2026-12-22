@@ -3,16 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { exerciseName, findExercise } from '../../data/exercises.ts'
 import { addAccessory, applyAccessoryGroup } from '../../db/accessories.ts'
 import type { SetRow } from '../../db/db.ts'
-import { deleteSets, logSet, logWarmups, restoreSet, setFromPlan, setRest } from '../../db/logging.ts'
+import { deleteSets, logSet, logWarmups, restoreSet, setFromPlan, setRest, undoSet } from '../../db/logging.ts'
 import { applySavedDay, discardPlan } from '../../db/plans.ts'
-import {
-  discardSession,
-  finishSession,
-  setActiveProfile,
-  setRotate,
-  skipEntry,
-  startSession,
-} from '../../db/sessions.ts'
+import { setActiveProfile, setRotate } from '../../db/screen.ts'
+import { discardSession, finishSession, skipEntry, startSession } from '../../db/sessions.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
 import { DAY_FOCUS_LABELS } from '../../engine/program.ts'
 import { backToBack, nextLifter, restSeconds } from '../../engine/session.ts'
@@ -90,7 +84,7 @@ export function Session({ planId }: { planId?: string } = {}) {
   useWakeLock(Boolean(workout?.session))
 
   const views = workout?.views ?? []
-  const active = views.find((v) => v.person.profile.id === workout?.session?.activeProfileId) ?? views[0]
+  const active = views.find((v) => v.person.profile.id === workout?.activeProfileId) ?? views[0]
   // Logging a set moves the check mark to the next set, or to the next lifter with Rotate on.
   const isRealTap = useTapGuard(
     [active?.person.entry.id, active?.logged.length, active?.next?.slotId, active?.next?.index, sheet?.kind].join(':'),
@@ -101,7 +95,7 @@ export function Session({ planId }: { planId?: string } = {}) {
   )
 
   if (!workout) return null
-  const { session, plan, gym, defaults } = workout
+  const { session, plan, gym, defaults, activeProfileId, rotate } = workout
   if (planId !== undefined && !plan) {
     return (
       <>
@@ -150,16 +144,15 @@ export function Session({ planId }: { planId?: string } = {}) {
       moved: v.next?.slotId === slot.slotId && v.next.index === index,
       text: `${v.person.profile.name}: ${weightText(values.weight, exerciseOf(slot.exerciseId))} × ${values.reps}`,
     })
-    if (!session!.rotate || views.length < 2 || onwards) return
+    if (!rotate || views.length < 2 || onwards) return
     const next = lifterAfter(views, v)
-    if (next !== session!.activeProfileId) await setActiveProfile(session!.id, next)
+    if (next !== activeProfileId) await setActiveProfile(session!.id, next)
   }
 
   async function undoLogged(set: { setId: string; entryId: string; profileId: string }) {
     setUndoable(undefined)
-    await deleteSets([set.setId])
-    await setRest(set.entryId, undefined, undefined)
-    if (set.profileId !== session!.activeProfileId) await setActiveProfile(session!.id, set.profileId)
+    await undoSet({ id: set.setId, entryId: set.entryId })
+    if (set.profileId !== activeProfileId) await setActiveProfile(session!.id, set.profileId)
   }
 
   async function takeBack(u: Undoable) {
@@ -209,7 +202,7 @@ export function Session({ planId }: { planId?: string } = {}) {
       : undoable.profileId === profile.id && !(undoable.kind === 'logged' && undoable.moved)
         ? undoable.slotId
         : (active.next?.slotId ?? WORKOUT_END_ID)
-  const upNextId = session?.rotate && active.next && !straightOn(active, active.next) ? lifterAfter(views, active) : undefined
+  const upNextId = rotate && active.next && !straightOn(active, active.next) ? lifterAfter(views, active) : undefined
   const upNext = upNextId !== profile.id ? views.find((v) => v.person.profile.id === upNextId) : undefined
 
   const undoStrip = undoable && (
@@ -322,7 +315,7 @@ export function Session({ planId }: { planId?: string } = {}) {
           <label className="toggle small">
             <input
               type="checkbox"
-              checked={session.rotate}
+              checked={rotate}
               onChange={(e) => run(() => setRotate(session.id, e.target.checked))}
             />{' '}
             Rotate

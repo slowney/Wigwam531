@@ -5,7 +5,7 @@ import type { PlannedSet, PlannedSlot } from '../engine/plan.ts'
 import { repeatedSets } from '../engine/records.ts'
 import type { Lighter } from '../engine/session.ts'
 import type { Trim } from '../engine/time.ts'
-import { db as defaultDb, newId, type EntryRow, type SetRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, items, newId, type EntryRow, type SetRow, type WigwamDb } from './db.ts'
 import { loadWeekProgram } from './weeks.ts'
 
 // The sets of a workout, saved the moment they're logged, each person's rest,
@@ -56,6 +56,8 @@ async function savedKeys(entryId: string, db: WigwamDb): Promise<Set<string>> {
   return new Set((await db.sets.where('entryId').equals(entryId).toArray()).map(setKey))
 }
 
+const NO_REST = { restEndsAt: undefined, restSeconds: undefined }
+
 /**
  * Logs a set and starts that person's rest in one write, so neither is ever
  * saved without the other. Each set is saved once: a second tap before the
@@ -74,14 +76,10 @@ export async function logSet(
     await db.sets.add({ ...set, id, at: now })
     if (restSeconds) await db.entries.update(set.entryId, { restEndsAt: now + restSeconds * 1000, restSeconds })
     // 0 is "straight on" (into a superset partner): any rest still showing is over.
-    else if (restSeconds === 0) await db.entries.update(set.entryId, { restEndsAt: undefined, restSeconds: undefined })
+    else if (restSeconds === 0) await db.entries.update(set.entryId, NO_REST)
     // A nudged weight has done its job once a set is logged: that set's weight carries on.
     const entry = await db.entries.get(set.entryId)
-    if (entry?.weights?.[set.slotId] !== undefined) {
-      const weights = { ...entry.weights }
-      delete weights[set.slotId]
-      await db.entries.update(set.entryId, { weights })
-    }
+    if (entry?.weights?.[set.slotId] !== undefined) await db.entries.update(set.entryId, items('weights', { [set.slotId]: undefined }))
     return id
   })
 }
@@ -106,9 +104,7 @@ export async function skipSet(
     const now = new Set(entry.skips?.[slotId] ?? [])
     if (skipped) now.add(index)
     else now.delete(index)
-    const skips = { ...entry.skips, [slotId]: [...now].sort((a, b) => a - b) }
-    if (skips[slotId]!.length === 0) delete skips[slotId]
-    await db.entries.update(entryId, { skips })
+    await db.entries.update(entryId, items('skips', { [slotId]: now.size ? [...now].sort((a, b) => a - b) : undefined }))
   })
 }
 
@@ -119,14 +115,7 @@ export async function setSlotWeight(
   weight: number | undefined,
   db: WigwamDb = defaultDb,
 ): Promise<void> {
-  await db.transaction('rw', db.entries, async () => {
-    const entry = await db.entries.get(entryId)
-    if (!entry) return
-    const weights = { ...entry.weights }
-    if (weight === undefined) delete weights[slotId]
-    else weights[slotId] = weight
-    await db.entries.update(entryId, { weights })
-  })
+  await db.entries.update(entryId, items('weights', { [slotId]: weight }))
 }
 
 /** Brings the rest of a lift down for today, or puts it back (undefined). */
@@ -136,14 +125,7 @@ export async function setLighter(
   lighter: Lighter | undefined,
   db: WigwamDb = defaultDb,
 ): Promise<void> {
-  await db.transaction('rw', db.entries, async () => {
-    const entry = await db.entries.get(entryId)
-    if (!entry) return
-    const all = { ...entry.lighter }
-    if (lighter) all[slotId] = lighter
-    else delete all[slotId]
-    await db.entries.update(entryId, { lighter: all })
-  })
+  await db.entries.update(entryId, items('lighter', { [slotId]: lighter }))
 }
 
 /**
@@ -169,7 +151,7 @@ export async function applyTrim(entryId: string, trim: Trim, minutes: number, db
     const picks = new Set(entry.accessories.map((a) => a.id))
     taken.supersets = trim.supersets.filter((g) => g.every((id) => picks.has(id) && !paired.has(id)))
     await db.entries.update(entryId, {
-      skips,
+      ...items('skips', Object.fromEntries(Object.keys(taken.skips).map((slotId) => [slotId, skips[slotId]]))),
       supersets: [...(entry.supersets ?? []), ...taken.supersets],
       trim: { ...taken, minutes },
     })
@@ -181,7 +163,9 @@ export async function undoTrim(entryId: string, db: WigwamDb = defaultDb): Promi
   await db.transaction('rw', db.entries, async () => {
     const entry = await db.entries.get(entryId)
     if (!entry?.trim) return
-    await db.entries.update(entryId, { ...withoutTrim(entry), trim: undefined })
+    const { skips, supersets } = withoutTrim(entry)
+    const back = Object.fromEntries(Object.keys(entry.trim.skips).map((slotId) => [slotId, skips?.[slotId]]))
+    await db.entries.update(entryId, { ...items('skips', back), supersets, trim: undefined })
   })
 }
 
@@ -223,6 +207,14 @@ export async function updateSet(
 
 export async function deleteSets(ids: string[], db: WigwamDb = defaultDb): Promise<void> {
   await db.sets.bulkDelete(ids)
+}
+
+/** Takes back a set that was just logged, and the rest it started. */
+export async function undoSet(set: Pick<SetRow, 'id' | 'entryId'>, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.sets, db.entries], async () => {
+    await db.sets.delete(set.id)
+    await db.entries.update(set.entryId, NO_REST)
+  })
 }
 
 /** Puts a deleted set back just as it was, unless its place has been taken since. */
@@ -295,19 +287,13 @@ export async function setMaxOut(
       const slot = findDay(program, entry.dayId)?.mains.find((m) => m.id === slotId)
       if (!slot || !drivesTm(findScheme(slot.schemeId))) throw new Error('Only the T1 or main lift can be a 1RM day.')
     }
-    const maxOut = { ...entry.maxOut }
-    if (choice) maxOut[slotId] = choice.goal !== undefined ? { goal: choice.goal } : {}
-    else delete maxOut[slotId]
-    // The sets are different ones now: a nudge or a skip meant for the old ones goes.
-    const weights = { ...entry.weights }
-    const skips = { ...entry.skips }
-    if (on !== (choice !== undefined)) {
-      delete weights[slotId]
-      delete skips[slotId]
-    }
-    const lighter = { ...entry.lighter }
-    delete lighter[slotId]
-    await db.entries.update(entryId, { maxOut, weights, skips, lighter })
+    const gone = { [slotId]: undefined }
+    await db.entries.update(entryId, {
+      ...items('maxOut', { [slotId]: choice && (choice.goal !== undefined ? { goal: choice.goal } : {}) }),
+      // The sets are different ones now: a nudge or a skip meant for the old ones goes.
+      ...(on !== (choice !== undefined) ? { ...items('weights', gone), ...items('skips', gone) } : {}),
+      ...items('lighter', gone),
+    })
   })
 }
 
@@ -321,13 +307,9 @@ export async function swapExercise(
   await db.transaction('rw', [db.entries, db.sets], async () => {
     // Half a slot logged as one lift and half as another would be nonsense.
     if (await workingSetsLogged(entryId, slotId, db)) throw new Error('Sets are already logged for that lift.')
-    const entry = await db.entries.get(entryId)
-    if (!entry) return
-    const swaps = { ...entry.swaps }
-    if (exerciseId) swaps[slotId] = exerciseId
-    else delete swaps[slotId]
-    const lighter = { ...entry.lighter }
-    delete lighter[slotId]
-    await db.entries.update(entryId, { swaps, lighter })
+    await db.entries.update(entryId, {
+      ...items('swaps', { [slotId]: exerciseId || undefined }),
+      ...items('lighter', { [slotId]: undefined }),
+    })
   })
 }

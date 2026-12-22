@@ -20,7 +20,7 @@ import {
   type SlotFields,
 } from '../engine/programEdit.ts'
 import { cycleStep, type ProgressionTable } from '../engine/progression.ts'
-import { db as defaultDb, newId, type ProgramRow, type TemplateRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, items, newId, type ProgramRow, type TemplateRow, type WigwamDb } from './db.ts'
 import { detachFollower, loadProgram, loadTms } from './profiles.ts'
 import { activeSession } from './sessions.ts'
 
@@ -242,9 +242,7 @@ export async function makeSwapPermanent(entryId: string, slotId: string, db: Wig
     }
     if (row.followsProfileId) await putOverrides(row, setOverride(row.overrides, slotId, fields), db, now)
     else if (row.program) await putOwnProgram(row, updateMainSlot(row.program, slotId, fields), db, now)
-    const swaps = { ...entry.swaps }
-    delete swaps[slotId]
-    await db.entries.update(entryId, { swaps })
+    await db.entries.update(entryId, items('swaps', { [slotId]: undefined }))
   })
 }
 
@@ -281,14 +279,7 @@ export async function setProgressionTable(
   table: ProgressionTable | undefined,
   db: WigwamDb = defaultDb,
 ): Promise<void> {
-  await db.transaction('rw', db.profiles, async () => {
-    const profile = await db.profiles.get(profileId)
-    if (!profile) return
-    const tables = { ...profile.progressionTables }
-    if (table) tables[exerciseId] = table
-    else delete tables[exerciseId]
-    await db.profiles.update(profileId, { progressionTables: tables })
-  })
+  await db.profiles.update(profileId, items('progressionTables', { [exerciseId]: table }))
 }
 
 /** What a finished 5/3/1 cycle adds to one lift's TM. Undefined goes back to the usual step. */
@@ -298,14 +289,8 @@ export async function setCycleStep(
   lb: number | undefined,
   db: WigwamDb = defaultDb,
 ): Promise<void> {
-  await db.transaction('rw', db.profiles, async () => {
-    const profile = await db.profiles.get(profileId)
-    if (!profile) return
-    const steps = { ...profile.cycleSteps }
-    if (lb === undefined || lb === cycleStep(findExercise(exerciseId)?.region ?? 'upper')) delete steps[exerciseId]
-    else steps[exerciseId] = Math.max(0, lb)
-    await db.profiles.update(profileId, { cycleSteps: steps })
-  })
+  const usual = lb === undefined || lb === cycleStep(findExercise(exerciseId)?.region ?? 'upper')
+  await db.profiles.update(profileId, items('cycleSteps', { [exerciseId]: usual ? undefined : Math.max(0, lb) }))
 }
 
 // Saved programs ("My programs").

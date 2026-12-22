@@ -1,4 +1,5 @@
 import {
+  appTables,
   db as defaultDb,
   getSetting,
   SCHEMA_VERSION,
@@ -33,10 +34,22 @@ export interface BackupFile {
   tables: Record<string, unknown[]>
 }
 
+/** Fields the sync service adds to a row: whose account it's in, which is an email address. */
+const SYNC_FIELDS = ['owner', 'realmId']
+
+/**
+ * A row as the app wrote it. One that says it's someone else's is refused by
+ * the server and then removed from the phone, so a file must never carry that.
+ */
+function ownFields(row: unknown): unknown {
+  if (typeof row !== 'object' || row === null || !SYNC_FIELDS.some((f) => f in row)) return row
+  return Object.fromEntries(Object.entries(row).filter(([key]) => !SYNC_FIELDS.includes(key)))
+}
+
 export async function exportBackup(db: WigwamDb = defaultDb, now = Date.now()): Promise<BackupFile> {
   const tables: Record<string, unknown[]> = {}
-  await db.transaction('r', db.tables, async () => {
-    for (const table of db.tables) tables[table.name] = await table.toArray()
+  await db.transaction('r', appTables(db), async () => {
+    for (const table of appTables(db)) tables[table.name] = (await table.toArray()).map(ownFields)
   })
   return { app: BACKUP_APP, schemaVersion: SCHEMA_VERSION, exportedAt: new Date(now).toISOString(), tables }
 }
@@ -191,10 +204,10 @@ export function damagedRows(file: BackupFile): string[] {
 }
 
 export async function importBackup(file: BackupFile, db: WigwamDb = defaultDb): Promise<void> {
-  await db.transaction('rw', db.tables, async () => {
-    for (const table of db.tables) {
+  await db.transaction('rw', appTables(db), async () => {
+    for (const table of appTables(db)) {
       await table.clear()
-      const rows = file.tables[table.name]
+      const rows = file.tables[table.name]?.map(ownFields)
       if (rows?.length) await table.bulkAdd(rows)
     }
   })

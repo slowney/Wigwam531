@@ -1,7 +1,8 @@
 # Several phones: sync, shared workouts and friendly competition
 
-**Status:** the server trial is under way (see "Trial results"). Nothing here is
-in the app yet. The main
+**Status:** the server trial passed, on two real iPhones too, so the server is
+Dexie Cloud. The app is ready for it underneath, but isn't connected to
+anything yet. Next is one phone and the server (step 5). The main
 choices were settled in December 2026 and are listed under "Decisions".
 **The focus for now is the garage;** tracking groups come later.
 
@@ -261,43 +262,58 @@ the repo is public, and so are the keys inside the app.
 
 ## Merging changes from different phones
 
-**Added, never changed:** logged sets, TM history and bodyweights. Two
-phones' rows simply combine. Ids are random, so they don't clash.
+**One person's rows are written by one phone, theirs.** With leader logging left
+out, that's nearly everything, so two phones rarely change the same thing. It
+still happens when someone has two phones, or an old one that comes back.
 
-**Changed in place,** so each needs a rule:
+**Dexie Cloud does the merging,** as measured in the trial:
 
-| Data | Rule |
+| Two phones... | What happens |
 |---|---|
-| Profile settings, targets, focuses, goals, restrictions, ratings | Newest change wins, field by field |
-| A program | Per day and per lift, so edits to different days both survive. Edits are already small steps (`editProgram`), so they can travel as steps |
-| A follower's own changes | Per lift, newest wins |
-| A week's days | Per day. *Done* beats *to do*; otherwise newest wins |
-| A week's type, deload choice, cycle week, restart | Newest wins, and a restart beats changes made before it |
-| A workout entry (picks, skips, supersets, swaps, 1RM day) | Per pick and per lift, not the whole row |
-| Plans made ahead | One per person and day; newest wins. Starting the day beats editing the plan |
-| Extra days, saved days, saved programs, schemes, custom exercises | Newest wins per item |
+| add rows (sets, TMs, bodyweights) | All are kept |
+| change different fields, or different items of one map | Both are kept |
+| change the same field | The later one to reach the server wins |
+| delete a row and change it | It stays deleted. Undo still brings it back |
+| add a row with the same id | The first to reach the server wins, and the other's whole save is dropped |
 
-**Corrections to a logged set** keep the earlier version, so a bad merge can
-always be undone.
+So the app's part is to write in a way that merges: one item at a time, not the
+whole map or row. A program is the exception. It's saved whole, since only its
+owner edits it.
 
-**Deletes leave a marker.** The app really deletes rows today: undone sets,
-cancelled plans, skipped entries, deleted workouts, cleared ratings, and the
-TM changes Restart this week takes back. If another phone still has the row,
-it would come back. A marker carries the deletion instead.
+**Corrections to a logged set** don't keep the earlier version. That was
+planned for the leader correcting other people's, which is left out for now.
 
 **Start Week must not count twice.** If two phones start the same person's
 week, there would be two weeks and two raises. So the week and its TM changes
 get ids worked out from the person, the week number and how many times it's
 been restarted. (Number alone isn't enough: a restarted week keeps its
-number.) Weeks already logged keep their ids.
+number.) The second phone's Start Week is then dropped whole, and what it
+logged since still belongs to the week. Weeks already logged keep their ids.
 
-**Order comes from a counter the app keeps,** not the phone's clock alone,
-so a phone set to the wrong time can't win every argument. The current TM is
-"the latest by clock" today, so it needs this too.
+**Restoring a backup** on a connected phone replaces that person's copy on the
+server and on any other phone of theirs, which is what a restore is for. It must
+never touch what the group shares.
 
-**Restoring a backup** replaces everything on the phone. In a group, that
-must not quietly roll everyone else back. The simplest rule is that a phone
-leaves the group before restoring.
+## Before a phone connects
+
+Each of these comes from the danger above, and step 5 isn't done without it:
+
+1. **Only its owner's training is on it.** Anyone else's would go into the
+   wrong account, and then their own phone would be refused. Their file is saved
+   and they're removed first (`removePerson`).
+2. **No id that someone else has.** That's the garage (`home`), and any custom
+   exercises, schemes, saved programs and saved days that came with a file from
+   another phone. The server allows ids starting with `#` that are private to
+   each person. `#home` worked in the test.
+3. **A copy first.** The phone saves a backup before connecting, counts its rows
+   after, and puts them back if any are missing.
+4. **Settings stay on the phone.** They say whose phone it is and what it's
+   showing. Rest times, warm-ups and equipment are kept there or by phone too, so
+   the server's copy needs them some other way before it counts as a full
+   backup.
+5. **A new phone signs in before it makes a profile,** or there would be two.
+6. **No going back to a version without sync.** It still opens and works, but
+   what it logs never gets sent.
 
 ## The server
 
@@ -325,8 +341,9 @@ now a core need, so the trial has to cover it. A passes only if:
 ### Trial results (December 2026)
 
 The trial is a throwaway app on Dexie Cloud with made-up data
-([code](https://github.com/slowney/wigwam-trial)). All five pass marks hold
-with pretend people on one computer. **Two real iPhones are still to do.**
+([code](https://github.com/slowney/wigwam-trial)). All five pass marks held
+with pretend people on one computer, and then on two real iPhones. The times
+below are from the computer.
 
 | Pass mark | Result |
 |---|---|
@@ -354,13 +371,23 @@ phone in 2 s.
   everything a tap writes should be saved in one go.
 - **Hide your own row from invitations.** The server lists it with the real ones.
 
-Every table in the app already has the kind of ids this needs.
+**Then the app's own database was tried against it,** with six months of made-up
+training and pretend people. All of it reached a second phone with no rows missing,
+and Undo, Restore and corrections all travel. It also found the biggest danger so far:
+
+> **A save is taken whole or not at all.** If one row in it has an id that
+> someone else already has, the server refuses the lot, and the phone then
+> quietly drops everything in that save. Connecting for the first time is one
+> save of everything on the phone. Every phone calls its garage `home`, so the
+> second person to connect would have lost their whole history.
+
+What step 5 has to do about it is listed under "Before a phone connects".
 
 **Price:** free for 3 people, which is the garage today. Past that it's about €3
 a month for up to 25, though the pricing page isn't consistent. New people start
 as "evaluation" users for 30 active days, and then need one of the 3 seats.
 
-**If the phones fail it,** the fallback is now C (Cloudflare: free, $5 a month at
+**If it ever stops being right,** the fallback is C (Cloudflare: free, $5 a month at
 worst) and not B. Supabase's free plan pauses after a week unused, and its paid
 one is $25 a month.
 
@@ -392,17 +419,32 @@ through `src/db/` has started with the workout screen:
 | Workouts keep their own name | Old workouts stay readable | Others don't have your program |
 | Check a backup's contents | Safer restore | The same checks guard what arrives from other phones |
 
-**Leave until this starts,** since they do nothing useful on one phone:
-deletion markers, change counters, worked-out week ids, splitting the workout
-row into shared and per-phone parts, finishing one person at a time, and
-allowing more than one workout at once (`activeSession` assumes one).
+**The groundwork,** done in December 2026:
 
-**Habits for new features until then:**
+| Change | Why |
+|---|---|
+| Changing one item of a map changes only that (`items` in `db.ts`) | Two phones changing different days, lifts or goals both count |
+| Week ids, and the ids of Start Week's TM changes, are worked out (`weekId`) | Two phones starting the same week make one, with one raise |
+| The open tab, Rotate and folded exercises moved to `screen.ts` | One phone's taps don't move another's screen, or use up syncs |
+| Backups cover the app's own tables by name (`TABLES`), without the account fields | A connected phone's database also holds its sign-in, and a row marked as someone else's is refused |
+| Undo is one save | The free plan counts saves |
 
-- Give new rows random ids, and never reuse one.
+**Not needed after all,** because Dexie Cloud does them: deletion markers,
+change counters, and our own merging.
+
+**Left for step 7,** where there'll be a second phone to try them with:
+finishing one person at a time, more than one workout at once
+(`activeSession` assumes one), rest shared as a length, and showing one of two
+rows logged for the same set.
+
+**Habits for new features:**
+
+- Give new rows random ids, and never reuse one. An id is taken for
+  everyone, not only for one person.
 - Store choices, not results.
 - Keep "what this phone is showing" out of rows that describe training.
 - Change one field or item at a time, not a whole row from the screen.
+- Put everything one tap writes in one transaction.
 - Keep all reads and writes in `src/db/`.
 
 ## Order of work
@@ -411,15 +453,16 @@ allowing more than one workout at once (`activeSession` assumes one).
 
 1. **Clean up:** the first table above, as part of the audit fixes.
 2. **One person per phone,** with a file to move each partner to their own.
+3. **Server trial:** a throwaway app with two phones and one workout, against
+   the five tests above.
+4. **Groundwork, no server:** the second table under "What to change in
+   today's code". Nothing visible changed.
 
 **Next**
 
-3. **Server trial:** a throwaway app with two phones and one workout, against
-   the five tests above. It comes first because it's the biggest unknown.
-4. **Groundwork, no server:** markers, counters, ids, and the merge rules as
-   pure functions in the engine. Nothing visible changes.
 5. **One phone and a server:** sign in and sync. In practice, an automatic
-   backup, useful on its own.
+   backup, useful on its own. "Before a phone connects" says what it has to
+   get right.
 6. **More phones:** join the garage's group, see who's in it, follow the
    leader's program from your own phone.
 7. **Garage workouts:** join, live sets, shared picks, taking over a tab.
@@ -435,8 +478,9 @@ Each step is usable without the next.
 
 ## Testing
 
-- **Merge rules,** in Node: random edits on two pretend phones, synced in
-  every order, must end up identical and never drop a set.
+- **Merging,** in Node (`tests/two-phones.test.ts`): random edits on two pretend
+  phones, synced in either order, end up identical and never drop a set. The
+  pretend server (`tests/phones.ts`) follows the rules measured on the real one.
 - **Privacy:** ask the server for another member's private data directly, and
   expect a refusal.
 - **Versions:** an older phone must not drop fields it doesn't know.
@@ -460,8 +504,9 @@ Each step is usable without the next.
 5. **Signal in the garage:** yes, so live sets can work there.
 6. **Other gyms:** later. Only the garage's equipment matters for now.
 7. **Cost:** as close to free as possible, and never $10 a month or more.
+8. **Server:** Dexie Cloud, after the trial. The garage is 3 people, which its
+   free plan covers.
 
 **Still open**
 
-1. **Which server,** after the trial and a price check.
-2. **Backups:** keep the reminders once the server has a copy?
+1. **Backups:** keep the reminders once the server has a copy?

@@ -2,7 +2,7 @@ import { findScheme } from '../data/schemes.ts'
 import { daysPerWeek, forecastGoal, planTmPerWeek, type GoalForecast } from '../engine/goals.ts'
 import { e1rmSeries, outsideWeeks, tmSteps } from '../engine/metrics.ts'
 import { progressedTms } from '../engine/program.ts'
-import { db as defaultDb, type WigwamDb } from './db.ts'
+import { db as defaultDb, items, type WigwamDb } from './db.ts'
 import { cycleStepFor, loadProgram, progressionTableFor } from './profiles.ts'
 import { loadDeloadWeekIds, loadWeeks } from './weeks.ts'
 
@@ -14,14 +14,7 @@ export async function setGoal(
   db: WigwamDb = defaultDb,
 ): Promise<void> {
   if (lb !== undefined && !(Number.isFinite(lb) && lb > 0)) throw new Error('A goal needs a weight.')
-  await db.transaction('rw', db.profiles, async () => {
-    const profile = await db.profiles.get(profileId)
-    if (!profile) return
-    const goals = { ...profile.goals }
-    if (lb === undefined) delete goals[exerciseId]
-    else goals[exerciseId] = lb
-    await db.profiles.update(profileId, { goals })
-  })
+  await db.profiles.update(profileId, items('goals', { [exerciseId]: lb }))
 }
 
 export interface GoalRow {

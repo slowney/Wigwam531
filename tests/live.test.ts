@@ -14,6 +14,7 @@ import { exportPerson, loadOthers, loadOwner, markHandedOver } from '../src/db/o
 import { loadProgram } from '../src/db/profiles.ts'
 import { loadLift, loadTraining } from '../src/db/progress.ts'
 import { loadReview, loadReviewBlocks } from '../src/db/review.ts'
+import { setActiveProfile } from '../src/db/screen.ts'
 import { exportSets } from '../src/db/spreadsheet.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { loadWorkout } from '../src/db/workout.ts'
@@ -39,6 +40,7 @@ describe('what the screens load', () => {
   const cases: Array<[string, (db: WigwamDb, ids: { lead: string; past: string }) => unknown, Change]> = [
     ['the workout, by a set', (db) => loadWorkout(undefined, db), aSet],
     ['the workout, by a setting', (db) => loadWorkout(undefined, db), (db) => saveRestTimes({ heavy: 200 }, db)],
+    ['the workout, by what this phone shows', (db) => loadWorkout(undefined, db), (db, { now }) => setActiveProfile(now, 'someone', db)],
     ['Home', (db, { lead }) => loadHome(lead, db), skipped],
     ['conditioning', (db, { lead }) => loadConditioning(lead, db), walked],
     ['conditioning, by a finished day', (db, { lead }) => loadConditioning(lead, db), skipped],

@@ -21,10 +21,12 @@ import {
   pendingDays,
   progressionReps,
   tmTestReps,
+  weekId,
+  weekTmId,
   type DayStatus,
   type WeekState,
 } from '../engine/week.ts'
-import { db as defaultDb, newId, type TmChangeReason, type WeekRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, items, type TmChangeReason, type WeekRow, type WigwamDb } from './db.ts'
 import { deloadWeekIds, prChecks, prKind } from '../engine/session.ts'
 import { cycleStepFor, loadProgram, loadTargets, loadTms, progressionTableFor } from './profiles.ts'
 
@@ -66,12 +68,17 @@ export function weekComplete(week: WeekRow, program: Program): boolean {
   return week.endedAt !== undefined || isWeekComplete(programFor(program, week), weekState(week))
 }
 
+/** The id for a week about to start: the same on any phone that starts it. */
+async function nextWeekId(profileId: string, number: number, db: WigwamDb): Promise<string> {
+  return weekId(profileId, number, await db.weeks.where('[profileId+number]').equals([profileId, number]).count())
+}
+
 /** A new profile's Week 1 starts on its own at their first workout: there's nothing to review yet. */
 export async function ensureFirstWeek(profileId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<WeekRow> {
   return db.transaction('rw', db.weeks, async () => {
     const existing = await currentWeek(profileId, db)
     if (existing) return existing
-    const week: WeekRow = { id: newId(), profileId, number: 1, type: 'normal', startedAt: now, days: {} }
+    const week: WeekRow = { id: await nextWeekId(profileId, 1, db), profileId, number: 1, type: 'normal', startedAt: now, days: {} }
     await db.weeks.add(week)
     return week
   })
@@ -95,9 +102,23 @@ export async function loadWeekOverview(profileId: string, db: WigwamDb = default
 }
 
 /**
- * A day's new status, plus the week's completion stamp: set the moment the
- * last day is done or skipped, cleared if a day is unskipped again.
+ * Changes some days of a week and leaves the others alone, along with the
+ * week's completion stamp: set the moment the last day is done or skipped,
+ * cleared if one goes back to to-do (undefined).
  */
+export async function changeDays(
+  week: WeekRow,
+  changes: Record<string, DayStatus | undefined>,
+  db: WigwamDb,
+  now: number,
+): Promise<void> {
+  const days = Object.fromEntries(
+    Object.entries({ ...week.days, ...changes }).filter((d): d is [string, DayStatus] => d[1] !== undefined),
+  )
+  const program = await loadProgram(week.profileId, db)
+  await db.weeks.update(week.id, { ...items('days', changes), completedAt: completedAtFor(week, days, program, now) })
+}
+
 export async function setDayStatus(
   weekId: string,
   dayId: string,
@@ -107,10 +128,7 @@ export async function setDayStatus(
 ): Promise<void> {
   await db.transaction('rw', [db.weeks, db.programs], async () => {
     const week = await db.weeks.get(weekId)
-    if (!week) return
-    const days = { ...week.days, [dayId]: status }
-    const program = await loadProgram(week.profileId, db)
-    await db.weeks.update(weekId, { days, completedAt: completedAtFor(week, days, program, now) })
+    if (week) await changeDays(week, { [dayId]: status }, db, now)
   })
 }
 
@@ -123,7 +141,7 @@ export async function skipDay(profileId: string, dayId: string, db: WigwamDb = d
   await setDayStatus(week.id, dayId, 'skipped', db, now)
 }
 
-export function completedAtFor(
+function completedAtFor(
   week: WeekRow,
   days: Record<string, DayStatus>,
   program: Program | undefined,
@@ -139,19 +157,19 @@ export async function endWeek(weekId: string, db: WigwamDb = defaultDb, now = Da
   await db.transaction('rw', [db.weeks, db.programs], async () => {
     const week = await db.weeks.get(weekId)
     if (!week) return
-    const program = await loadProgram(week.profileId, db)
-    await db.weeks.update(weekId, {
-      days: skipPending(week, program),
-      endedAt: week.endedAt ?? now,
-      completedAt: week.completedAt ?? now,
-    })
+    await closeWeek(week, db, now)
   })
 }
 
-function skipPending(week: WeekRow, program: Program | undefined): Record<string, DayStatus> {
-  const days = { ...week.days }
-  for (const d of program ? programFor(program, week).days : []) if ((days[d.id] ?? 'pending') === 'pending') days[d.id] = 'skipped'
-  return days
+/** Ends a week, skipping whatever's left of it. */
+async function closeWeek(week: WeekRow, db: WigwamDb, now: number): Promise<void> {
+  const program = await loadProgram(week.profileId, db)
+  const left = program ? pendingDays(programFor(program, week), weekState(week)) : []
+  await db.weeks.update(week.id, {
+    ...items('days', Object.fromEntries(left.map((d) => [d.id, 'skipped']))),
+    endedAt: week.endedAt ?? now,
+    completedAt: week.completedAt ?? now,
+  })
 }
 
 export interface WeekReview {
@@ -245,21 +263,16 @@ export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, 
     for (const start of starts) {
       await dropPlans(start.profileId, db)
       const current = await currentWeek(start.profileId, db)
-      if (current) {
-        const program = await loadProgram(start.profileId, db)
-        await db.weeks.update(current.id, {
-          days: skipPending(current, program),
-          endedAt: current.endedAt ?? now,
-          completedAt: current.completedAt ?? now,
-        })
-      }
+      if (current) await closeWeek(current, db, now)
+      const number = (current?.number ?? 0) + 1
+      const id = await nextWeekId(start.profileId, number, db)
       const before = await loadWeeks(start.profileId, db)
       const tms = await loadTms(start.profileId, db)
       for (const change of start.tms) {
         if (!(Number.isFinite(change.lb) && change.lb > 0)) throw new Error('A TM has to be a positive number of pounds.')
         if (change.lb === tms[change.exerciseId]) continue
         await db.trainingMaxes.add({
-          id: newId(),
+          id: weekTmId(id, change.exerciseId),
           profileId: start.profileId,
           exerciseId: change.exerciseId,
           lb: change.lb,
@@ -279,9 +292,9 @@ export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, 
           ? start.wave
           : undefined
       await db.weeks.add({
-        id: newId(),
+        id,
         profileId: start.profileId,
-        number: (current?.number ?? 0) + 1,
+        number,
         type: start.type,
         startedAt: now,
         days: {},
@@ -364,7 +377,8 @@ export async function restartWeek(
     await db.weeks.update(week.id, { restartedAt: now, endedAt: week.endedAt ?? now })
     const previous = (await loadWeeks(week.profileId, db)).at(-1)
     if (!previous) {
-      await db.weeks.add({ id: newId(), profileId: week.profileId, number: week.number, type: 'normal', startedAt: now, days: {} })
+      const id = await nextWeekId(week.profileId, week.number, db)
+      await db.weeks.add({ id, profileId: week.profileId, number: week.number, type: 'normal', startedAt: now, days: {} })
       return 'fresh'
     }
     // Start Week wrote its TM changes at the moment the week started.
@@ -395,25 +409,21 @@ export async function setPlace(weekId: string, place: Place, db: WigwamDb = defa
     if (await inWorkout(week.profileId, db)) throw new Error('Finish or cancel the workout first.')
     const program = await loadProgram(week.profileId, db)
     if (!program) return
-    const changes: Partial<WeekRow> = {}
     if (place.wave !== undefined) {
       const names = cycleWeeks(program, findScheme)
       if (week.type !== 'normal' || !(place.wave >= 0 && place.wave < names.length)) {
         throw new Error('Only a normal 5/3/1 week has a place in the cycle.')
       }
-      changes.wave = place.wave
+      await db.weeks.update(weekId, { wave: place.wave })
     }
     if (place.nextDayId !== undefined) {
       const days = programFor(program, week).days
       const at = days.findIndex((d) => d.id === place.nextDayId)
       if (at < 0) throw new Error("That day isn't in this week.")
-      const statuses = { ...week.days }
-      if (statuses[place.nextDayId] === 'done') throw new Error('That day is already done.')
-      for (const d of days.slice(0, at)) if ((statuses[d.id] ?? 'pending') === 'pending') statuses[d.id] = 'skipped'
-      delete statuses[place.nextDayId]
-      changes.days = statuses
-      changes.completedAt = completedAtFor(week, statuses, program, now)
+      if (week.days[place.nextDayId] === 'done') throw new Error('That day is already done.')
+      const changes: Record<string, DayStatus | undefined> = { [place.nextDayId]: undefined }
+      for (const d of days.slice(0, at)) if ((week.days[d.id] ?? 'pending') === 'pending') changes[d.id] = 'skipped'
+      await changeDays(week, changes, db, now)
     }
-    await db.weeks.update(weekId, changes)
   })
 }

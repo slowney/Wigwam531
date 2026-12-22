@@ -3,14 +3,14 @@ import { findDay } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
 import { dayLabel } from '../engine/program.ts'
 import type { Stars } from '../engine/types.ts'
-import { db as defaultDb, newId, type SessionRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, items, newId, type SessionRow, type WigwamDb } from './db.ts'
 import { freshEntry, freshExtra, openDay, plannedEntry } from './plans.ts'
-import { loadProgram } from './profiles.ts'
-import { completedAtFor, currentWeek, ensureFirstWeek, loadWeekProgram } from './weeks.ts'
+import { changeDays, currentWeek, ensureFirstWeek, loadWeekProgram } from './weeks.ts'
 
-// A workout from start to finish: who's in it, whose tab is open, and the
-// ways out of it. Everything about one in progress is written the moment it
-// happens, here and in logging.ts and accessories.ts. Killing the app loses nothing.
+// A workout from start to finish: who's in it, and the ways out of it.
+// Everything about one in progress is written the moment it happens, here and
+// in logging.ts and accessories.ts. Killing the app loses nothing. What this
+// phone is showing of it is in screen.ts.
 
 export async function activeSession(db: WigwamDb = defaultDb): Promise<SessionRow | undefined> {
   return db.sessions.where('status').equals('active').first()
@@ -67,29 +67,8 @@ export async function startSession(
   return sessionId
 }
 
-export async function setActiveProfile(sessionId: string, profileId: string, db: WigwamDb = defaultDb): Promise<void> {
-  await db.sessions.update(sessionId, { activeProfileId: profileId })
-}
-
-export async function setRotate(sessionId: string, rotate: boolean, db: WigwamDb = defaultDb): Promise<void> {
-  await db.sessions.update(sessionId, { rotate })
-}
-
 export async function setEntryNotes(entryId: string, notes: string, db: WigwamDb = defaultDb): Promise<void> {
   await db.entries.update(entryId, { notes })
-}
-
-/** Remembers an exercise folded or opened by hand, so it stays that way through a reload. */
-export async function setCollapsed(
-  entryId: string,
-  slotId: string,
-  collapsed: boolean,
-  db: WigwamDb = defaultDb,
-): Promise<void> {
-  await db.transaction('rw', db.entries, async () => {
-    const entry = await db.entries.get(entryId)
-    if (entry) await db.entries.update(entryId, { collapsed: { ...entry.collapsed, [slotId]: collapsed } })
-  })
 }
 
 /** How the whole workout felt. Undefined clears it. */
@@ -111,11 +90,7 @@ export async function finishSession(sessionId: string, db: WigwamDb = defaultDb,
         .count()
       // An extra day is on top of the week, so it finishes nothing in it.
       const week = worked > 0 && !isExtraDay(entry.dayId) ? await db.weeks.get(entry.weekId) : undefined
-      if (week) {
-        const days = { ...week.days, [entry.dayId]: 'done' as const }
-        const program = await loadProgram(entry.profileId, db)
-        await db.weeks.update(week.id, { days, completedAt: completedAtFor(week, days, program, now) })
-      }
+      if (week) await changeDays(week, { [entry.dayId]: 'done' }, db, now)
       const day = isExtraDay(entry.dayId)
         ? undefined
         : findDay(await loadWeekProgram(entry.profileId, await db.weeks.get(entry.weekId), db), entry.dayId)
@@ -145,11 +120,7 @@ export async function skipEntry(entryId: string, db: WigwamDb = defaultDb, now =
     if (sets.some((s) => !s.warmup)) throw new Error('Sets are logged for this day. Finish the workout instead.')
     await db.sets.bulkDelete(sets.map((s) => s.id))
     const week = isExtraDay(entry.dayId) ? undefined : await db.weeks.get(entry.weekId)
-    if (week) {
-      const days = { ...week.days, [entry.dayId]: 'skipped' as const }
-      const program = await loadProgram(entry.profileId, db)
-      await db.weeks.update(week.id, { days, completedAt: completedAtFor(week, days, program, now) })
-    }
+    if (week) await changeDays(week, { [entry.dayId]: 'skipped' }, db, now)
     await db.entries.delete(entryId)
     const session = await db.sessions.get(entry.sessionId)
     if (!session) return 'ended'
@@ -199,14 +170,8 @@ export async function deleteSession(sessionId: string, db: WigwamDb = defaultDb,
     for (const entry of await db.entries.where('sessionId').equals(sessionId).toArray()) {
       const week = entry.status === 'done' && !isExtraDay(entry.dayId) ? await db.weeks.get(entry.weekId) : undefined
       if (!week) continue
-      const days = { ...week.days }
-      if (week.endedAt === undefined) {
-        delete days[entry.dayId]
-        const program = await loadProgram(entry.profileId, db)
-        await db.weeks.update(week.id, { days, completedAt: completedAtFor(week, days, program, now) })
-      } else {
-        await db.weeks.update(week.id, { days: { ...days, [entry.dayId]: 'skipped' } })
-      }
+      if (week.endedAt === undefined) await changeDays(week, { [entry.dayId]: undefined }, db, now)
+      else await db.weeks.update(week.id, items('days', { [entry.dayId]: 'skipped' as const }))
     }
     await db.sets.where('sessionId').equals(sessionId).delete()
     await db.entries.where('sessionId').equals(sessionId).delete()
@@ -245,12 +210,7 @@ export async function reopenSession(sessionId: string, db: WigwamDb = defaultDb,
     }
     for (const entry of entries) {
       const week = entry.status === 'done' && !isExtraDay(entry.dayId) ? await db.weeks.get(entry.weekId) : undefined
-      if (week) {
-        const days = { ...week.days }
-        delete days[entry.dayId]
-        const program = await loadProgram(entry.profileId, db)
-        await db.weeks.update(week.id, { days, completedAt: completedAtFor(week, days, program, now) })
-      }
+      if (week) await changeDays(week, { [entry.dayId]: undefined }, db, now)
       await db.entries.update(entry.id, { status: 'active' })
     }
     await db.sessions.update(sessionId, { status: 'active', endedAt: undefined })

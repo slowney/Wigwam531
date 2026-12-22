@@ -139,9 +139,9 @@ export interface SessionRow {
   gymId: string
   /** Profile ids in tab order. */
   participants: string[]
-  /** The tab on screen, saved so a reload lands on the same person. */
+  /** The tab it opened on. Where this phone has gone since is in screen.ts. */
   activeProfileId: string
-  /** Jump to the next lifter's tab after each logged set. */
+  /** Whether it started by jumping to the next lifter after each set. Changes are in screen.ts too. */
   rotate: boolean
 }
 
@@ -184,7 +184,7 @@ export interface EntryRow {
   lighter?: Record<string, Lighter>
   /** What "Short on time" took out of today, so it can be put back. The skips and supersets themselves are above. */
   trim?: Trim & { minutes: number }
-  /** Exercises folded or opened by hand, by slot id. Saved so a reload looks the same. */
+  /** Exercises folded or opened by hand, on workouts from before that moved to screen.ts. */
   collapsed?: Record<string, boolean>
   notes?: string
   /** How the whole workout felt, asked for at the end. */
@@ -268,6 +268,33 @@ export type WigwamDb = Dexie & {
 /** The latest db.version() below. Backups carry it so old ones can be upgraded. */
 export const SCHEMA_VERSION = 7
 
+/**
+ * The app's own tables. A connected phone's database has more in it: the sync
+ * service's, one of which holds its sign-in. So nothing that copies or clears
+ * "every table" may ask Dexie what there is.
+ */
+export const TABLES = [
+  'settings',
+  'profiles',
+  'programs',
+  'trainingMaxes',
+  'bodyweights',
+  'gyms',
+  'exercises',
+  'ratings',
+  'weeks',
+  'sessions',
+  'entries',
+  'sets',
+  'restrictions',
+  'schemes',
+  'templates',
+  'savedDays',
+  'conditioning',
+] as const
+
+export const appTables = (db: WigwamDb): Table[] => TABLES.map((name) => db.table(name))
+
 export function openDb(name = 'wigwam531'): WigwamDb {
   const db = new Dexie(name) as WigwamDb
   // Versions only ever add tables or indexes. Never edit a version that has
@@ -303,6 +330,18 @@ export const db = openDb()
 /** String ids, so rows stay unique if two phones' data ever meet. */
 export function newId(): string {
   return crypto.randomUUID()
+}
+
+/**
+ * A change to some items of a map field and no others: `items('days', { d1: 'done' })`.
+ * Undefined removes one. Writing the whole map back would undo what another
+ * phone changed in it meanwhile. Ids used as keys can't have a dot in them.
+ */
+export function items<Field extends string, Value>(
+  field: Field,
+  changes: Record<string, Value>,
+): Record<`${Field}.${string}`, Value> {
+  return Object.fromEntries(Object.entries(changes).map(([key, value]) => [`${field}.${key}`, value])) as Record<`${Field}.${string}`, Value>
 }
 
 /**

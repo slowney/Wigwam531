@@ -31,7 +31,7 @@ writing code.
 - The workout screen rework (next set kept in place, plates per side, who's next, one ⋯ menu per exercise, Undo on the set, faster logging), day names on Home, and clearing old double-tap copies in Settings are built and checked in the preview, waiting on real use.
 - One person per phone (the several-profiles screens are gone; "Whose phone is this?", a file to move each partner to their own phone) is built and checked in the preview, waiting on the user's phone and a partner's.
 - The ten approved ideas (`docs/PHASES.md`) are built and checked in the preview, waiting on real use: the workout screen (reps to beat, lighter after a miss, the ghost, short on time), conditioning, and looking back (early deload hint, cycle review, milestones, calendar, spreadsheet). On the phone, the spreadsheet's share sheet still needs a try.
-- The server trial for `docs/SYNC.md` (a throwaway app in its own repo, `wigwam-trial`) passed with pretend people and is waiting on two real iPhones. Its database key is in `Documents/wigwam-trial`, outside both repos: never print, copy or commit it.
+- The server trial for `docs/SYNC.md` (a throwaway app in its own repo, `wigwam-trial`) passed, on two real iPhones too. The groundwork for syncing (step 4) is built and checked in the preview and against the trial server; nothing is connected yet. Step 5 is next, and needs a yes to `dexie-cloud-addon` first. The trial's database key is in `Documents/wigwam-trial`, outside both repos: never print, copy or commit it.
 - **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules
@@ -77,6 +77,13 @@ but never one that older backups lack.
 - Dexie versions only add tables or indexes. Never edit a version that has shipped; add a new one.
 - Exercise IDs are permanent once shipped, because logged sets reference them. Change the display name, never the ID.
 - Exports carry a schema version. Importing an older export must keep working.
+
+**Write so that two phones can merge.** Change one item of a map with
+`items('days', { d1: 'done' })` (`src/db/db.ts`), never by writing the whole map
+back. Everything one tap saves goes in one transaction. A server refuses a whole
+save over one id that's taken, and the phone then drops it, so an id must never
+be shared by two people. `tests/two-phones.test.ts` checks this with two pretend
+phones. Read "Before a phone connects" in `docs/SYNC.md` before connecting one.
 
 **Never force an update.** `registerType: 'prompt'` is deliberate. An update
 must not reload the page under someone mid-set.
@@ -150,6 +157,9 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Tables with a `profileId`** must be listed in `PERSONAL` in `src/db/owner.ts`, or a person's file leaves them out. A test checks.
 - **Plans** are entries with status `planned` and an empty `sessionId` (`planDay` in `src/db/plans.ts`); `startSession` adopts them. Anything reading a person's entries must skip `planned` ones unless it wants plans, and anything that loops over "everyone in this session" must not run for an empty `sessionId`.
 - **Extra days** are entries whose `dayId` starts with `extra:` (`isExtraDay`). No program has them, so nothing may write one into `WeekRow.days`, and labels go through `findDay(program, dayId, entry.extra?.name)`.
+- **Week ids** and the ids of Start Week's TM changes are worked out (`weekId`, `weekTmId` in `src/engine/week.ts`), so the same week started on two phones is one week. Older weeks have random ids.
+- **What this phone is showing** (open tab, Rotate, folded exercises) is in `src/db/screen.ts`, saved in settings. The old fields on sessions and entries are only read as a fallback.
+- **A new table** goes in `TABLES` (`src/db/db.ts`) as well, or backups leave it out. A test checks.
 - **Restarted weeks** (`restartedAt`) stay in the table so their sets keep a home, but they don't count. Read a person's weeks with `loadWeeks` / `currentWeek` or filter with `liveWeeks`, except for deload ids (`deloadWeekIds` takes every week, so a restarted deload's light sets still never carry over). A week's `wave` puts it on a cycle week by hand; `waveIndex` counts on from it.
 - **Goals** are target e1RMs on the profile (`goals`); the forecasts are worked out in `src/engine/goals.ts` every time they're shown.
 - **One person per phone.** Whose it is lives in `settings` (`owner`), and `src/db/owner.ts` has everything about it. Screens get them from `useMe()`, inside the `Mine` route in `App.tsx`; `/session`, `/sessions/:id`, `/plan/:id` and Settings sit outside it, because a workout never waits for "Whose phone is this?". Rows still carry a `profileId`, so always filter by it: other people's may be in the same tables.

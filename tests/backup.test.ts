@@ -12,7 +12,7 @@ import {
   type BackupFile,
   type BackupState,
 } from '../src/db/backup.ts'
-import { SCHEMA_VERSION, getSetting, openDb, setSetting } from '../src/db/db.ts'
+import { SCHEMA_VERSION, TABLES, getSetting, openDb, setSetting } from '../src/db/db.ts'
 import { addBodyweight, createProfile, setTm } from '../src/db/profiles.ts'
 import { loadDemo } from '../src/db/demo.ts'
 import { ensureSeeded } from '../src/db/seed.ts'
@@ -107,6 +107,32 @@ describe('backup round trip', () => {
     const after = await exportBackup(restored, 7000)
     expect(after).toEqual(before)
     expect(after.tables['profiles']).toHaveLength(3)
+  })
+
+  // A connected phone's database also holds the sync service's tables, sign-in included.
+  it("leaves the sync service's tables and fields out, both ways", async () => {
+    const connected = async () => {
+      const db = await seededDb(freshName())
+      db.close()
+      db.version(SCHEMA_VERSION + 1).stores({ $logins: 'userId', members: 'id' })
+      await db.open()
+      await db.table('$logins').add({ userId: 'someone', accessToken: 'secret' })
+      await db.table('members').add({ id: 'm' })
+      return db
+    }
+    const db = await connected()
+    const account = { owner: 'someone@demo.local', realmId: 'someone@demo.local' }
+    await db.weeks.add({ id: 'w', profileId: 'p', number: 1, type: 'normal', startedAt: 1, days: {}, ...account } as never)
+
+    const file = await exportBackup(db)
+    expect(Object.keys(file.tables).sort()).toEqual([...TABLES].sort())
+    expect(JSON.stringify(file)).not.toMatch(/secret|someone|realmId/)
+    expect(file.tables['weeks']).toEqual([{ id: 'w', profileId: 'p', number: 1, type: 'normal', startedAt: 1, days: {} }])
+
+    const other = await connected()
+    await importBackup({ ...file, tables: { ...file.tables, weeks: [{ ...(file.tables['weeks']![0] as object), ...account }] } }, other)
+    expect(await other.weeks.toArray()).toEqual(file.tables['weeks'])
+    expect(await other.table('$logins').count()).toBe(1)
   })
 
   it('restores all or nothing', async () => {

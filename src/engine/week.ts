@@ -3,6 +3,17 @@ import type { WeekType } from './plan.ts'
 import type { Program, ProgramDay } from './program.ts'
 import type { LoggedSet } from './types.ts'
 
+/**
+ * Ids worked out from what they're for, so that two phones starting the same
+ * week make the same one, and raise its TMs once. A restarted week keeps its
+ * number, so the weeks that have already had it count too.
+ */
+export const weekId = (profileId: string, number: number, before: number): string =>
+  `${profileId}-w${number}${before ? `r${before}` : ''}`
+
+/** The TM change Start Week makes to one lift. */
+export const weekTmId = (week: string, exerciseId: string): string => `${week}-tm-${exerciseId}`
+
 export type DayStatus = 'pending' | 'done' | 'skipped'
 
 /** One pass through a profile's program. Weeks are per person, not calendar weeks. */

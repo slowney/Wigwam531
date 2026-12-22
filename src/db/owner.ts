@@ -1,5 +1,5 @@
 import { exportBackup, type BackupFile } from './backup.ts'
-import { db as defaultDb, getSetting, newId, setSetting, type ProfileRow, type SessionRow, type WigwamDb } from './db.ts'
+import { appTables, db as defaultDb, getSetting, newId, setSetting, type ProfileRow, type SessionRow, type WigwamDb } from './db.ts'
 import { createProfile, detachFollower, loadEveryone, loadProgram, type NewProfile } from './profiles.ts'
 import { activeSession } from './sessions.ts'
 
@@ -144,7 +144,7 @@ export async function markHandedOver(profileId: string, db: WigwamDb = defaultDb
 
 /** Takes someone off this phone for good. Refused while the only copy of their training is here. */
 export async function removePerson(profileId: string, db: WigwamDb = defaultDb): Promise<void> {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', appTables(db), async () => {
     const { me, training } = await loadOwner(db)
     if (!me || me.id === profileId) throw new Error("That's whose phone this is.")
     if (training) throw new Error('Finish the workout first.')

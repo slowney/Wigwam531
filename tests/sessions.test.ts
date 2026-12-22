@@ -18,11 +18,11 @@ import {
   finishSession,
   rateEntry,
   reopenSession,
-  setActiveProfile,
-  setCollapsed,
   skipEntry,
   startSession,
 } from '../src/db/sessions.ts'
+import { setActiveProfile, setCollapsed } from '../src/db/screen.ts'
+import { loadWorkout } from '../src/db/workout.ts'
 import { endWeek, ensureFirstWeek, loadWeekOverview, setDayStatus, skipDay } from '../src/db/weeks.ts'
 import { dayProgress, nextSet } from '../src/engine/session.ts'
 import { addFollower, addLeader, doWorkout, freshDb, lifts, planFor } from './helpers.ts'
@@ -203,13 +203,43 @@ describe('folding and rating', () => {
     await setCollapsed(entry.id, 'd1-t1', true, db)
     await setCollapsed(entry.id, 'd1-t2', false, db)
     await rateEntry(entry.id, 4, db)
-    expect(await db.entries.get(entry.id)).toMatchObject({
-      collapsed: { 'd1-t1': true, 'd1-t2': false },
-      rating: 4,
-    })
+    const person = (await loadWorkout(undefined, db)).people[0]!
+    expect(person.folded).toEqual({ 'd1-t1': true, 'd1-t2': false })
+    expect(person.entry.rating).toBe(4)
 
     await rateEntry(entry.id, undefined, db)
     expect((await db.entries.get(entry.id))?.rating).toBeUndefined()
+  })
+
+  it('carries on from a workout started before that was kept apart', async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    const partner = await addFollower(db, 'Partner', lead, lifts(185, 225, 95, 275))
+    const id = await startSession([lead, partner].map((profileId) => ({ profileId, dayId: 'd1' })), 'home', db)
+    await db.sessions.update(id, { activeProfileId: partner, rotate: false })
+    const entry = await entryOf(db, id, lead)
+    await db.entries.update(entry.id, { collapsed: { 'd1-t1': true } })
+
+    const before = await loadWorkout(undefined, db)
+    expect(before).toMatchObject({ activeProfileId: partner, rotate: false })
+    expect(before.people[0]!.folded).toEqual({ 'd1-t1': true })
+    await setCollapsed(entry.id, 'd1-t1', false, db)
+    await setActiveProfile(id, lead, db)
+    const after = await loadWorkout(undefined, db)
+    expect(after).toMatchObject({ activeProfileId: lead, rotate: false })
+    expect(after.people[0]!.folded).toEqual({ 'd1-t1': false })
+  })
+
+  it('forgets workouts that are over', async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    const first = await startSession([{ profileId: lead, dayId: 'd1' }], 'home', db)
+    await setCollapsed((await entryOf(db, first, lead)).id, 'd1-t1', true, db)
+    await finishSession(first, db)
+    const second = await entryOf(db, await startSession([{ profileId: lead, dayId: 'd2' }], 'home', db), lead)
+    await setCollapsed(second.id, 'd2-t1', true, db)
+    expect((await db.settings.get('workoutScreen'))?.value).toMatchObject({ folded: { [second.id]: { 'd2-t1': true } } })
+    expect(Object.keys(((await db.settings.get('workoutScreen'))!.value as { folded: object }).folded)).toHaveLength(1)
   })
 })
 
@@ -272,7 +302,8 @@ describe('the app being killed mid-workout', () => {
     db.close()
 
     const reopened = openDb(name)
-    expect(await activeSession(reopened)).toMatchObject({ id, activeProfileId: partner })
+    expect((await activeSession(reopened))?.id).toBe(id)
+    expect((await loadWorkout(undefined, reopened)).activeProfileId).toBe(partner)
     expect(await reopened.entries.get(entry.id)).toMatchObject({ restEndsAt: 121_000 })
     expect(await reopened.sets.where('sessionId').equals(id).count()).toBe(1)
     reopened.close()

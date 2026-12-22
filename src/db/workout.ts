@@ -17,6 +17,7 @@ import { loadGym } from './gyms.ts'
 import { loadRatings } from './library.ts'
 import { loadProgram, loadTms } from './profiles.ts'
 import { loadRestrictions } from './restrictions.ts'
+import { loadScreen, type WorkoutScreen } from './screen.ts'
 import { activeSession } from './sessions.ts'
 import { programFor } from './weeks.ts'
 
@@ -39,17 +40,22 @@ export interface WorkoutPerson {
   targets: MuscleTargets
   /** Sets logged in this workout, in the order they were logged. */
   today: SetRow[]
+  /** Exercises folded (true) or opened (false) by hand on this phone, by slot id. */
+  folded: Record<string, boolean>
 }
 
 export interface Workout {
   session?: SessionRow
   plan?: EntryRow
   people: WorkoutPerson[]
+  /** The tab open on this phone. */
+  activeProfileId?: string
+  rotate: boolean
   gym: Gym
   defaults: Defaults
 }
 
-async function personFor(entry: EntryRow, today: SetRow[], db: WigwamDb): Promise<WorkoutPerson | undefined> {
+async function personFor(entry: EntryRow, today: SetRow[], screen: WorkoutScreen, db: WigwamDb): Promise<WorkoutPerson | undefined> {
   const { profileId } = entry
   const profile = await db.profiles.get(profileId)
   if (!profile) return undefined
@@ -74,6 +80,7 @@ async function personFor(entry: EntryRow, today: SetRow[], db: WigwamDb): Promis
     restrictions,
     targets: targetsFor(profile.muscleTargets),
     today: today.filter((s) => s.entryId === entry.id),
+    folded: screen.folded(entry),
   }
 }
 
@@ -87,24 +94,27 @@ export async function loadWorkout(planId?: string, db: WigwamDb = defaultDb): Pr
     const plan = await db.entries.get(planId)
     // A workout starts at the home gym unless picked otherwise, so that's what a plan is for.
     const gym = await loadGym(undefined, db)
-    if (plan?.status !== 'planned') return { people: [], gym, defaults }
-    const person = await personFor(plan, [], db)
-    return { plan, people: person ? [person] : [], gym, defaults }
+    if (plan?.status !== 'planned') return { people: [], rotate: false, gym, defaults }
+    const person = await personFor(plan, [], await loadScreen(undefined, db), db)
+    return { plan, people: person ? [person] : [], rotate: false, gym, defaults }
   }
   const session = await activeSession(db)
-  if (!session) return { people: [], gym: await loadGym(undefined, db), defaults }
+  if (!session) return { people: [], rotate: false, gym: await loadGym(undefined, db), defaults }
+  const screen = await loadScreen(session, db)
   const entries = await db.entries.where('sessionId').equals(session.id).toArray()
   // Stored by id, so in no useful order: the last one's weight is what the next set starts from.
   const today = await db.sets.where('sessionId').equals(session.id).sortBy('at')
   const people = await Promise.all(
     session.participants.map((profileId) => {
       const entry = entries.find((e) => e.profileId === profileId)
-      return entry && personFor(entry, today, db)
+      return entry && personFor(entry, today, screen, db)
     }),
   )
   return {
     session,
     people: people.filter((p) => p !== undefined),
+    activeProfileId: screen.activeProfileId,
+    rotate: screen.rotate,
     gym: await loadGym(session.gymId, db),
     defaults,
   }

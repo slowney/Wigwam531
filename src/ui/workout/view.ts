@@ -234,7 +234,7 @@ export function raceText(view: Pick<View, 'race' | 'ghost'>): string | undefined
 
 /** Folded to a line: by hand, or because it's finished. */
 export function isFolded(view: View, slot: PlannedSlot, planning = false): boolean {
-  const manual = view.person.entry.collapsed?.[slot.slotId]
+  const manual = view.person.folded[slot.slotId]
   // Left out altogether, by "Short on time" say: nothing in it to see.
   if (manual === undefined && slot.sets.length > 0 && slot.sets.every((s) => s.skipped)) return true
   // Planning is about the accessories: the main lifts start folded.

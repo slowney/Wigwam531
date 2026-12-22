@@ -11,6 +11,7 @@ import { cycleStep, defaultTable, type ProgressionTable } from '../engine/progre
 import { currentTms } from '../engine/tms.ts'
 import {
   db as defaultDb,
+  items,
   newId,
   type BodyweightRow,
   type ProfileRow,
@@ -151,13 +152,8 @@ export async function setMuscleTarget(
   sets: number,
   db: WigwamDb = defaultDb,
 ): Promise<void> {
-  await db.transaction('rw', db.profiles, async () => {
-    const profile = await db.profiles.get(profileId)
-    if (!profile) return
-    const changes = { ...profile.muscleTargets, [muscle]: Math.max(0, Math.round(sets * 2) / 2) }
-    if (changes[muscle] === DEFAULT_TARGETS[muscle]) delete changes[muscle]
-    await db.profiles.update(profileId, { muscleTargets: changes })
-  })
+  const target = Math.max(0, Math.round(sets * 2) / 2)
+  await db.profiles.update(profileId, items('muscleTargets', { [muscle]: target === DEFAULT_TARGETS[muscle] ? undefined : target }))
 }
 
 export async function resetMuscleTargets(profileId: string, db: WigwamDb = defaultDb): Promise<void> {
