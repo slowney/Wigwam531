@@ -1,6 +1,7 @@
 import { openSlots } from '../engine/deload.ts'
 import type { WeekType } from '../engine/plan.ts'
 import type { ProgramDay } from '../engine/program.ts'
+import type { ProgramChange } from '../engine/programDiff.ts'
 import type { PercentSet, Scheme } from '../engine/schemes.ts'
 import type { ExerciseLookup } from '../engine/types.ts'
 
@@ -30,6 +31,45 @@ export function formatDate(ms: number, now = Date.now()): string {
     day: 'numeric',
     ...(sameYear ? {} : { year: 'numeric' }),
   })
+}
+
+/** "Ann, Bo and Cy". */
+export const listed = (names: ReadonlyArray<string>): string =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '')
+
+/** What a group's leader changed in the program, a line each. */
+export function changeText(change: ProgramChange, nameOf: (exerciseId: string) => string, schemeOf: (id: string) => Scheme | undefined): string {
+  switch (change.kind) {
+    case 'program':
+      return `It's a different program now: ${change.name}`
+    case 'dayAdded':
+      return `${change.day} is new`
+    case 'dayRemoved':
+      return `${change.day} is gone`
+    case 'dayRenamed':
+      return `${change.from} is now called ${change.day}`
+    case 'daysMoved':
+      return 'The days are in a different order'
+    case 'order':
+      return `${change.day}: the lifts are in a different order`
+    case 'accessories':
+      return `${change.day}: different accessory slots, focus or groups`
+    case 'liftAdded':
+      return `${change.day}: ${nameOf(change.exerciseId)} added`
+    case 'liftRemoved':
+      return `${change.day}: ${nameOf(change.exerciseId)} taken out`
+    case 'liftSwapped':
+      return `${change.day}: ${nameOf(change.exerciseId)} instead of ${nameOf(change.from)}`
+    case 'pinned':
+      return `${change.day}: ${nameOf(change.exerciseId)} added, every time`
+    case 'unpinned':
+      return `${change.day}: ${nameOf(change.exerciseId)} isn't there every time any more`
+    case 'liftChanged': {
+      const scheme = schemeOf(change.schemeId)
+      const how = scheme ? (scheme.kind === 'range' ? schemeSummary(scheme) : scheme.name) : 'different sets'
+      return `${change.day}: ${nameOf(change.exerciseId)} is now ${how}${change.tmFrom ? `, from the ${nameOf(change.tmFrom)} TM` : ''}`
+    }
+  }
 }
 
 /** "just now", "5 min ago", "3 h ago", then the date. */

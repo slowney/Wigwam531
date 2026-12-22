@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
 import { keepSending, rejoinAccount } from './db/account.ts'
 import { requestPersistence } from './db/db.ts'
+import { keepGroup } from './db/group.ts'
 import { ensureSeeded } from './db/seed.ts'
 import { App } from './ui/App.tsx'
 import { AppGuard } from './ui/CrashScreen.tsx'
@@ -13,6 +14,7 @@ rejoinAccount()
   .then((moved) => (moved ? location.reload() : ensureSeeded()))
   .catch((e: unknown) => console.error('Seeding failed', e))
 keepSending()
+keepGroup()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

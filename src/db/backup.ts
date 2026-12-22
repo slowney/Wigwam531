@@ -3,6 +3,7 @@ import {
   db as defaultDb,
   getSetting,
   hasOwnIds,
+  ownFields,
   plainId,
   SCHEMA_VERSION,
   type BodyweightRow,
@@ -24,7 +25,7 @@ import {
 } from './db.ts'
 import type { Gym } from '../engine/types.ts'
 import { CONNECTED_AT } from './connection.ts'
-import { forAccount, whoseFile } from './person.ts'
+import { forAccount, onTheirOwn, whoseFile } from './person.ts'
 
 // A backup is every table, verbatim. Restoring replaces everything on the
 // phone, all or nothing: there is no merge, so there's nothing to get wrong.
@@ -38,24 +39,11 @@ export interface BackupFile {
   tables: Record<string, unknown[]>
 }
 
-/** Fields the sync service adds to a row: whose account it's in, which is an email address. */
-const SYNC_FIELDS = ['owner', 'realmId']
-
-/**
- * A row as the app wrote it. One that says it's someone else's is refused by
- * the server and then removed from the phone, so a file must never carry that.
- * Always a copy, because the service writes those fields on the row it's given to save.
- */
-function ownFields(row: unknown): unknown {
-  if (typeof row !== 'object' || row === null) return row
-  return Object.fromEntries(Object.entries(row).filter(([key]) => !SYNC_FIELDS.includes(key)))
-}
-
 export async function exportBackup(db: WigwamDb = defaultDb, now = Date.now()): Promise<BackupFile> {
   const tables: Record<string, unknown[]> = {}
   await db.transaction('r', appTables(db), async () => {
     for (const table of appTables(db)) {
-      const rows = (await table.toArray()).map(ownFields)
+      const rows: unknown[] = (await table.toArray()).map(ownFields)
       // The ids the app knows, not an account's, so the file opens on any phone.
       tables[table.name] = hasOwnIds(table.name) ? (rows as Array<{ id: string }>).map((r) => ({ ...r, id: plainId(r.id) })) : rows
     }
@@ -93,7 +81,7 @@ export function parseBackup(text: string): BackupFile {
 
 /** Older backups are brought up to date here, one schema version at a time. */
 function upgradeBackup(file: BackupFile): BackupFile {
-  // Versions 2 to 7 only added tables, so older files restore as they are
+  // Versions 2 to 8 only added tables, so older files restore as they are
   // and the new tables start empty.
   return { ...file, schemaVersion: SCHEMA_VERSION }
 }
@@ -227,11 +215,16 @@ async function fileForAccount(file: BackupFile, db: WigwamDb): Promise<BackupFil
   if (!(file.tables['profiles'] as ProfileRow[] | undefined)?.some((p) => p.id === me.id)) {
     throw new Error(`That's not ${me.name}'s training${names ? `, it's ${names}'s` : ''}. Turn off automatic backup to restore it anyway.`)
   }
-  return forAccount(file, me.id)
+  const mine = forAccount(file, me.id)
+  // Still in the group whose program they followed then? They carry on following it.
+  const row = (file.tables['programs'] as ProgramRow[] | undefined)?.find((p) => p.profileId === me.id)
+  if (!row?.followsGroup || !(await db.sharedPrograms.get(row.followsGroup))) return mine
+  return { ...mine, tables: { ...mine.tables, programs: [row] } }
 }
 
 export async function importBackup(file: BackupFile, db: WigwamDb = defaultDb): Promise<void> {
-  const { tables } = db.synced ? await fileForAccount(file, db) : file
+  // Without an account there's no group to follow.
+  const { tables } = db.synced ? await fileForAccount(file, db) : onTheirOwn(file)
   await db.transaction('rw', appTables(db), async () => {
     for (const table of appTables(db)) {
       await table.clear()

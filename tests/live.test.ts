@@ -4,7 +4,9 @@ import { exportBackup, loadBackupState } from '../src/db/backup.ts'
 import { live, setSetting, type WigwamDb } from '../src/db/db.ts'
 import { loadConditioning, saveConditioning } from '../src/db/conditioning.ts'
 import { loadDefaults, saveRestTimes } from '../src/db/defaults.ts'
+import { followGroup, loadFollowed, loadFollowPreview, loadProgramNews } from '../src/db/following.ts'
 import { loadGoals } from '../src/db/goals.ts'
+import { acceptInvitation, createGroup, invite, loadGroupState, loadLeader, loadLostGroup } from '../src/db/group.ts'
 import { loadCalendar, loadPastWorkout, loadPastWorkouts } from '../src/db/history.ts'
 import { loadMilestones } from '../src/db/milestones.ts'
 import { exerciseUse } from '../src/db/library.ts'
@@ -18,6 +20,7 @@ import { setActiveProfile } from '../src/db/screen.ts'
 import { exportSets } from '../src/db/spreadsheet.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { loadWorkout } from '../src/db/workout.ts'
+import { Garage } from './garage.ts'
 import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
 
 // A screen that doesn't notice a change is the worst kind of bug here: the
@@ -81,6 +84,37 @@ describe('what the screens load', () => {
     const watching = liveQuery(live(() => load(db, { lead, past }))).subscribe(() => runs++)
     await vi.waitFor(() => expect(runs).toBe(1), 5_000)
     await change(db, { lead, past, now })
+    await vi.waitFor(() => expect(runs).toBeGreaterThan(1), 2_000)
+    watching.unsubscribe()
+  })
+
+  type GroupChange = (db: WigwamDb, ids: { me: string }) => Promise<unknown>
+  const card: GroupChange = (db, { me }) => db.cards.filter((c) => c.profileId !== me).modify({ name: 'Anna' })
+  const program: GroupChange = (db) => db.programs.toCollection().modify((p) => void (p.program = { ...p.program!, name: 'Another' }))
+  const shared: GroupChange = (db) => db.sharedPrograms.toCollection().modify((p) => void (p.program = { ...p.program, name: 'Another' }))
+  const inGroup: Array<[string, (db: WigwamDb, ids: { me: string; group: string }) => unknown, GroupChange]> = [
+    ['the group', (db, { me }) => loadGroupState(me, db), card],
+    ['the group, by who is in it', (db, { me }) => loadGroupState(me, db), (db) => db.table('members').toCollection().modify({ name: 'Someone' })],
+    ["the leader's name", (db, { me }) => loadLeader(me, db), card],
+    ['what the leader changed', (db, { me }) => loadProgramNews(me, db), program],
+    ['a followed program', (db, { me }) => loadFollowed(me, db), shared],
+    ['a look at the program before following it', (db, { me, group }) => loadFollowPreview(me, group, db), shared],
+    ['a group that is gone', (db) => loadLostGroup(db), (db) => setSetting('lostGroup', true, db)],
+  ]
+
+  it.each(inGroup)('keeps up: %s', async (_, load, change) => {
+    const garage = new Garage()
+    const [ann, bo] = [await garage.person('Ann'), await garage.person('Bo')]
+    const group = await createGroup('Garage', ann.db)
+    await invite(group, { name: 'Bo', email: 'bo@example.com' }, ann.db)
+    await garage.meet(1, ann, bo)
+    await acceptInvitation(group, bo.db)
+    await garage.meet(2, ann, bo)
+    await followGroup(bo.me, group, false, bo.db, 3)
+    let runs = 0
+    const watching = liveQuery(live(() => load(bo.db, { me: bo.me, group }))).subscribe(() => runs++)
+    await vi.waitFor(() => expect(runs).toBe(1), 5_000)
+    await change(bo.db, { me: bo.me })
     await vi.waitFor(() => expect(runs).toBeGreaterThan(1), 2_000)
     watching.unsubscribe()
   })

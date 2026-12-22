@@ -8,6 +8,7 @@ import { skipDay, weekState, type WeekOverview } from '../../db/weeks.ts'
 import { dayLabel, type ProgramDay } from '../../engine/program.ts'
 import { statusOf } from '../../engine/week.ts'
 import { AccountReminder } from '../AccountSection.tsx'
+import { GroupNews } from '../GroupSection.tsx'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { ConditioningCard } from '../components/Conditioning.tsx'
 import { MenuItem } from '../components/forms.tsx'
@@ -69,6 +70,7 @@ export function Home() {
         </Link>
       )}
 
+      <GroupNews profileId={me.id} />
       <AccountReminder />
       <BackupReminder />
 

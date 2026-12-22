@@ -17,7 +17,7 @@ import {
 } from '../src/db/account.ts'
 import { backupReminder, exportBackup, importBackup, loadBackupState, type BackupFile } from '../src/db/backup.ts'
 import { accountToDelete, usesAccount } from '../src/db/connection.ts'
-import { getSetting, hasOwnIds, openDb, setSetting, TABLES, type WigwamDb } from '../src/db/db.ts'
+import { getSetting, hasOwnIds, setSetting, TABLES, type WigwamDb } from '../src/db/db.ts'
 import { loadDefaults, resetDefaults, saveRestTimes, saveWarmups } from '../src/db/defaults.ts'
 import { loadGym, resetGym, setPlates } from '../src/db/gyms.ts'
 import { addCustomExercise, deleteCustomExercise, loadCustomExercises, updateCustomExercise, type NewExercise } from '../src/db/library.ts'
@@ -31,19 +31,9 @@ import { deleteScheme, loadCustomSchemes, saveScheme } from '../src/db/schemes.t
 import { ensureSeeded } from '../src/db/seed.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { addFollower, addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
+import { freshAccount } from './phones.ts'
 
 const DAY = 86_400_000
-/** An account's database without the server. Like the real one, it writes whose a row is on the row it's handed. */
-function freshAccount(): WigwamDb {
-  const db = openDb(`account-${crypto.randomUUID()}`, { addons: [] })
-  for (const name of TABLES) {
-    if (name === 'settings') continue
-    db.table(name).hook('creating', (_, row: object) => {
-      Object.assign(row, { owner: 'someone@example.com', realmId: 'someone@example.com' })
-    })
-  }
-  return db
-}
 const online = async () => {}
 
 const RAISE: NewExercise = {
@@ -408,15 +398,8 @@ describe('a sign-in that fails', () => {
 })
 
 describe('how the backup is doing', () => {
-  /** With the tables the add-on would have made. */
-  function withService(): WigwamDb {
-    const db = freshAccount()
-    db.version(100).stores({ $logins: 'userId', $syncState: '', ...Object.fromEntries(TABLES.map((t) => [`$${t}_mutations`, '++rev'])) })
-    return db
-  }
-
   it('counts what is waiting, and says why nothing is moving', async () => {
-    const db = withService()
+    const db = freshAccount()
     expect(await loadAccountStatus(freshDb())).toBeNull()
     expect(await loadAccountStatus(db)).toMatchObject({ stopped: 'signedOut', waiting: 0 })
     const login = { userId: 'a@example.com', email: 'a@example.com', isLoggedIn: true }
@@ -435,7 +418,7 @@ describe('how the backup is doing', () => {
   })
 
   it('signs in again without ever looking signed out, and only to the same account', async () => {
-    const [db, door] = [withService(), withService()]
+    const [db, door] = [freshAccount(), freshAccount()]
     const mine = { userId: 'a@example.com', email: 'a@example.com', isLoggedIn: true }
     await db.table('$logins').put({ ...mine, refreshToken: 'dead' })
     await db.table('$sets_mutations').add({ keys: ['a'] })

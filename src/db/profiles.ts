@@ -110,10 +110,11 @@ export async function loadEveryone(db: WigwamDb = defaultDb): Promise<ProfileRow
   return (await db.profiles.toArray()).sort((a, b) => a.createdAt - b.createdAt)
 }
 
-/** The program this profile actually runs: their own, or their leader's plus overrides. */
+/** The program this profile actually runs: their own, or their leader's or group's plus overrides. */
 export async function loadProgram(profileId: string, db: WigwamDb = defaultDb): Promise<Program | undefined> {
   const row = await db.programs.get(profileId)
   if (!row) return undefined
+  if (row.followsGroup) return row.program && resolveProgram(row.program, row.overrides)
   if (!row.followsProfileId) return row.program
   const leader = await db.programs.get(row.followsProfileId)
   return leader?.program ? resolveProgram(leader.program, row.overrides) : undefined
@@ -121,13 +122,14 @@ export async function loadProgram(profileId: string, db: WigwamDb = defaultDb): 
 
 /**
  * Turns a follower's program into their own copy of what they were running,
- * overrides included. Used when a phone gets its one owner, and for unfollow.
+ * overrides included. Used when a phone gets its one owner, and to stop
+ * following, someone here or a group.
  */
 export async function detachFollower(profileId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
   await db.transaction('rw', db.programs, async () => {
     const program = await loadProgram(profileId, db)
     const row = await db.programs.get(profileId)
-    if (!row?.followsProfileId || !program) return
+    if (!(row?.followsProfileId || row?.followsGroup) || !program) return
     await db.programs.put({ profileId, program: structuredClone(program), updatedAt: now })
   })
 }

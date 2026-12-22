@@ -340,6 +340,7 @@ h2 {
 }
 
 .list.card {
+  margin-bottom: 12px;
   padding: 4px 16px;
 }
 
@@ -2512,6 +2513,53 @@ h2 {
 
 .menu-item-armed > span:first-child {
   color: var(--danger);
+}
+
+/* The list draws the lines between its rows already. */
+.list .picker-item {
+  min-height: 56px;
+  padding-block: var(--s2);
+  border-bottom: 0;
+}
+
+/* The card's own padding is enough above its first line. */
+.card > p:first-child {
+  margin-top: 0;
+}
+
+/* The group: a lift to a row, a person to a column. More people than fit
+   scroll sideways inside the card, and the lift stays in view. */
+.group-numbers {
+  margin: var(--s3) 0 var(--s2);
+  overflow-x: auto;
+}
+
+.group-numbers th,
+.group-numbers td {
+  min-width: 68px;
+  vertical-align: top;
+}
+
+.group-numbers thead th {
+  border-top: 0;
+  color: var(--text);
+}
+
+.group-numbers tr > :first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+}
+
+.group-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.group-badge {
+  margin-left: var(--s2);
 }
 
 /* Stepping through months and cycles */

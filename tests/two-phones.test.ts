@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EXERCISES } from '../src/data/exercises.ts'
 import { PRESETS } from '../src/data/presets.ts'
 import { addAccessory } from '../src/db/accessories.ts'
-import { TABLES, type WigwamDb } from '../src/db/db.ts'
+import { GROUP_TABLES, TABLES, type WigwamDb } from '../src/db/db.ts'
 import { setGoal } from '../src/db/goals.ts'
 import { deleteSets, logSet, setFromPlan, setLighter, setSlotWeight, skipSet, swapExercise, undoSet } from '../src/db/logging.ts'
 import { addBodyweight, loadTms, setMuscleTarget } from '../src/db/profiles.ts'
@@ -198,5 +198,5 @@ it('no built-in id has a dot, which would split it when one item of a map change
 })
 
 it("lists every table the app has", () => {
-  expect(freshDb().tables.map((t) => t.name).sort()).toEqual([...TABLES].sort())
+  expect(freshDb().tables.map((t) => t.name).sort()).toEqual([...TABLES, ...GROUP_TABLES].sort())
 })

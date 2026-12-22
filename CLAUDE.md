@@ -32,6 +32,8 @@ writing code.
 - One person per phone (the several-profiles screens are gone; "Whose phone is this?", a file to move each partner to their own phone) is built and checked in the preview, waiting on the user's phone and a partner's.
 - The ten approved ideas (`docs/PHASES.md`) are built and checked in the preview, waiting on real use: the workout screen (reps to beat, lighter after a miss, the ghost, short on time), conditioning, and looking back (early deload hint, cycle review, milestones, calendar, spreadsheet). On the phone, the spreadsheet's share sheet still needs a try.
 - The server trial for `docs/SYNC.md` (a throwaway app in its own repo, `wigwam-trial`) passed, on two real iPhones too. Step 5, automatic backup (`dexie-cloud-addon`, approved), is built, checked in the preview against the trial server, and live on the real database. The user's phone is connected; it's waiting on a real workout or two before the partners' phones and step 6. The dev build only ever talks to the trial (`SERVER` in `src/db/connection.ts`), and the real database holds real people's training, so never test on it. Database keys are in `Documents/wigwam-trial` and `Documents/wigwam-cloud`, outside the repos: never print, copy or commit them.
+- Step 6, the garage's group (invite by email, everyone's numbers side by side, following the leader's program from another phone), is built and checked in the preview against the trial server, waiting on the partners' phones and a real invitation email.
+- **Critical, before anyone but close friends uses the app:** the server doesn't keep private rows as private as it should. The user accepted this for now. If opening the app up comes up, raise it first; see the note at the top of `docs/SYNC.md`. The details never go in this public repo (Claude's memory has them).
 - **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules
@@ -84,6 +86,12 @@ back. Everything one tap saves goes in one transaction. A server refuses a whole
 save over one id that's taken, and the phone then drops it, so an id must never
 be shared by two people. `tests/two-phones.test.ts` checks this with two pretend
 phones. Read "Before a phone connects" in `docs/SYNC.md` before changing how one does.
+
+**Never save something shared together with someone's own rows.** The group's
+tables (`GROUP_TABLES`: `cards`, `sharedPrograms`, plus the add-on's `realms` and
+`members`) get transactions of their own, because the server refuses a save whole.
+What goes on a card is the table under "Who sees what" in `docs/SYNC.md`; a new
+field on it needs the user's yes. The tests check both.
 
 **Garages, custom exercises, schemes, saved programs and saved days go through
 `ownTable`** (`src/db/db.ts`), never `db.gyms` and so on. In an account their ids
@@ -164,11 +172,13 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Extra days** are entries whose `dayId` starts with `extra:` (`isExtraDay`). No program has them, so nothing may write one into `WeekRow.days`, and labels go through `findDay(program, dayId, entry.extra?.name)`.
 - **Week ids** and the ids of Start Week's TM changes are worked out (`weekId`, `weekTmId` in `src/engine/week.ts`), so the same week started on two phones is one week. Older weeks have random ids.
 - **What this phone is showing** (open tab, Rotate, folded exercises) is in `src/db/screen.ts`, saved in settings. The old fields on sessions and entries are only read as a fallback.
-- **A new table** goes in `TABLES` (`src/db/db.ts`) as well, or backups leave it out. A test checks.
+- **A new table** goes in `TABLES` (`src/db/db.ts`) as well, or backups leave it out; one the group shares goes in `GROUP_TABLES`, which backups must leave out. A test checks.
+- **The garage's group** is `src/db/group.ts` (who's in it, and `keepGroup`, which shares and takes over changes while the app is open) and `src/db/following.ts`. "The garage's group" in `docs/SYNC.md` has the rules and what the server does.
+- **Following the group** is `ProgramRow.followsGroup`: `program` is the leader's as last taken, `overrides` is what's theirs, and `seen` is the version before the changes they haven't been told about. So `row.program` isn't what they run; use `loadProgram`. `editProgram` refuses for them; use `overrideSlot`.
 - **Restarted weeks** (`restartedAt`) stay in the table so their sets keep a home, but they don't count. Read a person's weeks with `loadWeeks` / `currentWeek` or filter with `liveWeeks`, except for deload ids (`deloadWeekIds` takes every week, so a restarted deload's light sets still never carry over). A week's `wave` puts it on a cycle week by hand; `waveIndex` counts on from it.
 - **Goals** are target e1RMs on the profile (`goals`); the forecasts are worked out in `src/engine/goals.ts` every time they're shown.
 - **One person per phone.** Whose it is lives in `settings` (`owner`), and `src/db/owner.ts` has everything about it. Screens get them from `useMe()`, inside the `Mine` route in `App.tsx`; `/session`, `/sessions/:id`, `/plan/:id` and Settings sit outside it, because a workout never waits for "Whose phone is this?". Rows still carry a `profileId`, so always filter by it: other people's may be in the same tables.
-- **Followers and shared workouts** have no way in from the screens any more, but `followProfile`, `overrideSlot`, several participants in a session, and the workout screen's tabs and Rotate all stay: old backups hold them, a group workout can be running when the update arrives, and joined workouts will use them. The removed screens are in the `multi-profile` tag.
+- **Followers on the same phone (`followsProfileId`) and shared workouts** have no way in from the screens any more, but `followProfile`, `overrideSlot`, several participants in a session, and the workout screen's tabs and Rotate all stay: old backups hold them, a group workout can be running when the update arrives, and joined workouts will use them. The removed screens are in the `multi-profile` tag.
 - **Custom exercises** live in IndexedDB. `setCustomExercises` keeps a copy where `findExercise` sees it: `App` refreshes it on every change, and `addCustomExercise` does too. So use `findExercise` and `allExercises()`, never `EXERCISES` alone, anywhere a user's own exercise could turn up.
 - **Look:** the design tokens live at the top of `src/ui/styles.css`: type sizes in rem (`--fs-*`, which follow the iPhone's text size through Dynamic Type), spacing `--s1`–`--s6`, radii `--r-*`, surfaces up to `--surface-3`, and colour roles (amber `--accent` only for primary actions; `--warning` for warnings). Use them, not raw values. Numbers use `.num` / `--font-num` (SF Pro Rounded). Icons come from `src/ui/icons.tsx`; the mark from `src/ui/Mark.tsx`, which shares its shapes with `scripts/make-icons.mjs`. The dev build has a style page at `#/style`. The pre-redesign look is tagged `pre-redesign` (see `docs/LOOK.md`).
 - **Charts** are hand-drawn SVG (`src/ui/charts/`), no chart library. Series colours are `--chart-1` and `--chart-2`, validated for colour-blind separation on `--surface`; text stays in text colours.

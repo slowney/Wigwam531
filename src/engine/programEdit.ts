@@ -26,7 +26,7 @@ export const MAX_DAYS = 7
 export const MAX_FLEX = 6
 export const DEFAULT_FLEX = 3
 
-const DEFAULT_DAY_NAME = /^Day \d+$/
+export const DEFAULT_DAY_NAME = /^Day \d+$/
 
 function flex(count: number, newId: IdMaker): AccessorySlot[] {
   return Array.from({ length: count }, () => ({ id: newId(), kind: 'flex' as const }))
@@ -213,13 +213,23 @@ export function setOverride(
   changes: Partial<SlotFields>,
 ): ProgramOverrides {
   const slots = overrides?.slots ?? {}
-  return { slots: { ...slots, [slotId]: { ...slots[slotId], ...changes } } }
+  return { ...overrides, slots: { ...slots, [slotId]: { ...slots[slotId], ...changes } } }
 }
 
 export function clearOverride(overrides: ProgramOverrides | undefined, slotId: string): ProgramOverrides {
   const slots = { ...overrides?.slots }
   delete slots[slotId]
-  return { slots }
+  return { ...overrides, slots }
+}
+
+/** Without the changes to lifts and days that this program doesn't have: they'd never show again. */
+export function pruneOverrides(overrides: ProgramOverrides | undefined, program: Program): ProgramOverrides {
+  const slots = new Set(program.days.flatMap((d) => d.mains.map((m) => m.id)))
+  const days = new Set(program.days.map((d) => d.id))
+  const keep = <T>(map: Record<string, T> | undefined, ids: ReadonlySet<string>) =>
+    Object.fromEntries(Object.entries(map ?? {}).filter(([id]) => ids.has(id)))
+  const groups = keep(overrides?.groups, days)
+  return { slots: keep(overrides?.slots, slots), ...(Object.keys(groups).length ? { groups } : {}) }
 }
 
 // How nSuns itself runs its lifts, so one added to a day starts out the way
@@ -294,12 +304,59 @@ export function overrideDiff(leader: MainSlot, mine: SlotFields): Partial<SlotFi
   return diff
 }
 
-/** Saves accessories that went well together on a day, to offer there again. */
-export function addGroup(program: Program, dayId: string, group: Omit<AccessoryGroup, 'id'>, newId: IdMaker): Program {
+/**
+ * The changes that turn someone's group's program into the one they have, for
+ * when they start following it. They often have a copy of it already, from
+ * when one phone logged everyone, with a lift or two of their own.
+ */
+export function overridesFrom(base: Program, mine: Program): ProgramOverrides {
+  const slots: ProgramOverrides['slots'] = {}
+  const groups: NonNullable<ProgramOverrides['groups']> = {}
+  const own = new Map(mine.days.flatMap((d) => d.mains.map((m) => [m.id, m])))
+  for (const day of base.days) {
+    for (const slot of day.mains) {
+      const theirs = own.get(slot.id)
+      const diff = theirs && overrideDiff(slot, theirs)
+      if (diff && Object.keys(diff).length) slots[slot.id] = diff
+    }
+    const known = new Set((day.groups ?? []).map((g) => g.id))
+    const extra = (mine.days.find((d) => d.id === day.id)?.groups ?? []).filter((g) => !known.has(g.id))
+    if (extra.length) groups[day.id] = extra
+  }
+  return { slots, ...(Object.keys(groups).length ? { groups } : {}) }
+}
+
+function newGroup(group: Omit<AccessoryGroup, 'id'>, newId: IdMaker): AccessoryGroup {
   const name = group.name.trim()
   if (!name) throw new Error('Give the group a name.')
   if (group.items.length === 0) throw new Error('A group needs at least one accessory.')
-  return mapDay(program, dayId, (d) => ({ ...d, groups: [...(d.groups ?? []), { ...group, name, id: newId() }] }))
+  return { ...group, name, id: newId() }
+}
+
+/** Saves accessories that went well together on a day, to offer there again. */
+export function addGroup(program: Program, dayId: string, group: Omit<AccessoryGroup, 'id'>, newId: IdMaker): Program {
+  return mapDay(program, dayId, (d) => ({ ...d, groups: [...(d.groups ?? []), newGroup(group, newId)] }))
+}
+
+/** The same, for someone following a group's program: it's only offered to them. */
+export function addOwnGroup(
+  overrides: ProgramOverrides | undefined,
+  dayId: string,
+  group: Omit<AccessoryGroup, 'id'>,
+  newId: IdMaker,
+): ProgramOverrides {
+  const groups = overrides?.groups ?? {}
+  return { slots: {}, ...overrides, groups: { ...groups, [dayId]: [...(groups[dayId] ?? []), newGroup(group, newId)] } }
+}
+
+export function removeOwnGroup(overrides: ProgramOverrides | undefined, groupId: string): ProgramOverrides {
+  const groups = Object.fromEntries(
+    Object.entries(overrides?.groups ?? {}).flatMap(([dayId, list]) => {
+      const left = list.filter((g) => g.id !== groupId)
+      return left.length ? [[dayId, left]] : []
+    }),
+  )
+  return { slots: overrides?.slots ?? {}, ...(Object.keys(groups).length ? { groups } : {}) }
 }
 
 /** A day's accessory focus; undefined goes back to working it out from the main lifts. */

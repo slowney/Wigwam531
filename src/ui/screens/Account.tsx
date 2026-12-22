@@ -16,9 +16,10 @@ import {
   type Training,
   type Visit,
 } from '../../db/account.ts'
+import { loadGroupState } from '../../db/group.ts'
 import { statusLine } from '../AccountSection.tsx'
 import { BackLink, ConfirmButton, MenuItem, TextInput } from '../components/forms.tsx'
-import { formatDate } from '../format.ts'
+import { formatDate, listed } from '../format.ts'
 import { useLive, useNow } from '../hooks.ts'
 
 /** Turning automatic backup on, and everything about it once it is. */
@@ -36,8 +37,6 @@ export function Account() {
     </>
   )
 }
-
-const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0])
 
 function Connect({ blocked, newPhone }: { blocked: Blocked; newPhone: boolean }) {
   const { training, others, owned } = blocked
@@ -90,8 +89,9 @@ function Connect({ blocked, newPhone }: { blocked: Blocked; newPhone: boolean })
             it's all there. It works the same with no signal, and catches up later.
           </p>
           <p className="muted small no-margin">
-            The copy is kept by Dexie Cloud, a database service in the US, under your email address. Other people's apps can't
-            see it, but whoever runs the garage's database could look it up.
+            The copy is kept by Dexie Cloud, a database service in the US, under your email address. The app never shows it to
+            anyone else, but it isn't sealed off: whoever runs the garage's database can look it up, and someone technical enough
+            might too.
           </p>
         </>
       )}
@@ -319,6 +319,7 @@ function Arrived({ visit, onLeave }: { visit: Visit; onLeave: () => void }) {
 
 function Connected({ status }: { status: AccountStatus }) {
   const now = useNow(15_000)
+  const inGroup = useLive(async () => (await loadGroupState('')).group !== undefined, [])
   const [error, setError] = useState<string>()
   const [working, setWorking] = useState(false)
 
@@ -373,13 +374,13 @@ function Connected({ status }: { status: AccountStatus }) {
           <div className="menu">
             <MenuItem
               label="Turn off"
-              hint="Your training stays on this phone. The copy in your account stays too, but stops being updated."
+              hint={`Your training stays on this phone. The copy in your account stays too, but stops being updated.${inGroup ? ' Your group keeps seeing your last numbers, unless you leave it first.' : ''}`}
               confirm="Tap again to turn it off"
               onClick={() => off(false)}
             />
             <MenuItem
               label="Turn off and delete the copy"
-              hint="Your training stays on this phone only. Any other phone signed in to your account loses it."
+              hint={`Your training stays on this phone only. Any other phone signed in to your account loses it.${inGroup ? ' You leave your group too, or end it if you lead it.' : ''}`}
               confirm="Tap again to delete the account's copy"
               onClick={() => off(true)}
             />

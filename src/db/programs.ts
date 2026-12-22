@@ -13,8 +13,11 @@ import {
 import {
   clearOverride,
   addGroup,
+  addOwnGroup,
   cloneProgram,
   permanentSwap,
+  removeOwnGroup,
+  overrideDiff,
   setOverride,
   updateMainSlot,
   type SlotFields,
@@ -63,7 +66,7 @@ async function guardToday(change: Change, db: WigwamDb): Promise<void> {
 }
 
 /** A whole new program for these people (a switch, or a follow): none of them can be in today's workout. */
-async function guardNotTraining(profileIds: string[], db: WigwamDb): Promise<void> {
+export async function guardNotTraining(profileIds: string[], db: WigwamDb): Promise<void> {
   const session = await activeSession(db)
   if (!session) return
   const entry = (await db.entries.where('sessionId').equals(session.id).toArray()).find((e) =>
@@ -106,7 +109,7 @@ async function putOwnProgram(row: ProgramRow, program: Program, db: WigwamDb, no
 
 /** A follower's overrides, checked against their part of today's workout. */
 async function putOverrides(row: ProgramRow, overrides: ProgramOverrides, db: WigwamDb, now: number): Promise<void> {
-  const leader = row.followsProfileId ? (await db.programs.get(row.followsProfileId))?.program : undefined
+  const leader = row.followsProfileId ? (await db.programs.get(row.followsProfileId))?.program : row.program
   if (leader) {
     const change: Change = new Map([
       [row.profileId, { before: resolveProgram(leader, row.overrides), after: resolveProgram(leader, overrides) }],
@@ -121,7 +124,7 @@ async function putOverrides(row: ProgramRow, overrides: ProgramOverrides, db: Wi
  * a switch gives every day a new id, so an old plan could never be started.
  * Extra days aren't in any program, so their plans stay.
  */
-async function dropLostPlans(profileIds: ReadonlyArray<string>, db: WigwamDb): Promise<void> {
+export async function dropLostPlans(profileIds: ReadonlyArray<string>, db: WigwamDb): Promise<void> {
   for (const profileId of profileIds) {
     const program = await loadProgram(profileId, db)
     await db.entries
@@ -132,7 +135,7 @@ async function dropLostPlans(profileIds: ReadonlyArray<string>, db: WigwamDb): P
   }
 }
 
-const programTables = (db: WigwamDb) => [db.programs, db.profiles, db.sessions, db.entries, db.sets]
+export const programTables = (db: WigwamDb) => [db.programs, db.profiles, db.sessions, db.entries, db.sets]
 
 /**
  * Changes a profile's own program. The change is applied to the program as
@@ -148,6 +151,7 @@ export async function editProgram(
   await db.transaction('rw', programTables(db), async () => {
     const row = await db.programs.get(profileId)
     if (row?.followsProfileId) throw new Error('This profile follows someone else. Unfollow first, or change single lifts.')
+    if (row?.followsGroup) throw new Error("That's your group's program. Stop following it first, or change single lifts for yourself.")
     if (!row?.program) throw new Error('That profile has no program.')
     await putOwnProgram(row, change(row.program), db, now)
   })
@@ -167,7 +171,7 @@ export async function overrideSlot(
 ): Promise<void> {
   await db.transaction('rw', programTables(db), async () => {
     const row = await db.programs.get(profileId)
-    if (!row?.followsProfileId) throw new Error("This profile doesn't follow anyone.")
+    if (!row?.followsProfileId && !row?.followsGroup) throw new Error("This profile doesn't follow anyone.")
     const cleared = clearOverride(row.overrides, slotId)
     const overrides = changes && Object.keys(changes).length ? setOverride(cleared, slotId, changes) : cleared
     await putOverrides(row, overrides, db, now)
@@ -240,8 +244,11 @@ export async function makeSwapPermanent(entryId: string, slotId: string, db: Wig
       warmups: slot.warmups,
       alternates: slot.alternates,
     }
-    if (row.followsProfileId) await putOverrides(row, setOverride(row.overrides, slotId, fields), db, now)
-    else if (row.program) await putOwnProgram(row, updateMainSlot(row.program, slotId, fields), db, now)
+    // Only what's different from the leader's, so their later changes to the rest of it still get through.
+    const leader = row.followsProfileId ? (await db.programs.get(row.followsProfileId))?.program : row.followsGroup && row.program
+    const theirs = leader && leader.days.flatMap((d) => d.mains).find((m) => m.id === slotId)
+    if (theirs) await putOverrides(row, setOverride(clearOverride(row.overrides, slotId), slotId, overrideDiff(theirs, fields)), db, now)
+    else if (row.program && !row.followsGroup) await putOwnProgram(row, updateMainSlot(row.program, slotId, fields), db, now)
     await db.entries.update(entryId, items('swaps', { [slotId]: undefined }))
   })
 }
@@ -249,7 +256,8 @@ export async function makeSwapPermanent(entryId: string, slotId: string, db: Wig
 /**
  * Saves accessories as a group on a program day. Groups live on the
  * leader's program, so a follower's group is saved there too, for both
- * of them: that's how groups are shared.
+ * of them: that's how groups are shared. From another phone that isn't
+ * possible, so there it's kept for the follower alone.
  */
 export async function saveAccessoryGroup(
   profileId: string,
@@ -258,20 +266,30 @@ export async function saveAccessoryGroup(
   db: WigwamDb = defaultDb,
   now = Date.now(),
 ): Promise<string> {
-  const owner = (await db.programs.get(profileId))?.followsProfileId ?? profileId
+  const row = await db.programs.get(profileId)
   let id = ''
-  await editProgram(
-    owner,
-    (p) =>
-      addGroup(p, dayId, group, () => {
-        id = newId()
-        return id
-      }),
-    db,
-    now,
-  )
+  const makeId = () => (id = newId())
+  if (row?.followsGroup) await changeOverrides(profileId, (o) => addOwnGroup(o, dayId, group, makeId), db, now)
+  else await editProgram(row?.followsProfileId ?? profileId, (p) => addGroup(p, dayId, group, makeId), db, now)
   return id
 }
+
+/** Changes what a group's follower has of their own, as it's stored now. */
+async function changeOverrides(
+  profileId: string,
+  change: (overrides: ProgramOverrides | undefined) => ProgramOverrides,
+  db: WigwamDb,
+  now: number,
+): Promise<void> {
+  await db.transaction('rw', programTables(db), async () => {
+    const row = await db.programs.get(profileId)
+    if (row?.followsGroup) await putOverrides(row, change(row.overrides), db, now)
+  })
+}
+
+/** Takes away an accessory group that a follower saved for themselves. */
+export const dropOwnGroup = (profileId: string, groupId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> =>
+  changeOverrides(profileId, (o) => removeOwnGroup(o, groupId), db, now)
 
 export async function setProgressionTable(
   profileId: string,

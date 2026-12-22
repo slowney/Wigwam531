@@ -17,9 +17,21 @@ export const PERSONAL = ['trainingMaxes', 'bodyweights', 'ratings', 'restriction
 
 const rowsOf = <T>(file: BackupFile, table: string) => (file.tables[table] ?? []) as T[]
 
+/** A group is only followed from inside it. Anywhere else, they have a copy of what they were running. */
+const withoutGroup = (row: ProgramRow): ProgramRow =>
+  row.followsGroup && row.program
+    ? { profileId: row.profileId, program: resolveProgram(row.program, row.overrides), updatedAt: row.updatedAt }
+    : row
+
+/** A file as it makes sense on a phone that isn't in anyone's group. */
+export const onTheirOwn = (file: BackupFile): BackupFile => ({
+  ...file,
+  tables: { ...file.tables, programs: rowsOf<ProgramRow>(file, 'programs').map(withoutGroup) },
+})
+
 /** Their own program, or a copy of what they were running if they followed someone else's. */
 function programOf(file: BackupFile, profileId: string, now: number): ProgramRow[] {
-  const all = rowsOf<ProgramRow>(file, 'programs')
+  const all = rowsOf<ProgramRow>(file, 'programs').map(withoutGroup)
   const row = all.find((p) => p.profileId === profileId)
   if (!row?.followsProfileId) return row ? [row] : []
   const leader = all.find((p) => p.profileId === row.followsProfileId)?.program

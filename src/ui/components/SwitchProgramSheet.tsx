@@ -11,6 +11,8 @@ import { useLive } from '../hooks.ts'
 export function SwitchProgramSheet(props: {
   profileId: string
   profileName: string
+  /** What else it changes: who follows along, or that they stop following. */
+  note?: string
   onClose: () => void
 }) {
   const templates = useLive(() => loadTemplates(), [])
@@ -46,6 +48,7 @@ export function SwitchProgramSheet(props: {
         This week carries on: days already done stay done, and the new program's days start as to do. TMs and history
         stay as they are.
       </p>
+      {props.note && <p className="small">{props.note}</p>}
       <ChoiceList label="Program" value={choice ?? ''} onChange={setChoice} options={programOptions(templates)} />
       {choice === 'blank' && (
         <div className="counts counts-spaced">

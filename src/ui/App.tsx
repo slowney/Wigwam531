@@ -11,6 +11,7 @@ import { CycleReview } from './screens/CycleReview.tsx'
 import { ExerciseDetail } from './screens/ExerciseDetail.tsx'
 import { ExerciseRatings } from './screens/ExerciseRatings.tsx'
 import { Garage } from './screens/Garage.tsx'
+import { Group } from './screens/Group.tsx'
 import { Home } from './screens/Home.tsx'
 import { ExerciseLibrary, ProgramLibrary, SchemeLibrary } from './screens/Library.tsx'
 import { ProfileTargets } from './screens/ProfileTargets.tsx'
@@ -113,6 +114,7 @@ export function App() {
                 <Route path="/start-week" element={<StartWeek />} />
                 <Route path="/progress" element={<Progress />} />
                 <Route path="/review" element={<CycleReview />} />
+                <Route path="/group" element={<Group />} />
                 <Route path="/progress/:exerciseId" element={<ExerciseDetail />} />
                 <Route path="/profile" element={<ProfileDetail />} />
                 <Route path="/profile/edit" element={<ProfileEdit />} />

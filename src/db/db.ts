@@ -2,6 +2,7 @@ import Dexie, { type EntityTable, type Table, type UpdateSpec } from 'dexie'
 import dexieCloud from 'dexie-cloud-addon'
 import type { ConditioningPrefs, Effort } from '../engine/conditioning.ts'
 import type { DeloadChoice } from '../engine/deload.ts'
+import type { Card } from '../engine/card.ts'
 import type { AccessoryPick, WeekType } from '../engine/plan.ts'
 import type { AccessoryGroup, Program, ProgramOverrides } from '../engine/program.ts'
 import type { ProgressionTable } from '../engine/progression.ts'
@@ -49,12 +50,22 @@ export interface ProfileRow {
 
 export interface ProgramRow {
   profileId: string
-  /** Set while this profile follows someone else's program. */
+  /** Set while this profile follows someone else on the same phone. */
   followsProfileId?: string
-  /** Their own program. Absent while following. */
+  /** Set while following a group's program from their own phone (see group.ts). */
+  followsGroup?: string
+  /**
+   * Their own program. Absent while following someone on the same phone. While
+   * following a group, the group's program as this phone last took it: a copy, so
+   * a change can wait for a workout to finish, and nothing is lost with the group.
+   */
   program?: Program
   /** A follower's per-slot changes to the leader's program. */
   overrides?: ProgramOverrides
+  /** Which version of the group's program that copy is: its `at`. */
+  takenAt?: number
+  /** The copy from before the changes they haven't been shown yet. */
+  seen?: Program
   updatedAt: number
 }
 
@@ -258,6 +269,29 @@ export interface ConditioningRow {
   at: number
 }
 
+/**
+ * What someone's group sees of them, worked out on their own phone (see
+ * engine/card.ts). `realmId` is what the sync service goes by: everyone in that
+ * group gets the row, and only its owner can change it.
+ */
+export interface CardRow extends Card {
+  /** Worked out from the group and the account, so joining twice is one card. */
+  id: string
+  realmId: string
+  at: number
+}
+
+/** A group's program, with whatever in it isn't built in. Only the leader can change it. */
+export interface SharedProgramRow {
+  /** The group's. */
+  id: string
+  realmId: string
+  program: Program
+  exercises: Exercise[]
+  schemes: Scheme[]
+  at: number
+}
+
 export type WigwamDb = Dexie & {
   settings: EntityTable<Setting, 'key'>
   profiles: EntityTable<ProfileRow, 'id'>
@@ -276,12 +310,14 @@ export type WigwamDb = Dexie & {
   templates: EntityTable<TemplateRow, 'id'>
   savedDays: EntityTable<SavedDayRow, 'id'>
   conditioning: EntityTable<ConditioningRow, 'id'>
+  cards: EntityTable<CardRow, 'id'>
+  sharedPrograms: EntityTable<SharedProgramRow, 'id'>
   /** Whether it's kept in an account too. If it is, whatever it saves goes to the server. */
   synced: boolean
 }
 
 /** The latest db.version() below. Backups carry it so old ones can be upgraded. */
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 /**
  * The app's own tables. A connected phone's database has more in it: the sync
@@ -307,6 +343,13 @@ export const TABLES = [
   'savedDays',
   'conditioning',
 ] as const
+
+/**
+ * What a group shares. Other people's rows are in these, so they're never part of
+ * a backup, and restoring one or leaving an account doesn't touch them. A phone
+ * that isn't in a group has nothing in them.
+ */
+export const GROUP_TABLES = ['cards', 'sharedPrograms'] as const
 
 export const appTables = (db: WigwamDb): Table[] => TABLES.map((name) => db.table(name))
 
@@ -339,6 +382,7 @@ export function openDb(name = PHONE_DB, account?: { addons: Array<(db: Dexie) =>
   db.version(5).stores({ schemes: 'id', templates: 'id' })
   db.version(6).stores({ savedDays: 'id' })
   db.version(7).stores({ conditioning: 'id, profileId, weekId' })
+  db.version(8).stores({ cards: 'id', sharedPrograms: 'id' })
   return db
 }
 
@@ -385,6 +429,20 @@ interface OwnRows {
   schemes: CustomSchemeRow
   templates: TemplateRow
   savedDays: SavedDayRow
+}
+
+/** Fields the sync service adds to a row: whose account it's in, which is an email address. */
+const SYNC_FIELDS = ['owner', 'realmId']
+
+/**
+ * A row as the app wrote it. One that says it's someone else's is refused by
+ * the server and then removed from the phone, so nothing copied out of a table
+ * may carry that: not a backup, and not what's shared with a group. Always a
+ * copy, because the service writes those fields on the row it's given to save.
+ */
+export function ownFields<T>(row: T): T {
+  if (typeof row !== 'object' || row === null) return row
+  return Object.fromEntries(Object.entries(row).filter(([key]) => !SYNC_FIELDS.includes(key))) as T
 }
 
 export const hasOwnIds = (table: string): boolean => (OWN_IDS as readonly string[]).includes(table)

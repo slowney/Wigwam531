@@ -249,7 +249,7 @@ function LiftMenu(props: {
   onSheet: (sheet: SheetState) => void
 }) {
   const { view, slot, attempt } = props
-  const { entry, profile } = view.person
+  const { entry, profile, follows } = view.person
   const { slotId } = slot
   const go = (kind: 'swap' | 'resize' | 'superset' | 'goal') => props.onSheet({ kind, profileId: profile.id, slotId })
   const started = setsOf(view, slotId).length > 0
@@ -280,8 +280,8 @@ function LiftMenu(props: {
         {swapped && (
           <MenuItem
             label="Make the swap permanent"
-            hint={`Changes the program from ${exerciseName(programmed)}`}
-            confirm="Tap again to change the program"
+            hint={follows ? `Just for you. The program you follow keeps ${exerciseName(programmed)}` : `Changes the program from ${exerciseName(programmed)}`}
+            confirm={follows ? 'Tap again to keep it for yourself' : 'Tap again to change the program'}
             onClick={() => attempt(makeSwapPermanent(entry.id, slotId))}
           />
         )}

@@ -101,6 +101,11 @@ export interface Program {
  */
 export interface ProgramOverrides {
   slots: Record<string, Partial<Omit<MainSlot, 'id'>>>
+  /**
+   * Accessory groups of their own, by day id. Only for someone following a
+   * group's program from their own phone: they can't write to the leader's.
+   */
+  groups?: Record<string, AccessoryGroup[]>
 }
 
 export function slotTmId(slot: MainSlot): string {
@@ -165,9 +170,13 @@ export function resolveProgram(base: Program, overrides?: ProgramOverrides): Pro
   if (!overrides) return base
   return {
     ...base,
-    days: base.days.map((day) => ({
-      ...day,
-      mains: day.mains.map((slot) => ({ ...slot, ...overrides.slots[slot.id], id: slot.id })),
-    })),
+    days: base.days.map((day) => {
+      const own = overrides.groups?.[day.id]
+      return {
+        ...day,
+        mains: day.mains.map((slot) => ({ ...slot, ...overrides.slots[slot.id], id: slot.id })),
+        ...(own?.length ? { groups: [...(day.groups ?? []), ...own] } : {}),
+      }
+    }),
   }
 }

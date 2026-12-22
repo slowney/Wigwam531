@@ -1,9 +1,11 @@
 import Dexie from 'dexie'
+import { asText } from '../engine/same.ts'
 import { exportBackup, importBackup, type BackupFile } from './backup.ts'
 import { ACCOUNT_DB, accountToDelete, CONNECTED_AT, SERVER, SIGN_IN_DB, switchToAccount, switchToPhone } from './connection.ts'
 import { appTables, db as defaultDb, getSetting, openAccountDb, openDb, setSetting, type WigwamDb } from './db.ts'
+import { leaveEveryGroup } from './group.ts'
 import { loadOwner } from './owner.ts'
-import { forAccount } from './person.ts'
+import { forAccount, onTheirOwn } from './person.ts'
 
 // Automatic backup: a copy of this person's training in their account on the
 // server. Read "Before a phone connects" in docs/SYNC.md before changing how one
@@ -145,11 +147,7 @@ export interface Found {
 
 /** The tables that differ, whatever order their rows and fields are in. */
 function differing(a: BackupFile, b: BackupFile): string[] {
-  const text = (value: unknown): string =>
-    JSON.stringify(value, (_, v: unknown) =>
-      typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v,
-    )
-  const table = (file: BackupFile, name: string) => (file.tables[name] ?? []).map(text).sort().join('\n')
+  const table = (file: BackupFile, name: string) => (file.tables[name] ?? []).map(asText).sort().join('\n')
   // Settings are about the phone, not the training.
   return Object.keys(a.tables).filter((name) => name !== 'settings' && table(a, name) !== table(b, name))
 }
@@ -212,6 +210,7 @@ export async function rejoinAccount(db: WigwamDb = defaultDb): Promise<boolean> 
 /** Empties the account, everywhere it is. Hears back first, so it never starts what it can't finish. */
 async function eraseAccount(account: WigwamDb, copy: BackupFile, sync: Sync): Promise<void> {
   await sync()
+  await leaveEveryGroup(account)
   const shared = appTables(account).filter((t) => t.name !== 'settings')
   await account.transaction('rw', shared, async () => {
     for (const table of shared) await table.clear()
@@ -228,7 +227,7 @@ async function eraseAccount(account: WigwamDb, copy: BackupFile, sync: Sync): Pr
 /** Takes everything back into the phone's own database, and stops using the account's. Reload after it. */
 export async function leaveAccount(account: WigwamDb, phone: WigwamDb, sync: Sync, erase = false): Promise<void> {
   if ((await loadOwner(account)).training) throw new Error('Finish the workout first.')
-  const copy = await exportBackup(account)
+  const copy = onTheirOwn(await exportBackup(account))
   copy.tables['settings'] = (copy.tables['settings'] as Array<{ key: string }>).filter((s) => s.key !== CONNECTED_AT && s.key !== SAVED_AT)
   // Replaces the note that it moved along with the rest, in the one save.
   await importBackup(copy, phone)
@@ -244,7 +243,7 @@ export async function leaveAccount(account: WigwamDb, phone: WigwamDb, sync: Syn
 
 // ── This phone's two databases, and the real server ────────────────────────
 
-const syncOf = (account: WigwamDb): Sync => async () => {
+export const syncOf = (account: WigwamDb = defaultDb): Sync => async () => {
   try {
     await account.cloud.sync({ purpose: 'push', wait: true })
     await account.cloud.sync({ purpose: 'pull', wait: true })

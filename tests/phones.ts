@@ -3,11 +3,11 @@
 // at a time, an update touches only the fields it names, and a save that adds
 // a row whose id is taken is refused whole, and then gone from the phone.
 import type { DBCore, DBCoreMutateRequest, DBCoreTransaction } from 'dexie'
-import { TABLES, type WigwamDb } from '../src/db/db.ts'
+import { GROUP_TABLES, openDb, TABLES, type WigwamDb } from '../src/db/db.ts'
 import { freshDb } from './helpers.ts'
 
-type Row = Record<string, unknown>
-type Op = { table: string } & (
+export type Row = Record<string, unknown>
+export type Op = { table: string } & (
   | { type: 'add' | 'put'; rows: Row[] }
   | { type: 'update'; keys: unknown[]; changes: Row }
   | { type: 'delete'; keys: unknown[] }
@@ -18,14 +18,19 @@ const SHARED = TABLES.filter((t) => t !== 'settings')
 const idOf = (key: unknown) => JSON.stringify(key)
 
 export class Phone {
-  db: WigwamDb = freshDb()
+  readonly db: WigwamDb
+  /** The ones the server is told about. */
+  private readonly tables: readonly string[]
   /** What it has saved since it last heard from the server, one list per save. */
   saves: Op[][] = []
   private recording = true
   private last?: DBCoreTransaction
 
-  constructor() {
-    this.db.use({ stack: 'dbcore', name: 'record', create: (core) => this.watch(core) })
+  constructor(db: WigwamDb = freshDb(), tables: readonly string[] = SHARED) {
+    this.db = db
+    this.tables = tables
+    // Below the hooks, so it sees rows with their owner filled in.
+    this.db.use({ stack: 'dbcore', name: 'record', level: 1, create: (core) => this.watch(core) })
   }
 
   private watch(core: DBCore): DBCore {
@@ -33,7 +38,7 @@ export class Phone {
       ...core,
       table: (name) => {
         const table = core.table(name)
-        if (!(SHARED as string[]).includes(name)) return table
+        if (!this.tables.includes(name)) return table
         return {
           ...table,
           mutate: async (req) => {
@@ -59,8 +64,8 @@ export class Phone {
   /** Becomes what the server has. */
   async receive(tables: Map<string, Map<string, Row>>): Promise<void> {
     this.recording = false
-    await this.db.transaction('rw', SHARED.map((t) => this.db.table(t)), async () => {
-      for (const t of SHARED) {
+    await this.db.transaction('rw', this.tables.map((t) => this.db.table(t)), async () => {
+      for (const t of this.tables) {
         await this.db.table(t).clear()
         await this.db.table(t).bulkAdd([...(tables.get(t)?.values() ?? [])])
       }
@@ -70,9 +75,35 @@ export class Phone {
 
   async contents(): Promise<Record<string, unknown[]>> {
     const out: Record<string, unknown[]> = {}
-    for (const t of SHARED) out[t] = await this.db.table(t).toArray()
+    for (const t of this.tables) out[t] = await this.db.table(t).toArray()
     return out
   }
+}
+
+/**
+ * An account's database without the server, with the tables the add-on makes.
+ * Like the real one, it writes whose a row is on the row it's handed.
+ */
+export function freshAccount(email?: string): WigwamDb {
+  const db = openDb(`account-${crypto.randomUUID()}`, { addons: [] })
+  const synced = [...TABLES, ...GROUP_TABLES].filter((t) => t !== 'settings')
+  const mine = email ?? 'someone@example.com'
+  db.version(100).stores({
+    $logins: 'userId',
+    $syncState: '',
+    realms: 'realmId',
+    members: 'id',
+    ...Object.fromEntries(synced.map((t) => [`$${t}_mutations`, '++rev'])),
+  })
+  for (const name of [...synced, 'realms', 'members']) {
+    db.table(name).hook('creating', (key, row: Row) => {
+      row['owner'] ??= mine
+      row['realmId'] ??= mine
+      return key === undefined ? `mmb-${crypto.randomUUID()}` : undefined
+    })
+  }
+  if (email) db.on('populate', (tx) => void tx.table('$logins').add({ userId: email, email, isLoggedIn: true }))
+  return db
 }
 
 export class Server {
@@ -104,7 +135,7 @@ export class Server {
   }
 }
 
-function setFields(row: Row, changes: Row): void {
+export function setFields(row: Row, changes: Row): void {
   for (const [path, value] of Object.entries(changes)) {
     const parts = path.split('.')
     const field = parts.pop()!

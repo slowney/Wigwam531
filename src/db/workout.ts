@@ -29,6 +29,8 @@ export interface WorkoutPerson {
   entry: EntryRow
   profile: ProfileRow
   followsProfileId?: string
+  /** It's someone else's program, so what they change in it is only for them. */
+  follows: boolean
   /** As it runs this week: a 5/3/1 deload's folded days, without the 5 x 10. */
   program?: Program
   tms: Record<string, number>
@@ -59,11 +61,11 @@ async function personFor(entry: EntryRow, today: SetRow[], screen: WorkoutScreen
   const { profileId } = entry
   const profile = await db.profiles.get(profileId)
   if (!profile) return undefined
-  const [week, program, weeks, followsProfileId, tms, ratings, restrictions] = await Promise.all([
+  const [week, program, weeks, row, tms, ratings, restrictions] = await Promise.all([
     db.weeks.get(entry.weekId),
     loadProgram(profileId, db),
     db.weeks.where('profileId').equals(profileId).toArray(),
-    db.programs.get(profileId).then((p) => p?.followsProfileId),
+    db.programs.get(profileId),
     loadTms(profileId, db),
     loadRatings(profileId, db),
     loadRestrictions(profileId, db),
@@ -71,7 +73,8 @@ async function personFor(entry: EntryRow, today: SetRow[], screen: WorkoutScreen
   return {
     entry,
     profile,
-    followsProfileId,
+    followsProfileId: row?.followsProfileId,
+    follows: Boolean(row?.followsProfileId ?? row?.followsGroup),
     program: program && programFor(program, week),
     tms,
     week,

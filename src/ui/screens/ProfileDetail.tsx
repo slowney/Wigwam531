@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { findExercise } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import type { BodyweightRow, RestrictionRow } from '../../db/db.ts'
+import { loadLeader } from '../../db/group.ts'
 import { loadRestrictions, removeRestriction } from '../../db/restrictions.ts'
 import { MUSCLE_LABELS, type Focus } from '../../engine/types.ts'
 import { ConditioningPrefsCard } from '../components/Conditioning.tsx'
@@ -35,6 +36,7 @@ export function ProfileDetail() {
       tms: await loadTms(me.id),
       bodyweights: await loadBodyweights(me.id),
       restrictions: await loadRestrictions(me.id),
+      leader: await loadLeader(me.id),
     }),
     [me.id],
   )
@@ -63,7 +65,10 @@ export function ProfileDetail() {
       <section className="card">
         <h2>Program</h2>
         <div className="row">
-          <span className="grow">{program?.name ?? 'None'}</span>
+          <span className="grow stack">
+            <span>{program?.name ?? 'None'}</span>
+            {data.leader && <span className="muted small">You follow {data.leader}'s</span>}
+          </span>
           <Link to="/profile/program" className="btn btn-quiet btn-small">
             Edit
           </Link>

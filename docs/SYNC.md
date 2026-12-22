@@ -3,10 +3,17 @@
 **Status:** the server trial passed, on two real iPhones too, so the server is
 Dexie Cloud. One phone and the server (step 5, "Automatic backup") is built and
 checked against the trial server with made-up people. The user's phone is
-connected to the real database, with a permanent place. Next is a real workout or
-two on it, then more phones (step 6). The main
+connected to the real database, with a permanent place. The garage's group (step 6)
+is built and checked the same way; it's waiting on the partners' phones. The main
 choices were settled in December 2026 and are listed under "Decisions".
 **The focus for now is the garage;** tracking groups come later.
+
+> **Critical, before anyone but close friends uses this:** the server doesn't keep
+> private rows as private as it should (found on the trial, December 2026). The
+> details are kept out of this public repo. The user knows, and accepts it while
+> only close friends use the app. **Before opening it up:** check it again on the
+> trial, report it to Dexie, and don't go further until it's fixed, private rows
+> are encrypted, or the server is another one.
 
 Today each phone logs one person, and their data lives only on that phone
 (plus backups). Phones know nothing of each other. This plan adds a group with
@@ -260,7 +267,8 @@ logs for, and each member is told that when they join. The leader's screens
 still don't show other people's bodyweight or notes.
 
 The server has to enforce all of this. Hiding things on screen isn't enough:
-the repo is public, and so are the keys inside the app.
+the repo is public, and so are the keys inside the app. **It doesn't fully yet:**
+see the critical note at the top.
 
 ## Merging changes from different phones
 
@@ -361,7 +369,7 @@ now a core need, so the trial has to cover it. A passes only if:
 ### Trial results (December 2026)
 
 The trial is a throwaway app on Dexie Cloud with made-up data
-([code](https://github.com/slowney/wigwam-trial)). All five pass marks held
+([code](https://github.com/slowney/wigwam-trial)). The pass marks held
 with pretend people on one computer, and then on two real iPhones. The times
 below are from the computer.
 
@@ -370,7 +378,7 @@ below are from the computer.
 | 1. A set shows within 2 seconds | About 0.15 s, slowest 0.34 s |
 | 2. A workout with no signal arrives complete | 41 of 41, 0.6 s after the signal came back, with the app closed and reopened in between |
 | 3. The same set on both phones | One shows on both phones, the other is kept |
-| 4. Private things can't be read | Refused inside the app and by asking the server directly. Nor can anyone change another's sets or join uninvited |
+| 4. Private things can't be read | In the app, yes, and nobody can change another's sets or join uninvited. **A later check of the server found a gap** (the critical note at the top), so this one doesn't fully hold |
 | 5. The data can be taken out | Every set |
 
 Two years of one person's sets (14,000) went up in 7 s and reached a new
@@ -422,6 +430,59 @@ one is $25 a month.
   still has a copy.
 - **Leaving:** you take a full copy with you, and can have the server's copy
   deleted. Removing one person from a phone already works (`removePerson`).
+
+## The garage's group
+
+Built in December 2026 (step 6). One person starts it and leads it, and invites
+the others by email. Everyone sees everyone's card; anyone can follow the
+leader's program.
+
+**What's shared is two kinds of row, and nothing else:**
+
+- **A card** for each person (`cards`): name, color, program name, finished
+  weeks, and each main lift's TM, e1RM and best set. Their own phone works it out
+  (`src/engine/card.ts`) and only sends that, so the training itself never leaves
+  their account. It goes out a few seconds after a change, but not during a workout.
+- **The leader's program** (`sharedPrograms`), with the custom exercises and
+  schemes it uses.
+
+Neither goes into backups. **Never save one of them together with someone's own
+rows:** the server refuses a save whole, and a set could go with it. The tests
+fail if it happens.
+
+**Following** (`src/db/following.ts`):
+
+- A follower keeps a copy of the program, so it works with no signal and survives
+  the group. Their changes to single lifts, and accessory groups of their own, sit
+  on top and stay when the leader changes the rest.
+- A new version is taken straight away, but never during a workout. Home then says
+  what changed, worked out from the copy they last saw.
+- If it needs an exercise or scheme this version of the app doesn't have, it waits
+  for the update instead.
+- Stopping, leaving, being taken out and the group ending all come to the same:
+  the program as it was, now their own.
+- Moving to a phone without the group (a person's file, a backup, turning automatic
+  backup off) does that too.
+
+**What the server does,** measured on the trial with pretend people:
+
+- It adds whoever makes a group to the members by itself. A second row made by
+  hand can't be deleted.
+- Someone invited sees the group's name and its members, with email addresses,
+  before they answer. Cards and the program only come after. **Members can always
+  look up each other's email,** which the app says before anyone joins.
+- A member can change their own card and nothing else: not another card, the
+  program, the group's name, or who's in it.
+- It emails an invitation of its own. Its link says yes without opening the app,
+  so the app asks again and shares nothing until **Join** is tapped there. Real
+  emails haven't been tried, as pretend people have no inbox.
+- Leaving and being taken out remove everything shared from that phone. A card
+  written before it heard is dropped, and their training isn't.
+- Changes from others arrive when the app is opened or comes back to the front, and
+  when the group screen opens. Nothing is pushed; that's for step 7.
+
+**Left for later:** handing the group to someone else. The server allows it, but the
+new leader's own changes to the program would become everyone's.
 
 ## What to change in today's code
 
@@ -484,7 +545,9 @@ rows logged for the same set.
    backup, useful on its own. **Built,** and live
    on the user's phone. What's left is real use, then the others' phones.
 6. **More phones:** join the garage's group, see who's in it, follow the
-   leader's program from your own phone.
+   leader's program from your own phone. **Built;** see "The garage's group".
+   What's left is the others' phones: automatic backup on each, a permanent
+   place, then the invitation.
 7. **Garage workouts:** join, live sets, shared picks, taking over a tab.
 8. **Challenges:** Goal duel, Call your shot and Group week first.
 9. **Notifications.**
@@ -503,6 +566,9 @@ Each step is usable without the next.
   pretend server (`tests/phones.ts`) follows the rules measured on the real one.
 - **Privacy:** ask the server for another member's private data directly, and
   expect a refusal.
+- **The group** (`tests/group.test.ts`): joining, leaving, following and what's on a
+  card, against a pretend server that holds to what the real one did
+  (`tests/garage.ts`).
 - **Accounts** (`tests/account.test.ts`): what goes in, what a refusal does,
   leaving, and restoring. The pretend account writes on rows as the add-on does.
 - **Against the real thing:** the dev build uses the trial database and lets in

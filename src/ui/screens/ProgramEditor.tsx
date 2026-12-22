@@ -1,16 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
-import { findScheme } from '../../data/schemes.ts'
 import { newId, type ProfileRow } from '../../db/db.ts'
+import { loadFollowed } from '../../db/following.ts'
+import { loadGroupState } from '../../db/group.ts'
 import { loadHidden } from '../../db/library.ts'
 import { loadProgram, loadTms } from '../../db/profiles.ts'
-import { editProgram, saveTemplate } from '../../db/programs.ts'
+import { editProgram } from '../../db/programs.ts'
 import {
   DAY_FOCUS_LABELS,
   dayFocus,
-  slotTmId,
   type DayFocus,
-  type MainSlot,
   type Program,
   type ProgramDay,
   type Tier,
@@ -37,15 +36,14 @@ import {
 } from '../../engine/programEdit.ts'
 import { ExercisePicker } from '../components/ExercisePicker.tsx'
 import { BackLink, ConfirmButton, Segmented, Stepper } from '../components/forms.tsx'
-import { Sheet } from '../components/Sheet.tsx'
+import { SaveTemplateSheet, SlotMeta, useNotice, type Tms } from '../components/programParts.tsx'
 import { SlotSheet } from '../components/SlotSheet.tsx'
 import { SwitchProgramSheet } from '../components/SwitchProgramSheet.tsx'
-import { accessoryText, schemeSummary } from '../format.ts'
+import { accessoryText, listed } from '../format.ts'
 import { Icon } from '../icons.tsx'
 import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
-
-type Tms = Readonly<Record<string, number>>
+import { FollowedProgram } from './FollowedProgram.tsx'
 
 type SheetState =
   | { kind: 'slot'; slotId: string }
@@ -63,22 +61,6 @@ const FOCUS_HELP: Record<DayFocus, string> = {
   full: 'Suggestions follow whatever is furthest behind for the week.',
 }
 const TIER_BY_POSITION: Tier[] = ['T1', 'T2', 'T3']
-
-/** "T2 · nSuns T2 incline · Bench TM", flagging a TM that hasn't been entered. */
-function SlotMeta({ slot, tms }: { slot: MainSlot; tms: Tms }) {
-  const scheme = findScheme(slot.schemeId)
-  const how = scheme ? (scheme.kind === 'range' ? `${schemeSummary(scheme)} reps` : scheme.name) : slot.schemeId
-  if (scheme?.kind !== 'percent') return <span className="muted small">{`${slot.tier} · ${how}`}</span>
-  const tmId = slotTmId(slot)
-  const missing = tms[tmId] === undefined
-  const borrowed = tmId !== slot.exerciseId ? ` · ${shortName(tmId)} TM` : ''
-  return (
-    <span className="muted small">
-      {`${slot.tier} · ${how}${borrowed}`}
-      {missing && <span className="warn-text"> · no TM yet</span>}
-    </span>
-  )
-}
 
 function MoveButtons(props: { label: string; first: boolean; last: boolean; onMove: (delta: -1 | 1) => void }) {
   return (
@@ -106,35 +88,20 @@ function MoveButtons(props: { label: string; first: boolean; last: boolean; onMo
 }
 
 
-type NoticeState = { text: string; error?: boolean }
-
-/** A message at the bottom of the screen: why an edit was refused, or that something saved. Good news fades. */
-function useNotice() {
-  const [notice, setNotice] = useState<NoticeState>()
-  useEffect(() => {
-    if (!notice || notice.error) return
-    const timer = setTimeout(() => setNotice(undefined), 4000)
-    return () => clearTimeout(timer)
-  }, [notice])
-  const view = notice && (
-    <div className="toast" role={notice.error ? 'alert' : 'status'}>
-      <span className={notice.error ? 'grow error' : 'grow'}>{notice.text}</span>
-      <button type="button" className="btn btn-quiet btn-small" onClick={() => setNotice(undefined)}>
-        OK
-      </button>
-    </div>
-  )
-  return [view, setNotice] as const
-}
-
 export function ProgramEditor() {
   const me = useMe()
   const data = useLive(
-    async () => ({ program: await loadProgram(me.id), tms: await loadTms(me.id), hidden: await loadHidden(me.id) }),
+    async () => ({
+      program: await loadProgram(me.id),
+      tms: await loadTms(me.id),
+      hidden: await loadHidden(me.id),
+      followed: await loadFollowed(me.id),
+      group: (await loadGroupState(me.id)).group,
+    }),
     [me.id],
   )
   if (!data) return null
-  const { program, tms, hidden } = data
+  const { program, tms, hidden, followed, group } = data
   if (!program) {
     return (
       <>
@@ -143,11 +110,13 @@ export function ProgramEditor() {
       </>
     )
   }
-  return <Editor profile={me} program={program} tms={tms} hidden={hidden} />
+  if (followed) return <FollowedProgram profile={me} program={program} followed={followed} leader={group?.leader ?? 'Your group'} tms={tms} hidden={hidden} />
+  const followers = group?.leads ? group.people.filter((p) => p.follows).map((p) => p.name) : []
+  return <Editor profile={me} program={program} tms={tms} hidden={hidden} followers={followers} />
 }
 
-function Editor(props: { profile: ProfileRow; program: Program; tms: Tms; hidden: ReadonlySet<string> }) {
-  const { profile, program, tms } = props
+function Editor(props: { profile: ProfileRow; program: Program; tms: Tms; hidden: ReadonlySet<string>; followers: string[] }) {
+  const { profile, program, tms, followers } = props
   const [sheet, setSheet] = useState<SheetState>()
   const [notice, setNotice] = useNotice()
   const [renaming, setRenaming] = useState<string>()
@@ -201,6 +170,12 @@ function Editor(props: { profile: ProfileRow; program: Program; tms: Tms; hidden
         <p className="muted small no-margin">
           Changes reach the days still to do this week straight away. Sets already logged keep what they were.
         </p>
+        {followers.length > 0 && (
+          <p className="muted small no-margin">
+            {listed(followers)} {followers.length === 1 ? 'follows' : 'follow'} this program and {followers.length === 1 ? 'gets' : 'get'} every
+            change too, but never in the middle of a workout.
+          </p>
+        )}
       </section>
 
       <div className="title-row days-head">
@@ -314,6 +289,7 @@ function Editor(props: { profile: ProfileRow; program: Program; tms: Tms; hidden
         <SwitchProgramSheet
           profileId={profile.id}
           profileName={profile.name}
+          note={followers.length > 0 ? `${listed(followers)} ${followers.length === 1 ? 'follows' : 'follow'} your program, so it changes for them too.` : undefined}
           onClose={close}
         />
       )}
@@ -545,41 +521,5 @@ function DayBody(
         )}
       </div>
     </>
-  )
-}
-
-/** A snapshot of the program to come back to. */
-function SaveTemplateSheet(props: { program: Program; onClose: () => void; onSaved: (name: string) => void }) {
-  const [name, setName] = useState(props.program.name)
-  const [error, setError] = useState<string>()
-  return (
-    <Sheet title="Save to My programs" onClose={props.onClose}>
-      <p className="muted small">
-        Saves a copy of the program as it is now, to switch back to later. Changes after this don't touch the saved
-        copy.
-      </p>
-      <div className="field">
-        <label className="label" htmlFor="template-name">
-          Name
-        </label>
-        <input id="template-name" className="input" value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />
-      </div>
-      {error && <p className="error">{error}</p>}
-      <div className="actions">
-        <button
-          type="button"
-          className="btn grow"
-          onClick={() => {
-            const finalName = name.trim() || props.program.name
-            saveTemplate(props.program, finalName).then(
-              () => props.onSaved(finalName),
-              (e: unknown) => setError((e as Error).message),
-            )
-          }}
-        >
-          Save
-        </button>
-      </div>
-    </Sheet>
   )
 }
