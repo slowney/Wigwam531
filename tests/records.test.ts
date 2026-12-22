@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkPr, e1rm, repeatedSets, type PrCheck } from '../src/engine/records.ts'
+import { addToRecords, checkPr, e1rm, noRecords, recordsBefore, repeatedSets, repsToBeat, type PrCheck } from '../src/engine/records.ts'
 import { beatPrescription, prChecks, type HistorySet } from '../src/engine/session.ts'
 
 describe('e1RM', () => {
@@ -153,5 +153,40 @@ describe('copies left by double taps', () => {
         set('minutes on', 200_000),
       ]),
     ).toEqual([])
+  })
+})
+
+describe('repsToBeat', () => {
+  const past = (...sets: Array<[number, number]>) => {
+    const records = noRecords()
+    for (const [weight, reps] of sets) addToRecords(records, { weight, reps, warmup: false })
+    return records
+  }
+
+  it('is the fewest reps that beat the best e1RM', () => {
+    // 200 × 5 is 233.3. At 210, 3 reps is 231 and 4 is 238.
+    expect(repsToBeat(210, 1, past([200, 5]))).toEqual({ e1rm: { reps: 4, best: e1rm(200, 5) } })
+  })
+
+  it('mentions a rep PR when that comes sooner', () => {
+    expect(repsToBeat(200, 1, past([200, 3], [220, 3]))).toEqual({ reps: 4, e1rm: { reps: 7, best: e1rm(220, 3) } })
+  })
+
+  it('asks for more than the plan does', () => {
+    expect(repsToBeat(225, 5, past([200, 5])).e1rm?.reps).toBe(6)
+  })
+
+  it('has only a rep PR to go for once an e1RM would take too many reps', () => {
+    expect(repsToBeat(135, 5, past([135, 12], [225, 5]))).toEqual({ reps: 13 })
+  })
+
+  it('has nothing to beat the first time, and leaves today out', () => {
+    expect(repsToBeat(135, 5, noRecords())).toEqual({})
+    const history = [
+      { exerciseId: 'squat', sessionId: 'today', weight: 300, reps: 5, warmup: false },
+      { exerciseId: 'squat', sessionId: 'before', weight: 200, reps: 5, warmup: false },
+      { exerciseId: 'deadlift', sessionId: 'before', weight: 400, reps: 5, warmup: false },
+    ]
+    expect(recordsBefore(history, 'squat', 'today').heaviest).toBe(200)
   })
 })

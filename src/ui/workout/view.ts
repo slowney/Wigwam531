@@ -4,14 +4,15 @@ import { MAX_SUPERSET } from '../../db/accessories.ts'
 import type { SetRow } from '../../db/db.ts'
 import { weekState } from '../../db/weeks.ts'
 import type { PastTraining, WorkoutPerson } from '../../db/workout.ts'
-import type { WarmupPlan } from '../../engine/defaults.ts'
+import { DEFAULT_REST, type WarmupPlan } from '../../engine/defaults.ts'
 import { findDay, openSlots } from '../../engine/deload.ts'
 import { isExtraDay } from '../../engine/extra.ts'
+import { ghostFor, race, repsToBeatGhost, type Ghost, type Race } from '../../engine/ghost.ts'
 import { drivesTm } from '../../engine/maxout.ts'
-import type { PlannedSlot } from '../../engine/plan.ts'
+import { cycleWeeks, type PlannedSlot } from '../../engine/plan.ts'
 import { planFor } from '../../engine/planner.ts'
 import { dayFocus, dayLabel, focusMuscles, hardOnBack, type DayFocus, type MainSlot } from '../../engine/program.ts'
-import type { PrCheck } from '../../engine/records.ts'
+import { recordsBefore, repsToBeat, type PrCheck } from '../../engine/records.ts'
 import { schemeShape } from '../../engine/schemes.ts'
 import {
   dayProgress,
@@ -23,6 +24,7 @@ import {
   supersetOf,
 } from '../../engine/session.ts'
 import { activeRestrictions, behind, focusExtras, type FocusState, type Gap, type SuggestInput } from '../../engine/suggest.ts'
+import { fullPace, type Pace } from '../../engine/time.ts'
 import type { Gym, Restriction } from '../../engine/types.ts'
 import { projectedWeek, type MuscleCounts } from '../../engine/volume.ts'
 import { statusOf } from '../../engine/week.ts'
@@ -75,9 +77,14 @@ export interface View {
   maxable: Set<string>
   /** The next pending day, if it's hard on the lower back. */
   backDayNext?: string
+  /** Last cycle's sets, to race. */
+  ghost?: Ghost
+  race?: Race
+  /** Seconds between this person's sets, for how long is left. */
+  pace: Pace
 }
 
-export function viewOf(person: Person, gym: Gym, now: number, warmups?: WarmupPlan): View {
+export function viewOf(person: Person, gym: Gym, now: number, warmups?: WarmupPlan, pace: Pace = fullPace({}, DEFAULT_REST)): View {
   const { program, week, weeks, tms, history, entry } = person
   const source = program && { program, week, weeks, tms, history, gym, warmups, lookup: findExercise, schemes: findScheme }
   const slots = (source && planFor(source, entry.dayId, entry)?.slots) ?? []
@@ -118,6 +125,16 @@ export function viewOf(person: Person, gym: Gym, now: number, warmups?: WarmupPl
   // Today's accessory lean, from the program day as written (a swap doesn't change it).
   const day: DayFocus = programDay ? dayFocus(programDay, findExercise) : 'full'
   const nextDay = otherPending[0]
+  const ghost =
+    week && !extra
+      ? ghostFor({
+          lifts: slots.filter((s) => s.role === 'main'),
+          week,
+          weeks,
+          history,
+          cycleLength: program ? cycleWeeks(program, findScheme).length : 0,
+        })
+      : undefined
 
   return {
     person,
@@ -142,6 +159,9 @@ export function viewOf(person: Person, gym: Gym, now: number, warmups?: WarmupPl
         : [],
     ),
     backDayNext: nextDay && hardOnBack(nextDay, findExercise) ? dayLabel(nextDay, findExercise) : undefined,
+    ghost,
+    race: ghost && race(ghost, logged),
+    pace,
   }
 }
 
@@ -179,9 +199,44 @@ export function readyWeight(view: View, slot: PlannedSlot, index: number): numbe
   return planned?.maxOut === 'attempt' ? (nudged ?? planned.weight) : planned?.weight
 }
 
+const repsText = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`
+
+/**
+ * Worth knowing before a set: how many reps a + set needs for a PR, and
+ * what this same set did last cycle.
+ */
+export function hintsFor(view: View, slot: PlannedSlot, index: number, weight: number | undefined): string[] {
+  const planned = slot.sets[index]
+  if (!planned || weight === undefined || slot.role !== 'main') return []
+  const hints: string[] = []
+  // Light on purpose, so nothing on a deload is a PR.
+  if (planned.amrap && view.person.week?.type !== 'deload') {
+    const { e1rm, reps } = repsToBeat(weight, planned.reps, recordsBefore(view.person.history, slot.exerciseId, view.person.entry.sessionId))
+    const best = e1rm && `beats your best e1RM (${Math.round(e1rm.best)})`
+    if (reps !== undefined) hints.push(`${repsText(reps)} for a rep PR${e1rm ? `, ${e1rm.reps} ${best}` : ''}`)
+    else if (e1rm) hints.push(`${repsText(e1rm.reps)} ${best}`)
+  }
+  const then = view.ghost?.sets.get(slot.slotId)?.get(index)
+  if (then) {
+    const beats = planned.amrap ? ` · ${repsToBeatGhost(weight, then)} beats it` : ''
+    hints.push(`${view.ghost!.cycle ? 'Last cycle' : 'Last time'}: ${then.weight} × ${then.reps}${beats}`)
+  }
+  return hints
+}
+
+/** "3 sets up on last cycle": how the race is going. */
+export function raceText(view: Pick<View, 'race' | 'ghost'>): string | undefined {
+  if (!view.race || !view.ghost) return undefined
+  const by = view.race.ahead - view.race.behind
+  const then = view.ghost.cycle ? 'last cycle' : 'last time'
+  return by === 0 ? `level with ${then}` : `${Math.abs(by)} ${Math.abs(by) === 1 ? 'set' : 'sets'} ${by > 0 ? 'up on' : 'behind'} ${then}`
+}
+
 /** Folded to a line: by hand, or because it's finished. */
 export function isFolded(view: View, slot: PlannedSlot, planning = false): boolean {
   const manual = view.person.entry.collapsed?.[slot.slotId]
+  // Left out altogether, by "Short on time" say: nothing in it to see.
+  if (manual === undefined && slot.sets.length > 0 && slot.sets.every((s) => s.skipped)) return true
   // Planning is about the accessories: the main lifts start folded.
   return planning ? (manual ?? slot.role === 'main') : slotCollapsed(manual, dayProgress([slot], view.logged))
 }

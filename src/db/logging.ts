@@ -3,12 +3,14 @@ import { findDay } from '../engine/deload.ts'
 import { drivesTm } from '../engine/maxout.ts'
 import type { PlannedSet, PlannedSlot } from '../engine/plan.ts'
 import { repeatedSets } from '../engine/records.ts'
+import type { Lighter } from '../engine/session.ts'
+import type { Trim } from '../engine/time.ts'
 import { db as defaultDb, newId, type EntryRow, type SetRow, type WigwamDb } from './db.ts'
 import { loadWeekProgram } from './weeks.ts'
 
 // The sets of a workout, saved the moment they're logged, each person's rest,
-// and today's changes to what those sets are: skips, nudged weights, swaps
-// and 1RM days.
+// and today's changes to what those sets are: skips, nudged weights, swaps,
+// 1RM days, a lift brought down after a miss, and a workout made shorter.
 
 export type NewSet = Omit<SetRow, 'id' | 'at'>
 
@@ -127,6 +129,76 @@ export async function setSlotWeight(
   })
 }
 
+/** Brings the rest of a lift down for today, or puts it back (undefined). */
+export async function setLighter(
+  entryId: string,
+  slotId: string,
+  lighter: Lighter | undefined,
+  db: WigwamDb = defaultDb,
+): Promise<void> {
+  await db.transaction('rw', db.entries, async () => {
+    const entry = await db.entries.get(entryId)
+    if (!entry) return
+    const all = { ...entry.lighter }
+    if (lighter) all[slotId] = lighter
+    else delete all[slotId]
+    await db.entries.update(entryId, { lighter: all })
+  })
+}
+
+/**
+ * Shortens a workout, remembering what it took out. Anything logged, or
+ * already skipped or paired up by hand, since it was worked out is left alone.
+ */
+export async function applyTrim(entryId: string, trim: Trim, minutes: number, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.entries, db.sets], async () => {
+    await undoTrim(entryId, db)
+    const entry = await db.entries.get(entryId)
+    if (!entry) return
+    const done = await savedKeys(entryId, db)
+    const skips = { ...entry.skips }
+    const taken: Trim = { skips: {}, supersets: [] }
+    for (const [slotId, indexes] of Object.entries(trim.skips)) {
+      const already = skips[slotId] ?? []
+      const fresh = indexes.filter((index) => !already.includes(index) && !done.has(setKey({ slotId, index, warmup: false })))
+      if (fresh.length === 0) continue
+      taken.skips[slotId] = fresh
+      skips[slotId] = [...already, ...fresh].sort((a, b) => a - b)
+    }
+    const paired = new Set((entry.supersets ?? []).flat())
+    const picks = new Set(entry.accessories.map((a) => a.id))
+    taken.supersets = trim.supersets.filter((g) => g.every((id) => picks.has(id) && !paired.has(id)))
+    await db.entries.update(entryId, {
+      skips,
+      supersets: [...(entry.supersets ?? []), ...taken.supersets],
+      trim: { ...taken, minutes },
+    })
+  })
+}
+
+/** Puts back everything shortening took out. What was skipped or paired up by hand stays that way. */
+export async function undoTrim(entryId: string, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', db.entries, async () => {
+    const entry = await db.entries.get(entryId)
+    if (!entry?.trim) return
+    await db.entries.update(entryId, { ...withoutTrim(entry), trim: undefined })
+  })
+}
+
+/** A workout's skips and supersets as they'd be without the shortening. */
+export function withoutTrim(entry: Pick<EntryRow, 'skips' | 'supersets' | 'trim'>): Pick<EntryRow, 'skips' | 'supersets'> {
+  const { trim } = entry
+  if (!trim) return { skips: entry.skips, supersets: entry.supersets }
+  const skips: Record<string, number[]> = {}
+  for (const [slotId, indexes] of Object.entries(entry.skips ?? {})) {
+    const left = indexes.filter((i) => !trim.skips[slotId]?.includes(i))
+    if (left.length) skips[slotId] = left
+  }
+  // One that's been added to since is theirs now.
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id))
+  return { skips, supersets: entry.supersets?.filter((g) => !trim.supersets.some((t) => same(t, g))) }
+}
+
 /** All of a lift's warm-ups in one tap. Any already saved are left as they are. */
 export async function logWarmups(sets: NewSet[], db: WigwamDb = defaultDb, now = Date.now()): Promise<string[]> {
   return db.transaction('rw', db.sets, async () => {
@@ -233,7 +305,9 @@ export async function setMaxOut(
       delete weights[slotId]
       delete skips[slotId]
     }
-    await db.entries.update(entryId, { maxOut, weights, skips })
+    const lighter = { ...entry.lighter }
+    delete lighter[slotId]
+    await db.entries.update(entryId, { maxOut, weights, skips, lighter })
   })
 }
 
@@ -252,6 +326,8 @@ export async function swapExercise(
     const swaps = { ...entry.swaps }
     if (exerciseId) swaps[slotId] = exerciseId
     else delete swaps[slotId]
-    await db.entries.update(entryId, { swaps })
+    const lighter = { ...entry.lighter }
+    delete lighter[slotId]
+    await db.entries.update(entryId, { swaps, lighter })
   })
 }

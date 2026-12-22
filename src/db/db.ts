@@ -4,6 +4,8 @@ import type { AccessoryPick, WeekType } from '../engine/plan.ts'
 import type { AccessoryGroup, Program, ProgramOverrides } from '../engine/program.ts'
 import type { ProgressionTable } from '../engine/progression.ts'
 import type { Scheme } from '../engine/schemes.ts'
+import type { Lighter } from '../engine/session.ts'
+import type { Trim } from '../engine/time.ts'
 import type { Sex } from '../engine/metrics.ts'
 import type { Exercise, Focus, Gym, Muscle, Restriction, Stars } from '../engine/types.ts'
 import type { DayStatus } from '../engine/week.ts'
@@ -175,6 +177,10 @@ export interface EntryRow {
   supersets?: string[][]
   /** Main lifts made a 1RM day today, by slot id, with the lifter's goal if they set one (see maxout.ts). */
   maxOut?: Record<string, { goal?: number }>
+  /** Main lifts brought down for the rest of today after a missed set, by slot id (see `lighterFrom`). */
+  lighter?: Record<string, Lighter>
+  /** What "Short on time" took out of today, so it can be put back. The skips and supersets themselves are above. */
+  trim?: Trim & { minutes: number }
   /** Exercises folded or opened by hand, by slot id. Saved so a reload looks the same. */
   collapsed?: Record<string, boolean>
   notes?: string

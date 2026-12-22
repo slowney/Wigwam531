@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { EntryRow, SessionRow } from '../../db/db.ts'
 import type { Defaults } from '../../db/defaults.ts'
 import { loadPast, loadWorkout } from '../../db/workout.ts'
+import { fullPace, paceFrom } from '../../engine/time.ts'
 import type { Gym } from '../../engine/types.ts'
 import { personOf, viewOf, type View } from './view.ts'
 import { useLive } from '../hooks.ts'
@@ -20,6 +21,8 @@ export function useWorkout(planId?: string): LoadedWorkout | undefined {
   const sessionId = workout?.session?.id ?? (workout?.plan ? '' : undefined)
   // On its own, so a logged set doesn't load everyone's history again.
   const past = useLive(async () => (sessionId === undefined ? undefined : loadPast(sessionId)), [sessionId])
+  // From past workouts only, so it isn't worked out again with every set.
+  const paces = useMemo(() => new Map([...(past?.sets ?? [])].map(([id, sets]) => [id, paceFrom(sets)])), [past])
   return useMemo(() => {
     if (!workout) return undefined
     const { session, plan, gym, defaults, people } = workout
@@ -28,6 +31,14 @@ export function useWorkout(planId?: string): LoadedWorkout | undefined {
     if (past?.sessionId !== sessionId) return undefined
     // Restrictions expire by the clock; checking when the data changes is often enough.
     const now = Date.now()
-    return { session, plan, gym, defaults, views: people.map((p) => viewOf(personOf(p, past), gym, now, defaults.warmups)) }
-  }, [workout, past, sessionId])
+    return {
+      session,
+      plan,
+      gym,
+      defaults,
+      views: people.map((p) =>
+        viewOf(personOf(p, past), gym, now, defaults.warmups, fullPace(paces.get(p.profile.id) ?? {}, defaults.rest)),
+      ),
+    }
+  }, [workout, past, paces, sessionId])
 }

@@ -21,7 +21,7 @@ import { nextWorkingWeight, type DoubleProgression, type RangeRule } from './pro
 import { addToRecords, checkAgainst, noRecords, type PrCheck, type Records } from './records.ts'
 import { rangeSchemeId, schemeShape, type SchemeLookup } from './schemes.ts'
 import type { ExerciseLookup, Gym } from './types.ts'
-import { gymChecks, lighterLoad, nextLoad } from './weights.ts'
+import { gymChecks, lighterLoad, nextLoad, percentOf } from './weights.ts'
 
 /** Today-only swaps: main slot id → the exercise done instead. */
 export type Swaps = Readonly<Record<string, string>>
@@ -172,13 +172,17 @@ export function slotCollapsed(choice: boolean | undefined, progress: { done: num
  * triple at 70% is the easiest set of its slot, so the percentage matters as
  * much as the reps.
  */
+export function restKind(set: { reps: number; pct?: number }, role: 'main' | 'accessory'): keyof RestTimes {
+  if (role === 'accessory') return 'accessory'
+  return set.reps <= 3 && (set.pct ?? 100) >= 80 ? 'heavy' : 'main'
+}
+
 export function restSeconds(
   set: { reps: number; pct?: number },
   role: 'main' | 'accessory',
   rest: RestTimes = DEFAULT_REST,
 ): number {
-  if (role === 'accessory') return rest.accessory
-  return set.reps <= 3 && (set.pct ?? 100) >= 80 ? rest.heavy : rest.main
+  return rest[restKind(set, role)]
 }
 
 /** Who's up next on a shared bar: the next person in tab order with sets left. */
@@ -306,6 +310,8 @@ export interface EntryPlanInput {
   skips?: Readonly<Record<string, readonly number[]>>
   /** Main lifts made a 1RM day today, by slot id. Only a TM-driving lift on a normal week takes it. */
   maxOut?: Readonly<Record<string, MaxOut>>
+  /** Main lifts brought down partway through today, by slot id (see `lighterFrom`). */
+  lighter?: Readonly<Record<string, Lighter>>
   weekType: WeekType
   /** A 5/3/1 deload week's style: rep-range work comes down to about 70% (see deload.ts). */
   deloadStyle?: DeloadStyle
@@ -330,6 +336,69 @@ export interface EntryPlanInput {
   warmups?: WarmupPlan
   lookup: ExerciseLookup
   schemes: SchemeLookup
+}
+
+/** The rest of a lift brought down after a missed set: sets from `from` on run at `pct` percent of their weight. */
+export interface Lighter {
+  from: number
+  pct: number
+}
+
+/** How much each miss takes off, and the lightest it goes before the lift is better left there. */
+export const LIGHTER_STEP = 10
+const LIGHTEST_PCT = 70
+
+/**
+ * Brings the sets from one point on down. A + set that comes down stops
+ * being one: its reps at a lighter weight say nothing about the TM, and a
+ * bad day must never earn a raise.
+ */
+export function lighterFrom(
+  slot: PlannedSlot,
+  { from, pct }: Lighter,
+  schemes: SchemeLookup,
+  bar?: number,
+): PlannedSlot {
+  const scheme = schemes(slot.schemeId)
+  const cycle = scheme?.kind === 'percent' && scheme.cycle === true
+  return {
+    ...slot,
+    sets: slot.sets.map((s, i) => {
+      if (i < from || s.weight === undefined) return s
+      const { unloadable: _unloadable, ...rest } = s
+      return {
+        ...rest,
+        weight: Math.max(percentOf(s.weight, pct), bar ?? 0),
+        ...(s.pct !== undefined ? { pct: Math.round((s.pct * pct) / 100) } : {}),
+        amrap: s.amrap && !s.progression && !cycle,
+        progression: false,
+        tmTest: false,
+      }
+    }),
+  }
+}
+
+/**
+ * What to offer after a missed set: the rest of the lift a step lighter.
+ * Undefined unless the last set done fell short of its reps and there's
+ * something left that a lighter bar would change.
+ */
+export function offerLighter(
+  slot: PlannedSlot,
+  working: ReadonlyArray<{ index: number; reps: number; at: number; prescribedReps: number }>,
+  current: Lighter | undefined,
+): Lighter | undefined {
+  // Rep ranges have − and + for this, and a missed 1RM attempt ends the climb.
+  if (slot.role !== 'main' || slot.kind !== 'percent' || slot.maxOut) return undefined
+  const last = working.reduce<(typeof working)[number] | undefined>((a, b) => (a && a.at > b.at ? a : b), undefined)
+  if (!last || last.reps >= last.prescribedReps) return undefined
+  const from = last.index + 1
+  // Already brought down since that miss.
+  if (current && current.from >= from) return undefined
+  const done = new Set(working.map((s) => s.index))
+  const pct = (current?.pct ?? 100) - LIGHTER_STEP
+  const changes = slot.sets.some((s, i) => i >= from && !done.has(i) && !s.skipped && s.weight !== undefined && percentOf(s.weight, 100 - LIGHTER_STEP) < s.weight)
+  return changes && pct >= LIGHTEST_PCT ? { from, pct } : undefined
 }
 
 /** One person's plan for today: their day with swaps applied, then their accessories. */
@@ -418,7 +487,13 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
       maxOut: { target, ...(choice.goal !== undefined ? { goal: choice.goal } : {}), ...(best !== undefined ? { best } : {}) },
     }
   }
-  const mains = planned.mains.map(maxedOut).map(withCarried)
+  const broughtDown = (slot: PlannedSlot): PlannedSlot => {
+    const lighter = input.lighter?.[slot.slotId]
+    if (!lighter || slot.kind !== 'percent' || slot.maxOut) return slot
+    const down = lighterFrom(slot, lighter, input.schemes, ctx.barFor?.(slot.exerciseId))
+    return { ...down, sets: down.sets.map((s) => flagUnloadable(slot.exerciseId, s, ctx)) }
+  }
+  const mains = planned.mains.map(maxedOut).map(broughtDown).map(withCarried)
   return {
     day: { ...planned, mains },
     slots: [...mains, ...input.accessories.map((pick) => withCarried(planAccessory(pick, ctx)))],

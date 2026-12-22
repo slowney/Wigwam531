@@ -180,6 +180,22 @@ export function SessionSummary() {
                     load: person.load,
                   })}
                 />
+                {person.race && (
+                  <p className="no-margin">
+                    Against {person.race.cycle ? 'last cycle' : 'last time'}, set by set:{' '}
+                    <span className="num">
+                      {[
+                        [person.race.ahead, 'ahead'],
+                        [person.race.level, 'level'],
+                        [person.race.behind, 'behind'],
+                      ]
+                        .filter(([n]) => n)
+                        .map(([n, word]) => `${n} ${word}`)
+                        .join(', ')}
+                    </span>
+                    .
+                  </p>
+                )}
                 {weekDone && <p className="no-margin">That finishes Week {week!.number}.</p>}
                 {sets.map((s) => {
                   const line = tmLine(s, person)

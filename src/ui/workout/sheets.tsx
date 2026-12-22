@@ -17,7 +17,8 @@ import { RepPicker, SetEditor, type SetValues } from '../components/SetEditor.ts
 import { Sheet } from '../components/Sheet.tsx'
 import { repRange } from '../format.ts'
 import { exerciseOf, isBodyweight, sizeText, targetText, weightText } from './text.ts'
-import { lastTimeText, programSlotOf, readyWeight, setsOf, suggestBase, supersetPartners, swapDetail, type View } from './view.ts'
+import { TimeSheet } from './TimeSheet.tsx'
+import { hintsFor, lastTimeText, programSlotOf, readyWeight, setsOf, suggestBase, supersetPartners, swapDetail, type View } from './view.ts'
 
 export type SheetState =
   | { kind: 'edit'; profileId: string; slotId: string; index: number }
@@ -31,6 +32,8 @@ export type SheetState =
   | { kind: 'superset'; profileId: string; slotId: string }
   | { kind: 'goal'; profileId: string; slotId: string }
   | { kind: 'saveGroup'; profileId: string }
+  /** Making the workout fit the time there is. */
+  | { kind: 'time'; profileId: string }
   /** The ways out other than finishing. */
   | { kind: 'leave'; profileId: string }
 
@@ -99,14 +102,16 @@ export function WorkoutSheet(props: {
     )
   }
 
-  const slot = view.slots.find((s) => s.slotId === sheet.slotId)
-  if (!slot) return null
-  const exercise = exerciseOf(slot.exerciseId)
-
   const attempt = (work: Promise<unknown>) => {
     props.onClose()
     work.catch((e: unknown) => props.onError((e as Error).message))
   }
+
+  if (sheet.kind === 'time') return <TimeSheet view={view} attempt={attempt} onClose={props.onClose} />
+
+  const slot = view.slots.find((s) => s.slotId === sheet.slotId)
+  if (!slot) return null
+  const exercise = exerciseOf(slot.exerciseId)
 
   if (sheet.kind === 'menu') {
     return <LiftMenu view={view} slot={slot} attempt={attempt} onClose={props.onClose} onSheet={props.onSheet} />
@@ -198,6 +203,7 @@ export function WorkoutSheet(props: {
       <RepPicker
         title={title}
         target={`${weightText(prefill, exercise)} × ${targetText(planned, exercise)}`}
+        hints={sheet.short ? undefined : hintsFor(view, slot, sheet.index, prefill)}
         low={planned.reps}
         high={planned.repsMax}
         max={sheet.short ? planned.reps : undefined}

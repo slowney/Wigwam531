@@ -347,8 +347,37 @@ Several profiles on one phone are gone, ahead of groups where everyone uses thei
 
 **Done when:** your phone has picked you, and a partner has restored their file on theirs.
 
+## The ten approved ideas
+
+Picked from a brainstorm in December 2026. Built in three parts, each pushed
+on its own.
+
+**1. The workout screen**
+
+- **Target on a + set:** the fewest reps that would beat the best e1RM, or the best reps at that weight, shown before lifting. Not on deload weeks, which are never PRs.
+- **After a missed set:** "10% lighter from here" for the rest of that lift, today only. A second miss offers another 10%. A 1+ set that comes down stops being one, so its TM holds: a light set must never earn a raise.
+- **Ghost:** the same set of the same lift last cycle (the same week of the 5/3/1 cycle, or the last normal week on other programs), and a running count of sets ahead or behind. Main lifts only. Sets left out never count against you.
+- **Short on time:** an estimate of what's left, from the gaps between your own sets. Say how long you have and it shows what it would do before doing it: superset accessories, trim them, drop them, then backoff and T2 / BBB sets from the end. Every set up to and including the 1+ set stays, and so does all of a 5/3/1 main lift. One tap puts it all back.
+
+**2. Conditioning**
+
+- Every normal week plans 2 easy and 1 hard session to start with. Easy fits between lifting days, hard goes right after a squat or deadlift day, best when the next day is an upper one. Deload and TM-test weeks are easy only.
+- **Optional:** missing one never holds up the week or a TM.
+- Walking, running, machines and garage circuits, chosen when setting up and changeable later. Suggestions take turns, and skip what a restriction rules out.
+
+**3. Looking back**
+
+- **Early deload hint:** e1RMs falling, planned reps missed, RPE climbing at the same percentages, workouts rated poorly. Two signs or more suggest a deload at Start Week.
+- **Cycle review:** what went up, what stalled and what to change.
+- **Milestones:** plates on the bar, squat + bench + deadlift clubs, and finished weeks in a row. Deloads count as finished. A week with a skipped day pauses the run and doesn't end it.
+- **Calendar:** a month of workouts and conditioning.
+- **Spreadsheet export:** every set as a CSV file.
+
+**Turned down:** stuck accessories, a solo Call your shot, sending a program as a file, typing in past TMs.
+
+**Done when:** each one has been used in a real week, and a cycle review follows a real cycle.
+
 ## Later
 
 - groups, joined workouts and comparing across phones: planned in [SYNC.md](SYNC.md)
-- typing in past TMs so the charts don't start empty
 - kg

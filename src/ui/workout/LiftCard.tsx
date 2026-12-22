@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { exerciseName } from '../../data/exercises.ts'
 import type { SetRow } from '../../db/db.ts'
-import { setSlotWeight, skipSet, swapExercise } from '../../db/logging.ts'
+import { setLighter, setSlotWeight, skipSet, swapExercise } from '../../db/logging.ts'
 import { setCollapsed } from '../../db/sessions.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
-import { dayProgress, lastNotes, lastSessionSets, prKind } from '../../engine/session.ts'
+import { dayProgress, lastNotes, lastSessionSets, offerLighter, prKind, type Lighter } from '../../engine/session.ts'
 import { restricts } from '../../engine/suggest.ts'
 import type { Exercise, Gym } from '../../engine/types.ts'
 import { nextLoad, previousLoad } from '../../engine/weights.ts'
@@ -16,7 +16,7 @@ import { NEXT_CARD_ID } from './keepInPlace.ts'
 import { SetLine } from './SetLine.tsx'
 import type { SheetState } from './sheets.tsx'
 import { exerciseOf, isBodyweight, plannedLineOf, platesText, sizeText, targetText, weightText } from './text.ts'
-import { isFolded, lastLogged, programSlotOf, readyWeight, setsOf, type View } from './view.ts'
+import { hintsFor, isFolded, lastLogged, programSlotOf, readyWeight, setsOf, type View } from './view.ts'
 
 interface LiftProps {
   view: View
@@ -91,7 +91,8 @@ export function LiftCard(props: LiftProps) {
           {planning ? (
             <span className="slot-count">{progress.total} sets</span>
           ) : (
-            (folded || ready === undefined) && (
+            (folded || ready === undefined) &&
+            progress.total > 0 && (
               <span className={finished ? 'slot-count slot-count-done' : 'slot-count'}>
                 {finished ? '✓ ' : ''}
                 {progress.done}/{progress.total}
@@ -159,7 +160,8 @@ export function LiftCard(props: LiftProps) {
           {planning ? (
             <span className="num">{plannedSummary(slot, exercise)}</span>
           ) : (
-            setsLine([...working].sort((a, b) => a.index - b.index), lineOpts) || 'Nothing logged yet'
+            setsLine([...working].sort((a, b) => a.index - b.index), lineOpts) ||
+            (slot.sets.length > 0 && progress.total === 0 ? 'Left out today' : 'Nothing logged yet')
           )}
         </p>
       ) : planning ? (
@@ -248,6 +250,7 @@ function SlotSets(
         next={view.next?.slotId === slot.slotId && view.next.index === index}
         weight={weight}
         plates={index === ready ? platesText(weight, exercise, gym) : undefined}
+        hints={index === ready ? hintsFor(view, slot, index, weight) : undefined}
         exercise={exercise}
         pr={logged ? prKind(view.prs.get(logged.id)) : undefined}
         onQuick={(reps) =>
@@ -282,12 +285,15 @@ function SlotSets(
     </button>
   )
 
+  const lighter = <LighterRest slot={slot} working={working} current={entry.lighter?.[slot.slotId]} set={(to) => run(() => setLighter(entry.id, slot.slotId, to))} />
+
   if (all) {
     return (
       <>
         {missingTm}
         {warmups}
         {slot.sets.map(line)}
+        {lighter}
         <button type="button" className="sets-line sets-fewer" onClick={() => setAll(false)}>
           Show fewer
         </button>
@@ -332,12 +338,53 @@ function SlotSets(
       )}
       {lastRow && line(lastRow.planned, lastRow.index)}
       {ready !== undefined && line(slot.sets[ready]!, ready)}
+      {lighter}
       {after && (
         <button type="button" className="sets-line" aria-label="Show every set" onClick={() => setAll(true)}>
           <span className="grow">{after}</span>
         </button>
       )}
     </>
+  )
+}
+
+/**
+ * After a missed set: the rest of the lift a step lighter, for today. It
+ * sits under the next set, so offering it doesn't move the check mark.
+ */
+function LighterRest(props: {
+  slot: PlannedSlot
+  working: SetRow[]
+  current?: Lighter
+  set: (lighter: Lighter | undefined) => void
+}) {
+  const { slot, working, current } = props
+  const offer = offerLighter(slot, working, current)
+  if (offer) {
+    const losesPlus = slot.sets.some((s, i) => i >= offer.from && (s.progression || s.tmTest))
+    return (
+      <div className="lighter">
+        <span className="grow stack">
+          <span>Tough one?</span>
+          <span className="muted small">
+            Takes 10% off the rest of this lift today.{losesPlus && ' Its 1+ set goes too, so the TM holds.'}
+          </span>
+        </span>
+        <button type="button" className="btn btn-quiet btn-small" onClick={() => props.set(offer)}>
+          Go lighter
+        </button>
+      </div>
+    )
+  }
+  const done = new Set(working.map((s) => s.index))
+  if (!current || !slot.sets.some((s, i) => i >= current.from && !done.has(i) && !s.skipped)) return null
+  return (
+    <div className="lighter">
+      <span className="grow muted small">The rest of this lift is {100 - current.pct}% lighter today.</span>
+      <button type="button" className="btn btn-quiet btn-small" onClick={() => props.set(undefined)}>
+        Put it back
+      </button>
+    </div>
   )
 }
 

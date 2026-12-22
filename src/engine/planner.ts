@@ -7,7 +7,7 @@ import type { MaxOut } from './maxout.ts'
 import { waveIndex, type AccessoryPick, type PlannedDay, type PlannedSlot, type WeekType } from './plan.ts'
 import type { Program } from './program.ts'
 import type { SchemeLookup } from './schemes.ts'
-import { deloadWeekIds, normalWeekIds, planEntry, type HistorySet, type Swaps } from './session.ts'
+import { deloadWeekIds, normalWeekIds, planEntry, type HistorySet, type Lighter, type Swaps } from './session.ts'
 import type { ExerciseLookup, Gym } from './types.ts'
 import { liveWeeks } from './week.ts'
 
@@ -43,6 +43,7 @@ export interface DayChoices {
   accessories: ReadonlyArray<AccessoryPick>
   skips?: Readonly<Record<string, readonly number[]>>
   maxOut?: Readonly<Record<string, MaxOut>>
+  lighter?: Readonly<Record<string, Lighter>>
 }
 
 /** A day's sets. Without `today`, the day as the program has it, with nothing chosen yet. */
@@ -61,6 +62,7 @@ export function planFor(
     accessories: today?.accessories ?? [],
     skips: today?.skips,
     maxOut: today?.maxOut,
+    lighter: today?.lighter,
     weekType: week?.type ?? 'normal',
     ...(week?.type === 'deload' && week.deload ? { deloadStyle: week.deload.style } : {}),
     // Its light sets still never carry over, though, so this takes every week.

@@ -75,6 +75,41 @@ export function checkPr(set: { weight: number; reps: number }, history: Readonly
   return checkAgainst(set, records)
 }
 
+/** What an exercise's sets have to beat, from everything before one workout. */
+export function recordsBefore(
+  history: ReadonlyArray<SetLike & { exerciseId: string; sessionId: string }>,
+  exerciseId: string,
+  sessionId: string,
+): Records {
+  const records = noRecords()
+  for (const s of history) if (s.exerciseId === exerciseId && s.sessionId !== sessionId) addToRecords(records, s)
+  return records
+}
+
+/** Past this, the reps to beat aren't a target any more. */
+const MAX_TARGET_REPS = 20
+
+export interface RepTargets {
+  /** Fewest reps for the best e1RM yet, and the one it beats. */
+  e1rm?: { reps: number; best: number }
+  /** Fewest reps for a rep PR, when that takes fewer than the e1RM does. */
+  reps?: number
+}
+
+/**
+ * How many reps a + set needs for a PR, to know before lifting it. More than
+ * the plan asks for, always: doing only that is never a PR (see `beatPrescription`).
+ */
+export function repsToBeat(weight: number, prescribedReps: number, records: Records): RepTargets {
+  const out: RepTargets = {}
+  for (let reps = prescribedReps + 1; reps <= MAX_TARGET_REPS; reps++) {
+    const check = checkAgainst({ weight, reps }, records)
+    if (check.e1rmPr) return { ...out, e1rm: { reps, best: records.e1rm! } }
+    if (check.repPr) out.reps ??= reps
+  }
+  return out
+}
+
 /** Two taps this close together were one tap that got counted twice. */
 const REPEAT_MS = 10_000
 

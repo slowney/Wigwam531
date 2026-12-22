@@ -21,6 +21,8 @@ export function SetLine(props: {
   weight?: number
   /** What to put on the bar, for the set that's up. */
   plates?: string
+  /** Worth knowing before it's lifted: reps for a PR, last cycle's set. */
+  hints?: string[]
   exercise?: Exercise
   pr?: PrKind
   onQuick: (reps?: number) => void
@@ -186,6 +188,11 @@ export function SetLine(props: {
         <span className="grow stack">
           <span>{target}</span>
           {props.plates && <span className="plates">{props.plates}</span>}
+          {props.hints?.map((hint) => (
+            <span key={hint} className="set-hint">
+              {hint}
+            </span>
+          ))}
         </span>
         {flags}
       </button>

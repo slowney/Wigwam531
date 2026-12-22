@@ -2,7 +2,9 @@ import { exerciseName, findExercise, shortName } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { findDay } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
+import { ghostFor, race, type Race } from '../engine/ghost.ts'
 import { loadOf, type LoadOf } from '../engine/metrics.ts'
+import { cycleWeeks } from '../engine/plan.ts'
 import { dayLabel, type Program } from '../engine/program.ts'
 import { cycleResults, type CycleState } from '../engine/progression.ts'
 import { deloadWeekIds } from '../engine/session.ts'
@@ -66,6 +68,8 @@ export interface PastPerson {
   cycles: Record<string, CycleState>
   /** What a set of theirs counts as in weight moved. */
   load: LoadOf
+  /** This workout's main lifts against the same week of last cycle, or last time without one. */
+  race?: Race & { cycle: boolean }
 }
 
 /** One finished workout, person by person. */
@@ -95,6 +99,19 @@ export async function loadPastWorkout(
     const week = weeks.find((w) => w.id === entry.weekId)
     const history = await db.sets.where('profileId').equals(profileId).toArray()
     const written = program && programFor(program, week)
+    const today = history.filter((s) => s.sessionId === sessionId && !s.warmup)
+    const ghost =
+      week && program && !isExtraDay(entry.dayId)
+        ? ghostFor({
+            // A lift's sets all come from one scheme, so its first one speaks for it.
+            lifts: [...new Map(today.filter((s) => s.role === 'main').map((s) => [s.slotId, s])).values()],
+            week,
+            weeks,
+            history,
+            cycleLength: cycleWeeks(program, findScheme).length,
+          })
+        : undefined
+    const raced = ghost && race(ghost, today)
     people.push({
       entry,
       profile,
@@ -109,6 +126,7 @@ export async function loadPastWorkout(
           ? cycleResults(program, findScheme, liveWeeks(weeks), week, history)
           : {},
       load: loadOf(await db.bodyweights.where('profileId').equals(profileId).toArray(), findExercise),
+      ...(raced ? { race: { ...raced, cycle: ghost.cycle } } : {}),
     })
   }
   return { session, people }

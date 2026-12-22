@@ -408,18 +408,17 @@ Each step is usable without the next.
 1. **Who joins:** two separate things, garage workouts and tracking groups.
    The garage comes first.
 2. **Who can log for whom:** the group's leader for anyone; everyone else
-   only for themselves.
+   only for themselves. Leader logging is only worth it if it's cheap to build:
+   leave it out of the first version if it isn't.
 3. **What the group sees:** the table under "Who sees what".
 4. **Competition:** both shared and head-to-head, ready-made or custom, with
    a fairness check and a record against each friend. A duel can be a tie:
    when both reach their goals, and when neither does.
 5. **Signal in the garage:** yes, so live sets can work there.
 6. **Other gyms:** later. Only the garage's equipment matters for now.
+7. **Cost:** as close to free as possible, and never $10 a month or more.
 
 **Still open**
 
 1. **Which server,** after the trial and a price check.
-2. **Someone without their phone:** does the leader still need to log for them,
-   now that everyone has their own?
-3. **Cost:** what's acceptable a month?
-4. **Backups:** keep the reminders once the server has a copy?
+2. **Backups:** keep the reminders once the server has a copy?

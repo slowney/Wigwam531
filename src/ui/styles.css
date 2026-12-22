@@ -2412,6 +2412,27 @@ h2 {
 }
 
 /* What goes on the bar, under the weight. */
+.set-hint {
+  color: var(--muted);
+  font-size: var(--fs-subhead);
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+/* Under the next set, after a miss. */
+.lighter {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) 10px;
+}
+
+.time-btn {
+  flex: none;
+}
+
 .plates {
   color: var(--text-2);
   font-size: var(--fs-body);

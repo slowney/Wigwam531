@@ -140,6 +140,8 @@ export function SetEditor(props: {
 export function RepPicker(props: {
   title: string
   target: string
+  /** What reps would beat, to know while picking. */
+  hints?: string[]
   low: number
   high?: number
   /** The most reps offered. A missed set only needs up to the target. */
@@ -151,6 +153,11 @@ export function RepPicker(props: {
   return (
     <Sheet title={props.title} onClose={props.onClose}>
       <p className="muted small no-margin">Target: {props.target}. Tap the reps you got.</p>
+      {props.hints?.map((hint) => (
+        <p key={hint} className="small no-margin">
+          {hint}
+        </p>
+      ))}
       <div className="rep-grid">
         {Array.from({ length: max + 1 }, (_, reps) => {
           const inTarget = reps >= props.low && reps <= (props.high ?? Infinity)

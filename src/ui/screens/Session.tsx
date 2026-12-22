@@ -33,8 +33,9 @@ import { NotesField } from '../workout/NotesField.tsx'
 import { DayProgress, PersonTabs, RestBar } from '../workout/rest.tsx'
 import { WorkoutSheet, type SheetState } from '../workout/sheets.tsx'
 import { exerciseOf, platesText, targetText, weightText } from '../workout/text.ts'
+import { minutesLeft } from '../workout/TimeSheet.tsx'
 import { useWorkout } from '../workout/useWorkout.ts'
-import { accessoryRuns, isFolded, readyWeight, suggestBase, type View } from '../workout/view.ts'
+import { accessoryRuns, isFolded, raceText, readyWeight, suggestBase, type View } from '../workout/view.ts'
 
 /** The last thing done to a set, which can still be taken back. */
 type Undoable = { profileId: string; slotId: string; text: string } & (
@@ -279,6 +280,8 @@ export function Session({ planId }: { planId?: string } = {}) {
   // An extra day isn't in the week, so there's nothing to skip: alone, Cancel does it.
   const canSkip = !active.logged.some((s) => !s.warmup) && (!active.extra || views.length > 1)
   const canCancel = !views.some((v) => v.logged.length > 0)
+  const left = minutesLeft(active)
+  const racing = raceText(active)
 
   return (
     <div className="session">
@@ -307,8 +310,14 @@ export function Session({ planId }: { planId?: string } = {}) {
             Week {week?.number ?? 1}
             {week?.type === 'deload' ? ' · Deload' : ''}
             {week?.type === 'tmTest' ? ' · TM test' : ''}
+            {session && racing && ` · ${racing}`}
           </span>
         </div>
+        {views.length === 1 && left > 0 && (
+          <button type="button" className="btn btn-quiet btn-small time-btn" onClick={() => setSheet({ kind: 'time', profileId: profile.id })}>
+            <span className="num">≈ {left} min</span>
+          </button>
+        )}
         {session && views.length > 1 && (
           <label className="toggle small">
             <input
