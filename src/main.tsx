@@ -5,6 +5,7 @@ import { keepSending, rejoinAccount } from './db/account.ts'
 import { keepChallenges } from './db/challenges.ts'
 import { requestPersistence } from './db/db.ts'
 import { keepGroup } from './db/group.ts'
+import { followTaps, keepNotices } from './db/notices.ts'
 import { ensureSeeded } from './db/seed.ts'
 import { keepTogether } from './db/together.ts'
 import { App } from './ui/App.tsx'
@@ -19,6 +20,8 @@ keepSending()
 keepGroup()
 keepTogether()
 keepChallenges()
+keepNotices()
+followTaps()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

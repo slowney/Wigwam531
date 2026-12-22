@@ -566,6 +566,23 @@ h2 {
   accent-color: var(--accent);
 }
 
+.notice-kind {
+  min-height: 48px;
+  padding: var(--s2) 0;
+  gap: var(--s3);
+}
+
+.notice-kind input {
+  flex: none;
+}
+
+/* About what the others hear, not this phone. */
+.notice-own {
+  margin-top: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--border);
+}
+
 .warn-text {
   color: var(--warning);
 }

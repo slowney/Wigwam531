@@ -12,6 +12,7 @@ import type { Scheme } from '../engine/schemes.ts'
 import type { Lighter } from '../engine/session.ts'
 import type { Trim } from '../engine/time.ts'
 import type { NowTraining } from '../engine/together.ts'
+import type { NoticeKind } from '../engine/notices.ts'
 import type { Sex } from '../engine/metrics.ts'
 import type { Exercise, Focus, Gym, Muscle, Restriction, Stars } from '../engine/types.ts'
 import type { DayStatus } from '../engine/week.ts'
@@ -48,6 +49,8 @@ export interface ProfileRow {
   goals?: Record<string, number>
   /** What conditioning to plan. The defaults until it's changed (see conditioning.ts). */
   conditioning?: ConditioningPrefs
+  /** Their group isn't sent notifications about their new bests. */
+  quietBests?: true
 }
 
 export interface ProgramRow {
@@ -309,6 +312,24 @@ export type ChallengeRow = {
   color: string
 } & (DuelPart | WeekPart | ShotPart)
 
+/**
+ * A phone in the group that wants notifications: where to send them, and which.
+ * Only that phone writes it. With the address someone can send to it, and nothing else.
+ */
+export interface PhoneRow {
+  /** Worked out from the group, the address and the account (see `partId`). */
+  id: string
+  realmId: string
+  /** Freshened now and then while the phone is in use. */
+  at: number
+  version: number
+  endpoint: string
+  /** What scrambles a message so that only this phone can read it. */
+  p256dh: string
+  auth: string
+  wants: NoticeKind[]
+}
+
 /** How a challenge ended for this person. Theirs alone, so it stays when the group is gone. */
 export interface ResultRow {
   /** Worked out from the person and the challenge, so two phones of theirs save one. */
@@ -367,13 +388,14 @@ export type WigwamDb = Dexie & {
   sharedPrograms: EntityTable<SharedProgramRow, 'id'>
   nowTraining: EntityTable<NowTrainingRow, 'id'>
   challenges: Table<ChallengeRow, string>
+  phones: EntityTable<PhoneRow, 'id'>
   results: EntityTable<ResultRow, 'id'>
   /** Whether it's kept in an account too. If it is, whatever it saves goes to the server. */
   synced: boolean
 }
 
 /** The latest db.version() below. Backups carry it so old ones can be upgraded. */
-export const SCHEMA_VERSION = 10
+export const SCHEMA_VERSION = 11
 
 /**
  * The app's own tables. A connected phone's database has more in it: the sync
@@ -406,7 +428,7 @@ export const TABLES = [
  * a backup, and restoring one or leaving an account doesn't touch them. A phone
  * that isn't in a group has nothing in them.
  */
-export const GROUP_TABLES = ['cards', 'sharedPrograms', 'nowTraining', 'challenges'] as const
+export const GROUP_TABLES = ['cards', 'sharedPrograms', 'nowTraining', 'challenges', 'phones'] as const
 
 /** About this phone, so they never leave it. */
 export const UNSYNCED: string[] = ['settings']
@@ -445,6 +467,7 @@ export function openDb(name = PHONE_DB, account?: { addons: Array<(db: Dexie) =>
   db.version(8).stores({ cards: 'id', sharedPrograms: 'id' })
   db.version(9).stores({ nowTraining: 'id' })
   db.version(10).stores({ challenges: 'id', results: 'id, profileId' })
+  db.version(11).stores({ phones: 'id' })
   return db
 }
 

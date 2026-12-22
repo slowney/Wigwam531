@@ -1,0 +1,13 @@
+{
+  "name": "wigwam-sender",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // It has nothing to say, and what it's handed is nobody's business.
+  "observability": { "enabled": false },
+  "vars": {
+    // Where the app is. The first one also says who's sending.
+    "PAGES": "https://slowney.github.io/Wigwam531/"
+  }
+}

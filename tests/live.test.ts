@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { exportBackup, loadBackupState } from '../src/db/backup.ts'
 import { live, setSetting, type WigwamDb } from '../src/db/db.ts'
 import { loadChallenges, loadShots, loadStand } from '../src/db/challenges.ts'
+import { loadNotices, setTellsBests, setWants } from '../src/db/notices.ts'
 import { loadConditioning, saveConditioning } from '../src/db/conditioning.ts'
 import { loadDefaults, saveRestTimes } from '../src/db/defaults.ts'
 import { followGroup, loadFollowed, loadFollowPreview, loadProgramNews } from '../src/db/following.ts'
@@ -132,6 +133,8 @@ describe('what the screens load', () => {
       (db) => loadShots(db),
       async (db, { me }) => startSession([{ profileId: me, dayId: 'd1' }], 'home', db, 5),
     ],
+    ['notifications', (db, { me }) => loadNotices(me, db), (db, { me }) => setTellsBests(me, false, db)],
+    ['notifications, by choosing them', (db, { me }) => loadNotices(me, db), (db) => setWants(['bests'], { id: 'x', endpoint: 'https://x.test', p256dh: 'p', auth: 'a' }, db)],
     ['a group that is gone', (db) => loadLostGroup(db), (db) => setSetting('lostGroup', true, db)],
   ]
 

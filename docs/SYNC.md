@@ -5,7 +5,8 @@ Dexie Cloud. One phone and the server (step 5, "Automatic backup") is built and
 checked against the trial server with made-up people. The user's phone is
 connected to the real database, with a permanent place. The garage's group (step 6)
 and training together (step 7) are built and checked the same way; they're waiting
-on the partners' phones. The main
+on the partners' phones. So are challenges (step 8). Notifications (step 9) are built, and
+hidden until their sender is on Cloudflare. The main
 choices were settled in December 2026 and are listed under "Decisions".
 **The focus for now is the garage;** tracking groups come later.
 
@@ -274,19 +275,58 @@ following a lifting program. It supports having both kinds.
 
 ## Notifications
 
-A server can send real ones. iPhones allow them from iOS 16.4 for
+Built in December 2026 (step 9). iPhones allow them from iOS 16.4 for
 home-screen apps, after the person taps to agree
 ([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados)).
+Each is off until someone turns it on, on their own phone, in this group.
 
-| Notification | For |
+| Notification | Who gets it |
 |---|---|
-| A friend hit a new e1RM or PR | Tracking group |
-| Someone started a workout you can join | Garage |
-| A challenge arrived, was accepted, or finished | Both |
-| Rest is over | You, which the app can't do today with the screen off |
+| **A challenge:** you're asked, answered, or the other one quits; your duel is over; how it ended | Only the other one in the duel |
+| **A new best** on a main lift, as the lifter's own summary would call an e1RM PR | The group, except whoever trained along. One a workout, however many there are |
 
-Each is off until chosen, group by group. A busy day is one message, not
-ten. Never for guilt ("you haven't trained in 3 days").
+Nothing for someone starting to train, or for rest being over: not wanted, by the user's
+choice. Never for guilt ("you haven't trained in 3 days").
+
+**Telling others can be turned off.** New bests go out by themselves, and each person can
+stop theirs (`ProfileRow.quietBests`).
+
+### How it works
+
+1. **An address.** A phone that wants them asks Apple for an address and puts it in the
+   group (`phones`), with what it wants to hear about. Only that phone writes the row. The
+   address lets someone send to that phone, and nothing else.
+2. **Whoever's phone it happens on tells the others.** It writes the message, scrambles it
+   for each phone (`src/db/seal.ts`, the standard way), and hands it to the sender. What
+   doesn't get through waits in settings and is tried again: two days for a challenge,
+   twelve hours for a best.
+3. **The sender** (`sender/worker.ts`) signs it and passes it to Apple. That's all it's for:
+   Apple only takes messages from a signed server, and never from a web page. It keeps
+   nothing, and can't read what it passes on.
+4. **The phone shows it.** Newer iPhones do that from the message alone (18.4 and up). For the
+   rest there's `public/push.js`, part of the service worker.
+
+**There's no clock on the server.** A duel ends when someone's phone notices, which is the
+next time either opens the app. The first one there tells the other that it's over; the
+second tells the first how it ended.
+
+**iPhones sometimes drop an address without saying so.** The app looks at every launch, and
+asks for a new one by itself. If that doesn't work, the group's page says so.
+
+### The sender on Cloudflare
+
+- The free plan is far more than enough: 100,000 messages a day, and past that they fail
+  instead of costing anything ([limits](https://developers.cloudflare.com/workers/platform/limits/)).
+- `node sender/setup.mjs` signs in, puts it up and prints its address, which goes in `SENDER`
+  in `src/db/connection.ts`. Empty hides notifications. After a change to the sender, run it again.
+- **Its key is made once and only Cloudflare has it.** Every phone agreed to messages signed by
+  that key, so a new one means everyone has to turn notifications on again. The script never
+  replaces one that's there.
+- It only takes messages from the app's own address, and only passes them to push
+  services. Someone who pretends to be the app still needs a phone's address to reach it.
+
+**Measured** with two throwaway browsers and made-up people, through a real push service, with the
+receiving app closed: 0.3 to 0.5 seconds. An iPhone hasn't been tried yet.
 
 ## Who sees what
 
@@ -297,6 +337,7 @@ ten. Never for guilt ("you haven't trained in 3 days").
 | While you train: the day, and the accessories you picked | Your group |
 | Your sets, while someone trains with you | Your group. The app only shows them to whoever is in it |
 | In a challenge: your goal, where you started and how you're doing; workouts done and planned in a group week; what you called and got | Your group. The app says so before anyone says yes |
+| The address your phone gets notifications at, and which it wants, once you turn them on | Your group, though the app doesn't show it |
 | Missed sets, other workouts, goals outside a challenge | Only you |
 | Bodyweight, DOTS, restrictions, notes | Only you |
 
@@ -482,7 +523,7 @@ Built in December 2026 (step 6). One person starts it and leads it, and invites
 the others by email. Everyone sees everyone's card; anyone can follow the
 leader's program.
 
-**What's shared is four kinds of row, and nothing else:**
+**What's shared is five kinds of row, and nothing else:**
 
 - **A card** for each person (`cards`): name, color, program name, finished
   weeks, and each main lift's TM, e1RM and best set. Their own phone works it out
@@ -493,6 +534,7 @@ leader's program.
 - **What they're training right now** (`nowTraining`), while they do. See "Joining a
   workout".
 - **Their parts of challenges** (`challenges`). See "What's built" under "Friendly competition".
+- **Their phones** (`phones`), for those who want notifications. See "Notifications".
 
 None of them go into backups. **Never save one of them together with someone's own
 rows:** the server refuses a save whole, and a set could go with it. The tests
@@ -519,7 +561,7 @@ fail if it happens.
 - Someone invited sees the group's name and its members, with email addresses,
   before they answer. Cards and the program only come after. **Members can always
   look up each other's email,** which the app says before anyone joins.
-- A member can change their own card, what they're training and their own part of a challenge, and nothing else: not another's, the
+- A member can change their own card, what they're training, their own part of a challenge and their own phone, and nothing else: not another's, the
   program, the group's name, or who's in it.
 - It emails an invitation of its own. Its link says yes without opening the app,
   so the app asks again and shares nothing until **Join** is tapped there. Real
@@ -597,7 +639,8 @@ change counters, and our own merging.
    needed, as nobody is logged on someone else's phone any more.
 8. **Challenges:** Goal duel, Call your shot and Group week. **Built;** see "What's
    built" under "Friendly competition". It's waiting on the others' phones.
-9. **Notifications.**
+9. **Notifications:** challenges and new bests. **Built;** see "Notifications". They're
+   hidden until the sender is on Cloudflare, and then an iPhone has to try one.
 
 **Later expansion**
 
@@ -620,6 +663,8 @@ Each step is usable without the next.
   each phone doing what its workout screen would.
 - **Challenges** (`tests/challenges.test.ts`): the rules on their own, then duels, group weeks
   and shots between pretend phones on the same server.
+- **Notifications** (`tests/notices.test.ts`): the scrambling against the standard's own example, the
+  sender, the service worker's part, and who hears what between pretend phones.
 - **Accounts** (`tests/account.test.ts`): what goes in, what a refusal does,
   leaving, and restoring. The pretend account writes on rows as the add-on does.
 - **Against the real thing:** the dev build uses the trial database and lets in
@@ -654,6 +699,9 @@ Each step is usable without the next.
 9. **Backup files** once the server has a copy: a reminder about once a month
    instead of every week. A mistake on the phone reaches the account too, and a
    file is the way back from that.
+
+10. **Notifications:** for challenges and new bests only. New bests are told by themselves, with
+   a switch to keep yours quiet. Sent through Cloudflare's free plan.
 
 **Good to know**
 

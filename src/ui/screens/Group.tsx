@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { findExercise, shortName } from '../../data/exercises.ts'
 import { canConnect, syncOf } from '../../db/account.ts'
+import { SENDER } from '../../db/connection.ts'
 import { loadFollowed } from '../../db/following.ts'
 import {
   acceptInvitation,
@@ -26,6 +27,7 @@ import { Sheet } from '../components/Sheet.tsx'
 import { formatDate, listed } from '../format.ts'
 import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
+import { NoticesSection } from '../NoticesSection.tsx'
 import { VERSION_TEXT } from './FollowedProgram.tsx'
 
 /**
@@ -84,6 +86,7 @@ export function Group() {
         {group.people.length > 1 && <Numbers people={group.people} />}
         {group.people.length > 0 && <People group={group} />}
         <ChallengeLink profileId={me.id} />
+        <NoticesSection profileId={me.id} />
         <SharedProgram profileId={me.id} group={group} version={followed?.version} />
         {group.leads && <Invite group={group} />}
         <WhatIsShared />
@@ -120,8 +123,8 @@ export function Group() {
 }
 
 const SHARED = "your name, color and what your program is called, how many weeks you've finished, and each main lift's TM, e1RM and best set"
-const PRIVATE =
-  "While you train, they see which day you're on and the accessories you picked, and can join you. Once someone trains with you, your sets go to the group too as you log them, until you're done. In a challenge, everyone sees your goal in it, where you started and how you're doing. Nothing else is shared: not your bodyweight, notes, other goals or older sets. Anyone in the group could look up the email address of your account, though."
+const TOLD = SENDER ? " Their phones can tell them about your new bests, unless you turn that off on the group's page." : ''
+const PRIVATE = `While you train, they see which day you're on and the accessories you picked, and can join you. Once someone trains with you, your sets go to the group too as you log them, until you're done. In a challenge, everyone sees your goal in it, where you started and how you're doing.${TOLD} Nothing else is shared: not your bodyweight, notes, other goals or older sets. Anyone in the group could look up the email address of your account, though.`
 
 function Asked({ invitation }: { invitation: Invitation }) {
   const { busy, send, said } = useSend()

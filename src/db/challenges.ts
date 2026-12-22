@@ -25,11 +25,13 @@ import {
   type WeekPart,
 } from '../engine/challenges.ts'
 import { isExtraDay } from '../engine/extra.ts'
+import { NEWS_FOR, type Notice } from '../engine/notices.ts'
 import { same } from '../engine/same.ts'
 import { trainingWith } from '../engine/together.ts'
 import { db as defaultDb, live, newId, ownFields, type ChallengeRow, type ProfileRow, type ResultRow, type SessionRow, type WigwamDb } from './db.ts'
 import { loadStanding } from './goals.ts'
 import { loadGroupState, partId, placeFor, whosePart, type GroupPerson } from './group.ts'
+import { liftFor, tell } from './notices.ts'
 import { loadOwner } from './owner.ts'
 import { loadProgram } from './profiles.ts'
 import { activeSession } from './sessions.ts'
@@ -174,8 +176,14 @@ export async function askDuel(input: NewDuel, db: WigwamDb = defaultDb, now = Da
     endsAt: input.endsAt,
   }
   await db.challenges.add(rowOf(who, DUEL + terms.id, { kind: 'duel', terms, goal: input.goal, start }, now))
+  await say('asked', terms, who, db, now)
   return terms.id
 }
+
+const otherIn = (terms: DuelTerms, account: string) => (terms.from === account ? terms.to : terms.from)
+/** Tells the other one, on their phone. */
+const say = (event: 'asked' | 'yes' | 'no' | 'quit', terms: DuelTerms, who: Place, db: WigwamDb, now: number) =>
+  tell({ kind: 'challenges', event, lift: liftFor(terms.exerciseId, terms.lift) }, { to: otherIn(terms, who.account) }, db, now)
 
 async function duelFor(id: string, db: WigwamDb, now: number): Promise<{ who: Self; duel: Duel; mine?: Owned<DuelPart>; key: string }> {
   const who = await self(db)
@@ -192,12 +200,14 @@ export async function acceptDuel(id: string, goal: number, db: WigwamDb = defaul
   const start = await loadStand(who.me.id, duel.terms.exerciseId, duel.terms.endsAt, db, now)
   checkGoal(goal, start)
   await db.challenges.add(rowOf(who, DUEL + id, { kind: 'duel', terms: duel.terms, goal, start, acceptedAt: now }, now))
+  await say('yes', duel.terms, who, db, now)
 }
 
 export async function declineDuel(id: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
   const { who, duel } = await duelFor(id, db, now)
   if (duel.state !== 'asked' || duel.terms.to !== who.account) return
   await db.challenges.add(rowOf(who, DUEL + id, { kind: 'duel', terms: duel.terms, declined: true }, now))
+  await say('no', duel.terms, who, db, now)
 }
 
 /** Takes away one's own part of a duel that never started, or that ended without a result. */
@@ -218,8 +228,10 @@ export async function pauseDuel(id: string, paused: boolean, db: WigwamDb = defa
 
 /** Counts as a loss, and as a win for the other one. */
 export async function quitDuel(id: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
-  const { duel, mine, key } = await duelFor(id, db, now)
-  if (mine && (duel.state === 'running' || duel.state === 'paused')) await change(key, { quitAt: now }, db)
+  const { who, duel, mine, key } = await duelFor(id, db, now)
+  if (!mine || (duel.state !== 'running' && duel.state !== 'paused')) return
+  await change(key, { quitAt: now }, db)
+  await say('quit', duel.terms, who, db, now)
 }
 
 export async function seeResults(ids: string[], db: WigwamDb = defaultDb): Promise<void> {
@@ -339,9 +351,11 @@ export interface ChallengeWork {
   undone: string[]
   /** Others are waiting to see it. */
   urgent: boolean
+  /** What to tell someone once it's saved. */
+  news: Array<{ to: string; notice: Notice }>
 }
 
-const nothing = (): ChallengeWork => ({ changes: [], drop: [], results: [], undone: [], urgent: false })
+const nothing = (): ChallengeWork => ({ changes: [], drop: [], results: [], undone: [], urgent: false, news: [] })
 export const hasWork = (w: ChallengeWork): boolean => w.changes.length + w.drop.length + w.results.length + w.undone.length > 0
 
 export async function challengeWork(db: WigwamDb = defaultDb, now = Date.now()): Promise<ChallengeWork> {
@@ -413,10 +427,24 @@ async function duelWork(work: ChallengeWork, duels: Duel[], { account, realmId }
     if (Object.keys(changes).length) {
       // How it ended is worked out again once this is in.
       work.changes.push({ key, changes })
+      // Only their own phone knows how they did, so without them it stays open.
+      const alone = theirs && !(theirs.final && theirs.final.at > endsAt)
+      if (changes.final && alone) {
+        work.news.push({ to: theirs.account, notice: { kind: 'challenges', event: 'over', lift: liftFor(terms.exerciseId, terms.lift) } })
+      }
       continue
     }
     if (state !== 'over' || !theirs) continue
     const theirBest = bestOf(theirs, endsAt)
+    // Whoever's phone was the last to say settled it, and the other one hasn't seen that yet.
+    const settled = mine.final && theirs.final && !duel.quitBy && mine.final.at > theirs.final.at
+    if (settled && now - mine.final!.at < NEWS_FOR.challenges && !(await db.results.get(`${profileId}~${DUEL}${terms.id}`))) {
+      const side = (best: number | undefined, goal = 0) => (best === undefined ? 'no sets' : `${best} of ${goal}`)
+      const outcome = duel.winner === TIE ? 'tie' : duel.winner === account ? 'loss' : 'win'
+      const lift = liftFor(terms.exerciseId, terms.lift)
+      const notice: Notice = { kind: 'challenges', event: 'result', lift, outcome, yours: side(theirBest, theirs.goal), theirs: side(best, mine.goal) }
+      work.news.push({ to: theirs.account, notice })
+    }
     await keep(
       work,
       {
@@ -489,7 +517,7 @@ async function shotWork(work: ChallengeWork, shots: Array<Owned<ShotPart>>, { ac
 }
 
 /** A save for the group's and one for their own. If the server refuses the first, it's worked out again. */
-export async function doChallengeWork(work: ChallengeWork, db: WigwamDb = defaultDb): Promise<void> {
+export async function doChallengeWork(work: ChallengeWork, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
   if (work.changes.length + work.drop.length) {
     await db.transaction('rw', db.challenges, async () => {
       if (work.changes.length) await db.challenges.bulkUpdate(work.changes.map(({ key, changes }) => ({ key, changes: changes as UpdateSpec<ChallengeRow> })))
@@ -502,6 +530,7 @@ export async function doChallengeWork(work: ChallengeWork, db: WigwamDb = defaul
       await db.results.bulkDelete(work.undone)
     })
   }
+  for (const { to, notice } of work.news) await tell(notice, { to }, db, now)
 }
 
 /** Opening the app comes first. */

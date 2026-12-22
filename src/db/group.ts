@@ -45,8 +45,8 @@ interface Member {
 
 /** There may be other kinds one day (see "Two ways to train together"). */
 const GARAGE = 'garage'
-/** Someone in it may put their own card in, what they're training and their part of a challenge, and nothing else. */
-const MAY = { add: ['cards', 'nowTraining', 'challenges'] }
+/** Someone in it may put their own card in, what they're training, their part of a challenge and their phone's address, and nothing else. */
+const MAY = { add: ['cards', 'nowTraining', 'challenges', 'phones'] }
 
 /** The group this phone's owner said yes to here, until their card is in it. */
 const JOINING = 'joiningGroup'
@@ -116,7 +116,7 @@ async function placesOf(me: Account, db: WigwamDb): Promise<Place[]> {
  * The group this phone's owner can put something of theirs in. Undefined until
  * the server would take it, since a save it refuses is gone from the phone.
  */
-export async function placeFor(table: 'nowTraining' | 'challenges', db: WigwamDb): Promise<{ account: string; realmId: string } | undefined> {
+export async function placeFor(table: 'nowTraining' | 'challenges' | 'phones', db: WigwamDb): Promise<{ account: string; realmId: string } | undefined> {
   const me = await whoAmI(db)
   const place = me?.signedIn ? (await placesOf(me, db)).find((p) => p.state === 'in' && p.member) : undefined
   if (!me || !place) return undefined
@@ -318,7 +318,9 @@ async function takeDown(groupId: string, account: string, db: WigwamDb): Promise
   const id = cardId(groupId, account)
   if (await db.cards.get(id)) await db.cards.delete(id)
   if (await db.nowTraining.get(id)) await db.nowTraining.delete(id)
-  await db.challenges.bulkDelete(await db.challenges.filter((c) => c.realmId === groupId && whosePart(c) === account).primaryKeys())
+  const theirs = (row: { id: string; realmId: string }) => row.realmId === groupId && whosePart(row) === account
+  await db.challenges.bulkDelete(await db.challenges.filter(theirs).primaryKeys())
+  await db.phones.bulkDelete(await db.phones.filter(theirs).primaryKeys())
 }
 
 /** A follower keeps a copy of the program as it is now. */
@@ -333,7 +335,7 @@ export async function leaveGroup(groupId: string, db: WigwamDb = defaultDb): Pro
   await keepProgram(groupId, db)
   await db.settings.delete(JOINING)
   // The card first: once they're out of it, it isn't theirs to take away.
-  await db.transaction('rw', [db.cards, db.nowTraining, db.challenges, members(db)], async () => {
+  await db.transaction('rw', [db.cards, db.nowTraining, db.challenges, db.phones, members(db)], async () => {
     await takeDown(groupId, id, db)
     for (const m of place.own) await members(db).delete(m.id)
   })
@@ -342,7 +344,7 @@ export async function leaveGroup(groupId: string, db: WigwamDb = defaultDb): Pro
 /** Takes an invitation back, or takes someone out. What's theirs goes with them, and what's in their account isn't touched. */
 export async function removeFromGroup(groupId: string, who: { account?: string; id?: string }, db: WigwamDb = defaultDb): Promise<void> {
   await signedIn(db)
-  await db.transaction('rw', [db.cards, db.nowTraining, db.challenges, members(db)], async () => {
+  await db.transaction('rw', [db.cards, db.nowTraining, db.challenges, db.phones, members(db)], async () => {
     if (who.account) await takeDown(groupId, who.account, db)
     const rows = await members(db)
       .filter((m) => m.realmId === groupId && ((who.account !== undefined && m.userId === who.account) || m.id === who.id))
@@ -356,10 +358,11 @@ export async function endGroup(groupId: string, db: WigwamDb = defaultDb): Promi
   await signedIn(db)
   await keepProgram(groupId, db)
   await db.settings.delete(JOINING)
-  await db.transaction('rw', [db.cards, db.nowTraining, db.challenges, db.sharedPrograms, realms(db)], async () => {
+  await db.transaction('rw', [db.cards, db.nowTraining, db.challenges, db.phones, db.sharedPrograms, realms(db)], async () => {
     await db.cards.filter((c) => c.realmId === groupId).delete()
     await db.nowTraining.filter((t) => t.realmId === groupId).delete()
     await db.challenges.filter((c) => c.realmId === groupId).delete()
+    await db.phones.filter((p) => p.realmId === groupId).delete()
     await db.sharedPrograms.delete(groupId)
     // The list of members goes with it.
     await realms(db).delete(groupId)

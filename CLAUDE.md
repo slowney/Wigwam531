@@ -35,6 +35,7 @@ writing code.
 - Step 6, the garage's group (invite by email, everyone's numbers side by side, following the leader's program from another phone), is built and checked in the preview against the trial server, waiting on the partners' phones and a real invitation email.
 - Step 7, training together (join from Home or mid-workout, everyone's sets live, whose turn it is, shared picks), is built and checked in the preview against the trial server, waiting on two phones in the garage. The leader logging for others isn't built.
 - Step 8, challenges (goal duels, the group week, calling your shot, and a record against each friend), is built and checked in the preview against the trial server, waiting on the partners' phones. The leader's phone has to have the update and be opened first.
+- Step 9, notifications (challenges and new bests), is built and checked against the trial server with real push services and two throwaway browsers. It's hidden in the live app until the user has put the sender on Cloudflare (`node sender/setup.mjs`) and its address is in `SENDER` (`src/db/connection.ts`). Then an iPhone has to try one.
 - **Critical, before anyone but close friends uses the app:** the server doesn't keep private rows as private as it should. The user accepted this for now. If opening the app up comes up, raise it first; see the note at the top of `docs/SYNC.md`. The details never go in this public repo (Claude's memory has them).
 - **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
@@ -53,7 +54,7 @@ Node. If the engine needs data, the caller passes it in.
 
 **`src/db/` is the only code that touches IndexedDB.** Screens never import
 `db` or read tables: each has a loader (`overview.ts` for Home, Start and the
-week pages, `progress.ts`, `history.ts`, `workout.ts`, `profiles.ts`, `conditioning.ts`, `review.ts`, `milestones.ts`, `spreadsheet.ts`, `challenges.ts`), and reads
+week pages, `progress.ts`, `history.ts`, `workout.ts`, `profiles.ts`, `conditioning.ts`, `review.ts`, `milestones.ts`, `spreadsheet.ts`, `challenges.ts`, `notices.ts`), and reads
 it with `useLive` from `src/ui/hooks.ts`, never `useLiveQuery`. Dexie only keeps
 track of a query across awaits when it's handed an `async` function; without
 that a screen silently stops updating. A new loader gets a line in
@@ -90,7 +91,7 @@ be shared by two people. `tests/two-phones.test.ts` checks this with two pretend
 phones. Read "Before a phone connects" in `docs/SYNC.md` before changing how one does.
 
 **Never save something shared together with someone's own rows.** The group's
-tables (`GROUP_TABLES`: `cards`, `sharedPrograms`, `nowTraining`, `challenges`, plus the add-on's `realms` and
+tables (`GROUP_TABLES`: `cards`, `sharedPrograms`, `nowTraining`, `challenges`, `phones`, plus the add-on's `realms` and
 `members`) get transactions of their own, because the server refuses a save whole.
 What goes on a card, or in what someone's training right now (`src/ui/workout/now.ts`), is the table under "Who sees what" in `docs/SYNC.md`; a new
 field on it needs the user's yes. The tests check both.
@@ -178,6 +179,7 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **The garage's group** is `src/db/group.ts` (who's in it, and `keepGroup`, which shares and takes over changes while the app is open) and `src/db/following.ts`. "The garage's group" in `docs/SYNC.md` has the rules and what the server does.
 - **Training together** never shares a workout: each phone logs its own and keeps one row in the group (`nowTraining`) of what its person is doing, which nobody else writes. Rules in `src/engine/together.ts`, saving in `src/db/together.ts`, and `useTogether` puts it on the workout screen. "Joining a workout" in `docs/SYNC.md` says why. Alone, sets stay out of the row, so logging sends nothing extra.
 - **Challenges** are made of parts: one row per person in `challenges`, which only their own phone writes, and every phone works out the same state from them (`src/engine/challenges.ts`). So nothing in one phone's part may depend on something the others can't see. `keepChallenges` in `src/db/challenges.ts` keeps this person's parts up to date while the app is open. How it ended goes in `results`, which is the person's own and in backups, and is keyed on the other's `profileId`, never their account. Scores compare people with themselves, and nobody is shown as last.
+- **Notifications** are sent by whoever's phone something happens on: `tell` in `src/db/notices.ts` puts one with what's waiting, and `keepNotices` sends it through `sender/worker.ts`. The wording and what counts as news are in `src/engine/notices.ts`. The sender stays a pass-through: it keeps nothing and can't read messages. Its key is only on Cloudflare, and replacing it would turn everyone's notifications off. For the dev build run `node sender/setup.mjs local`; the preview pane can't sign up for them, but a headless Edge with its own profile can.
 - **Following the group** is `ProgramRow.followsGroup`: `program` is the leader's as last taken, `overrides` is what's theirs, and `seen` is the version before the changes they haven't been told about. So `row.program` isn't what they run; use `loadProgram`. `editProgram` refuses for them; use `overrideSlot`.
 - **Restarted weeks** (`restartedAt`) stay in the table so their sets keep a home, but they don't count. Read a person's weeks with `loadWeeks` / `currentWeek` or filter with `liveWeeks`, except for deload ids (`deloadWeekIds` takes every week, so a restarted deload's light sets still never carry over). A week's `wave` puts it on a cycle week by hand; `waveIndex` counts on from it.
 - **Goals** are target e1RMs on the profile (`goals`); the forecasts are worked out in `src/engine/goals.ts` every time they're shown.

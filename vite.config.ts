@@ -35,6 +35,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
+        // Shows notifications (public/push.js).
+        importScripts: ['push.js'],
       },
     }),
   ],

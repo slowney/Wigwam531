@@ -12,6 +12,7 @@ import { formatDate, listed } from '../format.ts'
 import { useLive, useNow } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { useMe } from '../me.ts'
+import { NoticesHint } from '../NoticesSection.tsx'
 
 /** Friendly competition with the group: duels, the group week, and how it all went. */
 export function Challenges() {
@@ -69,6 +70,7 @@ export function Challenges() {
       {others.map((d) => (
         <DuelCard key={d.terms.id} duel={d} account={account} now={now} />
       ))}
+      <NoticesHint profileId={me.id} />
       <Record results={results} />
       {state === 'ready' && people.length > 0 && (
         <p className="muted small">When you train together, you can also call your shot: say how many reps you'll get on a + set, and the closest wins.</p>

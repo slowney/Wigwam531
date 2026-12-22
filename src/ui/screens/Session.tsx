@@ -7,6 +7,7 @@ import type { SetRow } from '../../db/db.ts'
 import { deleteSets, logSet, logWarmups, restoreSet, setFromPlan, setRest, undoSet } from '../../db/logging.ts'
 import { applySavedDay, discardPlan } from '../../db/plans.ts'
 import { setActiveProfile, setRotate } from '../../db/screen.ts'
+import { tellBests } from '../../db/notices.ts'
 import { discardSession, finishSession, skipEntry, startSession } from '../../db/sessions.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
 import { DAY_FOCUS_LABELS } from '../../engine/program.ts'
@@ -538,6 +539,7 @@ export function Session({ planId }: { planId?: string } = {}) {
             onConfirm={() =>
               run(async () => {
                 await finishSession(session.id)
+                void tellBests(session.id).catch((e: unknown) => console.error('Telling the others failed', e))
                 navigate(`/sessions/${session.id}`, { replace: true })
               })
             }

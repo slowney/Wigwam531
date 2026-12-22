@@ -1,6 +1,9 @@
 node_modules/
 dist/
 dev-dist/
+.wrangler/
+# The dev build's own key for notifications.
+.dev.vars
 *.local
 .claude/launch.json
 # Backups hold bodyweights and lifting history; the repo is public.

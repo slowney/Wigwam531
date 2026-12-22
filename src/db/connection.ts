@@ -10,6 +10,12 @@
  */
 export const SERVER: string = import.meta.env.DEV ? 'https://zfzq5jbed.dexie.cloud' : 'https://z1dm87sdk.dexie.cloud'
 
+/**
+ * What passes notifications on (sender/worker.ts). No secret either. Empty hides
+ * notifications. The dev build has its own, started with `node sender/setup.mjs local`.
+ */
+export const SENDER: string = import.meta.env.DEV ? 'http://localhost:8788' : ''
+
 export const PHONE_DB = 'wigwam531'
 export const ACCOUNT_DB = 'wigwam531-account'
 /** Empty, and gone again once someone has signed in (`signInAgain`). */
