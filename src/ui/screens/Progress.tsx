@@ -23,6 +23,7 @@ import { Calendar } from '../components/Calendar.tsx'
 import { DemoButton } from '../components/DemoButton.tsx'
 import { Segmented } from '../components/forms.tsx'
 import { MilestonesCard } from '../components/Milestones.tsx'
+import { ChallengeLink } from '../ChallengeSection.tsx'
 import { GroupLink } from '../GroupSection.tsx'
 import { formatDate, signed } from '../format.ts'
 import { useLive } from '../hooks.ts'
@@ -52,6 +53,7 @@ export function Progress() {
     <>
       <h1>Progress</h1>
       <GroupLink profileId={me.id} />
+      <ChallengeLink profileId={me.id} />
       <div className="range-picker">
         <Segmented
           label="Show"

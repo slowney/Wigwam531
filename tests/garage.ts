@@ -5,6 +5,7 @@
 import type { DBCoreTransaction } from 'dexie'
 import { GROUP_TABLES } from '../src/db/db.ts'
 import { doGroupWork, groupWork } from '../src/db/group.ts'
+import { challengeWork, doChallengeWork, hasWork } from '../src/db/challenges.ts'
 import { doTogetherWork, loadTogether, showTraining, togetherWork } from '../src/db/together.ts'
 import { loadPast, loadWorkout } from '../src/db/workout.ts'
 import { nowOf, onlyStarted } from '../src/ui/workout/now.ts'
@@ -54,7 +55,9 @@ export class GaragePhone extends Phone {
       await doGroupWork(work, this.db, now)
       await doTogetherWork(training, this.db)
       if (this.open) await this.show(now)
-      if (Object.keys(work).length + Object.keys(training).length === 0) return
+      const challenges = await challengeWork(this.db, now)
+      await doChallengeWork(challenges, this.db)
+      if (Object.keys(work).length + Object.keys(training).length === 0 && !hasWork(challenges)) return
     }
     throw new Error('It never settles')
   }
@@ -125,7 +128,7 @@ export class Garage {
     const keyOf = (row: Row) => (op.table === 'realms' ? row['realmId'] : row['id']) as string
     const mayTouch = (row: Row): boolean => {
       if (this.leads(account, row['realmId'])) return !String(row['id']).startsWith('mmb-owner')
-      if (op.table === 'cards' || op.table === 'nowTraining') return row['owner'] === account
+      if (['cards', 'nowTraining', 'challenges'].includes(op.table)) return row['owner'] === account
       // Your own row: to answer an invitation, or to leave.
       return op.table === 'members' && (row['userId'] === account || row['email'] === account)
     }

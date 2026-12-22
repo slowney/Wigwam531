@@ -2,6 +2,7 @@ import { Fragment, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { exerciseName, findExercise } from '../../data/exercises.ts'
 import { addAccessory, applyAccessoryGroup } from '../../db/accessories.ts'
+import { loadShots } from '../../db/challenges.ts'
 import type { SetRow } from '../../db/db.ts'
 import { deleteSets, logSet, logWarmups, restoreSet, setFromPlan, setRest, undoSet } from '../../db/logging.ts'
 import { applySavedDay, discardPlan } from '../../db/plans.ts'
@@ -21,7 +22,7 @@ import { RatingSheet } from '../components/RatingSheet.tsx'
 import type { SetValues } from '../components/SetEditor.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { listed } from '../format.ts'
-import { useTapGuard, useWakeLock } from '../hooks.ts'
+import { useLive, useTapGuard, useWakeLock } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { GroupChoices, SavedDayChoices } from '../workout/choices.tsx'
 import { LIFTS_ID, useKeepInPlace, WORKOUT_END_ID } from '../workout/keepInPlace.ts'
@@ -34,6 +35,7 @@ import { minutesLeft } from '../workout/TimeSheet.tsx'
 import { useTogether } from '../workout/useTogether.ts'
 import { useWorkout } from '../workout/useWorkout.ts'
 import { accessoryRuns, isFolded, raceText, readyWeight, suggestBase, type View } from '../workout/view.ts'
+import { ShotCard, shotSet } from '../workout/ShotCard.tsx'
 import { Offers, TheirTurn, Watching } from '../workout/Watching.tsx'
 
 /** The last thing done to a set, which can still be taken back. */
@@ -100,6 +102,7 @@ export function Session({ planId }: { planId?: string } = {}) {
 
   const views = workout?.views ?? []
   const together = useTogether(workout?.session, views)
+  const shots = useLive(() => loadShots(), [])
   /** Someone training along on their own phone, whose tab is open. A reload goes back to your own. */
   const [watching, setWatching] = useState<string>()
   const [joining, setJoining] = useState(false)
@@ -279,6 +282,8 @@ export function Session({ planId }: { planId?: string } = {}) {
       onWarmups={(s, done) => isRealTap() && run(() => warmUp(s, done))}
     />
   )
+  // Where a shot was called, or could be. Below the next set, so it never moves that.
+  const shotSlot = session && mine && shots?.ready && (shots.mine || others.length > 0) ? (shots.mine?.slotId ?? shotSet(active)?.slot.slotId) : undefined
   /** What goes under a lift: Undo for a set that's out of sight, and who's up next. */
   const under = (slots: PlannedSlot[]) => (
     <>
@@ -287,6 +292,7 @@ export function Session({ planId }: { planId?: string } = {}) {
         <UpNext view={upNext} gym={gym} besides={nextSlot?.exerciseId} />
       )}
       {theirTurn && slots.some((s) => s.slotId === nextSlot?.slotId) && <TheirTurn person={theirTurn} gym={gym} besides={nextSlot?.exerciseId} />}
+      {shots && slots.some((s) => s.slotId === shotSlot) && <ShotCard view={active} shots={shots} run={run} />}
     </>
   )
 

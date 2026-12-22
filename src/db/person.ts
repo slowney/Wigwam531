@@ -13,7 +13,7 @@ export const OWNER = 'owner'
 /** Settings that make sense on someone else's phone too. The rest describe this one. */
 const SHARED_SETTINGS: readonly string[] = Object.values(OLD_SETTING)
 /** Tables where every row belongs to one person, by profileId. */
-export const PERSONAL = ['trainingMaxes', 'bodyweights', 'ratings', 'restrictions', 'weeks', 'entries', 'sets', 'conditioning'] as const
+export const PERSONAL = ['trainingMaxes', 'bodyweights', 'ratings', 'restrictions', 'weeks', 'entries', 'sets', 'conditioning', 'results'] as const
 
 const rowsOf = <T>(file: BackupFile, table: string) => (file.tables[table] ?? []) as T[]
 

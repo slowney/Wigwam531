@@ -21,6 +21,7 @@ import {
 import type { CardLift } from '../../engine/card.ts'
 import { BackLink, ConfirmButton, MenuItem, Segmented, TextInput } from '../components/forms.tsx'
 import { FollowSheet } from '../components/FollowSheet.tsx'
+import { ChallengeLink } from '../ChallengeSection.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { formatDate, listed } from '../format.ts'
 import { useLive } from '../hooks.ts'
@@ -82,6 +83,7 @@ export function Group() {
         {group.waiting && <p className="muted small">You're in as soon as the server has heard. That takes a connection.</p>}
         {group.people.length > 1 && <Numbers people={group.people} />}
         {group.people.length > 0 && <People group={group} />}
+        <ChallengeLink profileId={me.id} />
         <SharedProgram profileId={me.id} group={group} version={followed?.version} />
         {group.leads && <Invite group={group} />}
         <WhatIsShared />
@@ -119,7 +121,7 @@ export function Group() {
 
 const SHARED = "your name, color and what your program is called, how many weeks you've finished, and each main lift's TM, e1RM and best set"
 const PRIVATE =
-  "While you train, they see which day you're on and the accessories you picked, and can join you. Once someone trains with you, your sets go to the group too as you log them, until you're done. Nothing else is shared: not your bodyweight, notes, goals or older sets. Anyone in the group could look up the email address of your account, though."
+  "While you train, they see which day you're on and the accessories you picked, and can join you. Once someone trains with you, your sets go to the group too as you log them, until you're done. In a challenge, everyone sees your goal in it, where you started and how you're doing. Nothing else is shared: not your bodyweight, notes, other goals or older sets. Anyone in the group could look up the email address of your account, though."
 
 function Asked({ invitation }: { invitation: Invitation }) {
   const { busy, send, said } = useSend()

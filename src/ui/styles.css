@@ -2750,3 +2750,72 @@ button.cal-day {
 .offer .actions {
   margin-top: var(--s3);
 }
+
+/* Challenges */
+
+.duel-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin-top: var(--s3);
+}
+
+.duel-asked {
+  display: block;
+}
+
+.duel-wait {
+  margin: var(--s3) 0 0;
+}
+
+.duel-asked .actions,
+.week-join,
+.shot-back {
+  margin-top: var(--s3);
+}
+
+.duel-note {
+  flex-wrap: wrap;
+}
+
+.challenge-new {
+  margin-bottom: var(--s3);
+}
+
+.goal-picker {
+  gap: var(--s2);
+}
+
+.week-people {
+  margin: var(--s3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-people .row {
+  min-height: 36px;
+}
+
+.week-people svg {
+  color: var(--ok);
+}
+
+.record-table {
+  margin-bottom: var(--s2);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: 0;
+  list-style: none;
+}
+
+.shot {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 56px;
+  padding: var(--s2) var(--s4);
+}

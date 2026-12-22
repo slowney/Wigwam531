@@ -18,7 +18,7 @@ writing code.
 - Phase 5 (program editor and custom programs) is built and was clicked through in the phone-size preview. It's waiting on the user restructuring something real and training a week on it.
 - Phase 5b (feedback from the garage) is built and was clicked through in the phone-size preview. On the phone, the user still needs to check that the tab bar stays put after a workout resumes, and that the set editor fits.
 - Phase 6 (progress and metrics) is built and was checked in the phone-size preview against six months of demo data. It's waiting on the user looking at their real data on the phone, plus the trimmed space under the tab bar.
-- Phase 7 (skipping sets, accessory groups, deload and TM-test suggestions, workout and weekly numbers, comparing on exercise pages) is built and was checked in the preview. It's waiting on real use. Phase 8 (5/3/1 waves with BBB and BBS) is built and tested, waiting on a real cycle; challenges across phones are planned in `docs/SYNC.md`.
+- Phase 7 (skipping sets, accessory groups, deload and TM-test suggestions, workout and weekly numbers, comparing on exercise pages) is built and was checked in the preview. It's waiting on real use. Phase 8 (5/3/1 waves with BBB and BBS) is built and tested, waiting on a real cycle.
 - Day focus (accessories follow each day's Upper/Lower/Posterior lean) is built and checked in the preview, waiting on a real week.
 - T2s are a ramp plus 3 × 6–8, PRs need a beaten prescription, and BBB has alternates and a build-up scheme. All checked in the preview, waiting on real use.
 - Supersets (accessories only), skipping a day, and goals (target e1RMs with on-plan and at-your-pace estimates) are built and checked in the preview, waiting on real use.
@@ -34,6 +34,7 @@ writing code.
 - The server trial for `docs/SYNC.md` (a throwaway app in its own repo, `wigwam-trial`) passed, on two real iPhones too. Step 5, automatic backup (`dexie-cloud-addon`, approved), is built, checked in the preview against the trial server, and live on the real database. The user's phone is connected; it's waiting on a real workout or two before the partners' phones and step 6. The dev build only ever talks to the trial (`SERVER` in `src/db/connection.ts`), and the real database holds real people's training, so never test on it. Database keys are in `Documents/wigwam-trial` and `Documents/wigwam-cloud`, outside the repos: never print, copy or commit them.
 - Step 6, the garage's group (invite by email, everyone's numbers side by side, following the leader's program from another phone), is built and checked in the preview against the trial server, waiting on the partners' phones and a real invitation email.
 - Step 7, training together (join from Home or mid-workout, everyone's sets live, whose turn it is, shared picks), is built and checked in the preview against the trial server, waiting on two phones in the garage. The leader logging for others isn't built.
+- Step 8, challenges (goal duels, the group week, calling your shot, and a record against each friend), is built and checked in the preview against the trial server, waiting on the partners' phones. The leader's phone has to have the update and be opened first.
 - **Critical, before anyone but close friends uses the app:** the server doesn't keep private rows as private as it should. The user accepted this for now. If opening the app up comes up, raise it first; see the note at the top of `docs/SYNC.md`. The details never go in this public repo (Claude's memory has them).
 - **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
@@ -52,7 +53,7 @@ Node. If the engine needs data, the caller passes it in.
 
 **`src/db/` is the only code that touches IndexedDB.** Screens never import
 `db` or read tables: each has a loader (`overview.ts` for Home, Start and the
-week pages, `progress.ts`, `history.ts`, `workout.ts`, `profiles.ts`, `conditioning.ts`, `review.ts`, `milestones.ts`, `spreadsheet.ts`), and reads
+week pages, `progress.ts`, `history.ts`, `workout.ts`, `profiles.ts`, `conditioning.ts`, `review.ts`, `milestones.ts`, `spreadsheet.ts`, `challenges.ts`), and reads
 it with `useLive` from `src/ui/hooks.ts`, never `useLiveQuery`. Dexie only keeps
 track of a query across awaits when it's handed an `async` function; without
 that a screen silently stops updating. A new loader gets a line in
@@ -89,7 +90,7 @@ be shared by two people. `tests/two-phones.test.ts` checks this with two pretend
 phones. Read "Before a phone connects" in `docs/SYNC.md` before changing how one does.
 
 **Never save something shared together with someone's own rows.** The group's
-tables (`GROUP_TABLES`: `cards`, `sharedPrograms`, `nowTraining`, plus the add-on's `realms` and
+tables (`GROUP_TABLES`: `cards`, `sharedPrograms`, `nowTraining`, `challenges`, plus the add-on's `realms` and
 `members`) get transactions of their own, because the server refuses a save whole.
 What goes on a card, or in what someone's training right now (`src/ui/workout/now.ts`), is the table under "Who sees what" in `docs/SYNC.md`; a new
 field on it needs the user's yes. The tests check both.
@@ -173,9 +174,10 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Extra days** are entries whose `dayId` starts with `extra:` (`isExtraDay`). No program has them, so nothing may write one into `WeekRow.days`, and labels go through `findDay(program, dayId, entry.extra?.name)`.
 - **Week ids** and the ids of Start Week's TM changes are worked out (`weekId`, `weekTmId` in `src/engine/week.ts`), so the same week started on two phones is one week. Older weeks have random ids.
 - **What this phone is showing** (open tab, Rotate, folded exercises) is in `src/db/screen.ts`, saved in settings. The old fields on sessions and entries are only read as a fallback.
-- **A new table** goes in `TABLES` (`src/db/db.ts`) as well, or backups leave it out; one the group shares goes in `GROUP_TABLES`, which backups must leave out. A test checks.
+- **A new table** goes in `TABLES` (`src/db/db.ts`) as well, or backups leave it out; one the group shares goes in `GROUP_TABLES`, which backups must leave out, and in `MAY` (`src/db/group.ts`) if members write it. A test checks the lists. Members can only write it once the leader's phone has the update, so say so on screen until then.
 - **The garage's group** is `src/db/group.ts` (who's in it, and `keepGroup`, which shares and takes over changes while the app is open) and `src/db/following.ts`. "The garage's group" in `docs/SYNC.md` has the rules and what the server does.
 - **Training together** never shares a workout: each phone logs its own and keeps one row in the group (`nowTraining`) of what its person is doing, which nobody else writes. Rules in `src/engine/together.ts`, saving in `src/db/together.ts`, and `useTogether` puts it on the workout screen. "Joining a workout" in `docs/SYNC.md` says why. Alone, sets stay out of the row, so logging sends nothing extra.
+- **Challenges** are made of parts: one row per person in `challenges`, which only their own phone writes, and every phone works out the same state from them (`src/engine/challenges.ts`). So nothing in one phone's part may depend on something the others can't see. `keepChallenges` in `src/db/challenges.ts` keeps this person's parts up to date while the app is open. How it ended goes in `results`, which is the person's own and in backups, and is keyed on the other's `profileId`, never their account. Scores compare people with themselves, and nobody is shown as last.
 - **Following the group** is `ProgramRow.followsGroup`: `program` is the leader's as last taken, `overrides` is what's theirs, and `seen` is the version before the changes they haven't been told about. So `row.program` isn't what they run; use `loadProgram`. `editProgram` refuses for them; use `overrideSlot`.
 - **Restarted weeks** (`restartedAt`) stay in the table so their sets keep a home, but they don't count. Read a person's weeks with `loadWeeks` / `currentWeek` or filter with `liveWeeks`, except for deload ids (`deloadWeekIds` takes every week, so a restarted deload's light sets still never carry over). A week's `wave` puts it on a cycle week by hand; `waveIndex` counts on from it.
 - **Goals** are target e1RMs on the profile (`goals`); the forecasts are worked out in `src/engine/goals.ts` every time they're shown.

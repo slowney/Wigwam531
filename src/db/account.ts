@@ -2,7 +2,7 @@ import Dexie from 'dexie'
 import { asText } from '../engine/same.ts'
 import { exportBackup, importBackup, type BackupFile } from './backup.ts'
 import { ACCOUNT_DB, accountToDelete, CONNECTED_AT, SERVER, SIGN_IN_DB, switchToAccount, switchToPhone } from './connection.ts'
-import { appTables, db as defaultDb, getSetting, openAccountDb, openDb, setSetting, type WigwamDb } from './db.ts'
+import { appTables, db as defaultDb, getSetting, GROUP_TABLES, openAccountDb, openDb, setSetting, TABLES, UNSYNCED, type WigwamDb } from './db.ts'
 import { leaveEveryGroup } from './group.ts'
 import { loadOwner } from './owner.ts'
 import { forAccount, onTheirOwn } from './person.ts'
@@ -243,8 +243,19 @@ export async function leaveAccount(account: WigwamDb, phone: WigwamDb, sync: Syn
 
 // ── This phone's two databases, and the real server ────────────────────────
 
+/**
+ * Whether an update added tables that haven't been fetched yet. Until they have, the add-on
+ * thinks there's something to send, but sends nothing: a push that waits would wait for
+ * good, and what others put there while this phone was a version behind wouldn't show.
+ */
+function hasNewTables(account: WigwamDb): boolean {
+  const known = account.cloud.persistedSyncState.value?.syncedTables
+  return known !== undefined && [...TABLES, ...GROUP_TABLES].some((name) => !UNSYNCED.includes(name) && !known.includes(name))
+}
+
 export const syncOf = (account: WigwamDb = defaultDb): Sync => async () => {
   try {
+    if (hasNewTables(account)) await account.cloud.sync({ purpose: 'pull', wait: true })
     await account.cloud.sync({ purpose: 'push', wait: true })
     await account.cloud.sync({ purpose: 'pull', wait: true })
   } catch (e) {
@@ -416,4 +427,6 @@ export function keepSending(db: WigwamDb = defaultDb): void {
   }
   document.addEventListener('visibilitychange', send)
   window.addEventListener('online', send)
+  // Right after an update nothing else would.
+  void db.open().then(() => hasNewTables(db) && send(), () => {})
 }

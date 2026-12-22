@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
 import { keepSending, rejoinAccount } from './db/account.ts'
+import { keepChallenges } from './db/challenges.ts'
 import { requestPersistence } from './db/db.ts'
 import { keepGroup } from './db/group.ts'
 import { ensureSeeded } from './db/seed.ts'
@@ -17,6 +18,7 @@ rejoinAccount()
 keepSending()
 keepGroup()
 keepTogether()
+keepChallenges()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

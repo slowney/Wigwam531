@@ -197,11 +197,49 @@ the plan's pace is used, and the app says it's a rougher guess.
 | **Two on two** | Teams' average % gain | Fun with four or more | |
 | **Seasons** | Points across all of these for one cycle, then start fresh | Nobody stays behind for long | |
 
-**I'd build first:** Goal duel, Call your shot and Group week. They're one of
-each kind: long, instant and shared.
+**Built first:** Goal duel, Call your shot and Group week. They're one of
+each kind: long, instant and shared. Ghost works without a group, and was there already.
 
-**These need the server,** now that everyone has their own phone. Only Ghost
-works before then, since it's against yourself.
+### What's built
+
+Built in December 2026 (step 8). It needs the garage's group, and nobody is in anything
+without saying yes. The rules are in `src/engine/challenges.ts`, saving in `src/db/challenges.ts`.
+
+**A challenge is made of parts.** The server only lets a member change their own rows,
+so there's no single row for a duel. Each person has a part of their own in the
+shared table `challenges`, and only their phone writes it. Every phone reads the same
+parts and works out the same state from them.
+
+**How it ended is each person's own.** The result also goes in the private table
+`results`, which is in backups and stays after the group is gone.
+
+**Goal duel**
+
+- It starts when the other one says yes. Both starting e1RMs are saved then, and the one who said yes picks their
+  own goal with the first one's in view.
+- What counts is the best e1RM from planned main lifts since the start: no extra days,
+  deloads or accessories. It's sent after a workout, not during.
+- At the end, each phone writes down how its person finished. If one isn't heard from, the
+  others wait a week and then go by the last they knew.
+- **Quitting is a loss** and a win for the other. **Pausing** costs nothing, and moves the end back by
+  as long as it lasts. After 8 weeks paused it's off, with no result.
+- Someone leaving the group ends it with no result.
+- It runs 2 weeks at least. Two people can have one duel going on each lift.
+
+**Group week**
+
+- It keeps going: join once with a number of workouts a week, and it counts every Monday to
+  Sunday until you leave. A deload week asks for no more than its own days. Extra days don't count.
+- The streak is weeks in a row that everyone made theirs. Sitting out doesn't
+  break it, and neither does joining partway through a week.
+
+**Call your shot**
+
+- While training together, anyone can say how many reps they'll get on their own + set. What the others
+  called shows once you've called yours.
+- The closest wins, and more reps wins when it's equally close. It only counts at the called weight or heavier.
+
+Duels and shots are counted apart, in total and against each friend.
 
 ### Rules for anything built here
 
@@ -217,10 +255,10 @@ works before then, since it's against yourself.
 - **Share scores, not data.** Each phone works out its own person's score and
   sends only that.
 
-**What to store:** the challenge (what, who, goals, dates, starting e1RMs)
-and, once it's over, the result. Progress along the way is calculated. The
-result is saved because correcting an old set later shouldn't quietly change
-who won.
+**What's stored:** the challenge (what, who, goals, dates, starting e1RMs)
+and, once it's over, the result. Each phone works out its own person's progress
+and sends that. The result is saved because correcting an old set later shouldn't
+quietly change who won.
 
 **What the research suggests** is mixed. In one university trial of about
 800 people, competing groups' attendance at classes was 90% higher than the
@@ -258,6 +296,7 @@ ten. Never for guilt ("you haven't trained in 3 days").
 | e1RMs, TMs and PRs | Your groups. This is what a tracking group compares |
 | While you train: the day, and the accessories you picked | Your group |
 | Your sets, while someone trains with you | Your group. The app only shows them to whoever is in it |
+| In a challenge: your goal, where you started and how you're doing; workouts done and planned in a group week; what you called and got | Your group. The app says so before anyone says yes |
 | Missed sets, other workouts, goals outside a challenge | Only you |
 | Bodyweight, DOTS, restrictions, notes | Only you |
 
@@ -401,6 +440,9 @@ phone in 2 s.
   and the add-on slows down from halfway. A logged set is one sync, so
   everything a tap writes should be saved in one go.
 - **Hide your own row from invitations.** The server lists it with the real ones.
+- **Fetch once after an update that adds tables** (`hasNewTables` in `src/db/account.ts`). Until then the
+  add-on thinks something is waiting to be sent but sends nothing, so a push that waits never
+  comes back, and what others already put in the new table doesn't show. Found while building step 8.
 
 **Then the app's own database was tried against it,** with six months of made-up
 training and pretend people. All of it reached a second phone with no rows missing,
@@ -440,7 +482,7 @@ Built in December 2026 (step 6). One person starts it and leads it, and invites
 the others by email. Everyone sees everyone's card; anyone can follow the
 leader's program.
 
-**What's shared is three kinds of row, and nothing else:**
+**What's shared is four kinds of row, and nothing else:**
 
 - **A card** for each person (`cards`): name, color, program name, finished
   weeks, and each main lift's TM, e1RM and best set. Their own phone works it out
@@ -448,9 +490,9 @@ leader's program.
   their account. It goes out a few seconds after a change, but not during a workout.
 - **The leader's program** (`sharedPrograms`), with the custom exercises and
   schemes it uses.
-
 - **What they're training right now** (`nowTraining`), while they do. See "Joining a
   workout".
+- **Their parts of challenges** (`challenges`). See "What's built" under "Friendly competition".
 
 None of them go into backups. **Never save one of them together with someone's own
 rows:** the server refuses a save whole, and a set could go with it. The tests
@@ -477,7 +519,7 @@ fail if it happens.
 - Someone invited sees the group's name and its members, with email addresses,
   before they answer. Cards and the program only come after. **Members can always
   look up each other's email,** which the app says before anyone joins.
-- A member can change their own card and what they're training, and nothing else: not another card, the
+- A member can change their own card, what they're training and their own part of a challenge, and nothing else: not another's, the
   program, the group's name, or who's in it.
 - It emails an invitation of its own. Its link says yes without opening the app,
   so the app asks again and shares nothing until **Join** is tapped there. Real
@@ -485,6 +527,8 @@ fail if it happens.
 - Leaving and being taken out remove everything shared from that phone. A card
   written before it heard is dropped, and their training isn't.
 - Changes from others arrive as they happen while the app is open, since step 7.
+- What members may add is on their member row, which only the leader can change. So after an update with
+  something new to share, **the leader's phone has to update and be opened first**; until then the others are told so.
 
 **Left for later:** handing the group to someone else. The server allows it, but the
 new leader's own changes to the program would become everyone's.
@@ -551,7 +595,8 @@ change counters, and our own merging.
 7. **Garage workouts:** join, live sets, shared picks. **Built;** see "Joining a
    workout". It's waiting on two phones in the garage. Taking over a tab isn't
    needed, as nobody is logged on someone else's phone any more.
-8. **Challenges:** Goal duel, Call your shot and Group week first.
+8. **Challenges:** Goal duel, Call your shot and Group week. **Built;** see "What's
+   built" under "Friendly competition". It's waiting on the others' phones.
 9. **Notifications.**
 
 **Later expansion**
@@ -573,6 +618,8 @@ Each step is usable without the next.
   (`tests/garage.ts`).
 - **Training together** (`tests/together.test.ts`): against the same pretend server, with
   each phone doing what its workout screen would.
+- **Challenges** (`tests/challenges.test.ts`): the rules on their own, then duels, group weeks
+  and shots between pretend phones on the same server.
 - **Accounts** (`tests/account.test.ts`): what goes in, what a refusal does,
   leaving, and restoring. The pretend account writes on rows as the add-on does.
 - **Against the real thing:** the dev build uses the trial database and lets in
@@ -595,7 +642,9 @@ Each step is usable without the next.
 3. **What the group sees:** the table under "Who sees what".
 4. **Competition:** both shared and head-to-head, ready-made or custom, with
    a fairness check and a record against each friend. A duel can be a tie:
-   when both reach their goals, and when neither does.
+   when both reach their goals, and when neither does. The whole group sees a
+   challenge. A group week keeps going until you leave it. Whoever quits a duel loses it,
+   and pausing is the way out for an injury or a trip.
 5. **Signal in the garage:** yes, so live sets can work there.
 6. **Other gyms:** later. Only the garage's equipment matters for now.
 7. **Cost:** as close to free as possible, and never $10 a month or more.

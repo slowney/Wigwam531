@@ -11,13 +11,14 @@ import {
   needsAttention,
   rejoinAccount,
   signInProblem,
+  syncOf,
   trainingIn,
   whatBlocks,
   type AccountStatus,
 } from '../src/db/account.ts'
 import { backupReminder, exportBackup, importBackup, loadBackupState, type BackupFile } from '../src/db/backup.ts'
 import { accountToDelete, usesAccount } from '../src/db/connection.ts'
-import { getSetting, hasOwnIds, setSetting, TABLES, type WigwamDb } from '../src/db/db.ts'
+import { getSetting, GROUP_TABLES, hasOwnIds, setSetting, TABLES, UNSYNCED, type WigwamDb } from '../src/db/db.ts'
 import { loadDefaults, resetDefaults, saveRestTimes, saveWarmups } from '../src/db/defaults.ts'
 import { loadGym, resetGym, setPlates } from '../src/db/gyms.ts'
 import { addCustomExercise, deleteCustomExercise, loadCustomExercises, updateCustomExercise, type NewExercise } from '../src/db/library.ts'
@@ -474,5 +475,35 @@ describe('rest times and warm-ups', () => {
     await resetDefaults('rest', db)
     expect((await loadDefaults(db)).rest.heavy).toBe(180)
     expect((await loadDefaults(db)).warmups.barReps).toBe(3)
+  })
+})
+
+describe('after an update that adds tables', () => {
+  const all = [...TABLES, ...GROUP_TABLES].filter((name) => !UNSYNCED.includes(name))
+
+  /** The add-on's part of it: with a table it hasn't fetched yet, a push that waits never comes back. */
+  function pretend(syncedTables: string[] | undefined) {
+    const asked: string[] = []
+    const persistedSyncState = { value: syncedTables && { syncedTables } }
+    const sync = ({ purpose }: { purpose: string }) => {
+      asked.push(purpose)
+      if (purpose === 'pull') persistedSyncState.value = { syncedTables: all }
+      return purpose === 'push' && all.some((t) => syncedTables && !persistedSyncState.value!.syncedTables.includes(t)) ? new Promise(() => {}) : Promise.resolve()
+    }
+    return { asked, db: { cloud: { persistedSyncState, sync } } as unknown as WigwamDb }
+  }
+
+  it('fetches them first, so sending never waits for good', async () => {
+    const { asked, db } = pretend(all.filter((t) => t !== 'challenges'))
+    await syncOf(db)()
+    expect(asked).toEqual(['pull', 'push', 'pull'])
+  })
+
+  it('asks for nothing extra once it has them, or before the first time', async () => {
+    for (const known of [all, undefined]) {
+      const { asked, db } = pretend(known)
+      await syncOf(db)()
+      expect(asked).toEqual(['push', 'pull'])
+    }
   })
 })

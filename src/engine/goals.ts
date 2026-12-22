@@ -76,9 +76,16 @@ export function daysPerWeek(weeks: ReadonlyArray<{ startedAt: number }>): number
   return Math.min(14, Math.max(4, sorted[Math.floor(sorted.length / 2)]!))
 }
 
-export function forecastGoal(args: {
-  exerciseId: string
-  target: number
+/** Where a lift is, and how fast it moves, in e1RM a day. */
+export interface Standing {
+  /** The best recent e1RM, or the TM's implied max when there's nothing logged lately. */
+  current?: number
+  currentFrom?: 'e1rm' | 'tm'
+  planPerDay?: number
+  pacePerDay?: number | 'stalled'
+}
+
+interface LiftTraining {
   /** Weekly-best e1RMs, oldest first. */
   e1rms: ReadonlyArray<E1rmPoint>
   tm: ReadonlyArray<TmStep>
@@ -86,8 +93,9 @@ export function forecastGoal(args: {
   planTmPerWeek?: number
   daysPerWeek: number
   now: number
-}): GoalForecast {
-  const base = { exerciseId: args.exerciseId, target: args.target }
+}
+
+export function standingOf(args: LiftTraining): Standing {
   const recent = args.e1rms.filter((p) => p.at >= args.now - CURRENT_DAYS * DAY && p.at <= args.now)
   const latestTm = args.tm.at(-1)?.lb
   const current = recent.length
@@ -95,15 +103,7 @@ export function forecastGoal(args: {
     : latestTm !== undefined
       ? latestTm / TM_SHARE
       : undefined
-  if (current === undefined) return { ...base, reached: false }
-  const from = { current, currentFrom: recent.length ? ('e1rm' as const) : ('tm' as const) }
-  const gap = args.target - current
-  if (gap <= 0) return { ...base, ...from, reached: true }
-
-  const eta = (perDay: number): Eta => {
-    const days = Math.ceil(gap / perDay)
-    return { days, at: args.now + days * DAY }
-  }
+  if (current === undefined) return {}
 
   // Every WEEKS_BETWEEN_RESETS normal weeks, a deload or TM test week moves nothing.
   const planPerDay =
@@ -111,14 +111,51 @@ export function forecastGoal(args: {
       ? ((args.planTmPerWeek / TM_SHARE) * (WEEKS_BETWEEN_RESETS / (WEEKS_BETWEEN_RESETS + 1))) / args.daysPerWeek
       : undefined
 
-  let pace: GoalForecast['pace']
+  let pacePerDay: Standing['pacePerDay']
   const first = args.tm[0]
   if (first && args.now - first.at >= MIN_PACE_DAYS * DAY && latestTm !== undefined) {
     const since = Math.max(first.at, args.now - PACE_DAYS * DAY)
     const then = [...args.tm].reverse().find((s) => s.at <= since) ?? first
     const perDay = (latestTm - then.lb) / TM_SHARE / ((args.now - since) / DAY)
-    pace = perDay > 0 ? eta(perDay) : 'stalled'
+    pacePerDay = perDay > 0 ? perDay : 'stalled'
   }
+  return {
+    current,
+    currentFrom: recent.length ? 'e1rm' : 'tm',
+    ...(planPerDay ? { planPerDay } : {}),
+    ...(pacePerDay ? { pacePerDay } : {}),
+  }
+}
 
-  return { ...base, ...from, reached: false, ...(planPerDay ? { plan: eta(planPerDay) } : {}), ...(pace ? { pace } : {}) }
+/**
+ * What to expect in so many days: their own pace if they have one, or the
+ * plan's. A TM that was just reset or raised by hand makes for a wild pace, so
+ * it's held to between half and twice the plan's.
+ */
+export function expectedGain(standing: Standing, days: number): { gain: number; rough: boolean } | undefined {
+  const { planPerDay: plan, pacePerDay } = standing
+  const pace = typeof pacePerDay === 'number' ? pacePerDay : undefined
+  if (pace === undefined) return plan === undefined ? undefined : { gain: plan * days, rough: true }
+  return { gain: (plan === undefined ? pace : Math.min(plan * 2, Math.max(plan / 2, pace))) * days, rough: false }
+}
+
+export function forecastGoal(args: LiftTraining & { exerciseId: string; target: number }): GoalForecast {
+  const base = { exerciseId: args.exerciseId, target: args.target }
+  const { current, currentFrom, planPerDay, pacePerDay } = standingOf(args)
+  if (current === undefined) return { ...base, reached: false }
+  const from = { current, currentFrom }
+  const gap = args.target - current
+  if (gap <= 0) return { ...base, ...from, reached: true }
+
+  const eta = (perDay: number): Eta => {
+    const days = Math.ceil(gap / perDay)
+    return { days, at: args.now + days * DAY }
+  }
+  return {
+    ...base,
+    ...from,
+    reached: false,
+    ...(planPerDay ? { plan: eta(planPerDay) } : {}),
+    ...(pacePerDay ? { pace: pacePerDay === 'stalled' ? pacePerDay : eta(pacePerDay) } : {}),
+  }
 }

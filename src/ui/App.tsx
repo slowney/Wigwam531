@@ -7,6 +7,7 @@ import { loadCustomSchemes } from '../db/schemes.ts'
 import { loadOwner, type Owner } from '../db/owner.ts'
 import { activeSession } from '../db/sessions.ts'
 import { Account } from './screens/Account.tsx'
+import { Challenges } from './screens/Challenges.tsx'
 import { CycleReview } from './screens/CycleReview.tsx'
 import { ExerciseDetail } from './screens/ExerciseDetail.tsx'
 import { ExerciseRatings } from './screens/ExerciseRatings.tsx'
@@ -115,6 +116,7 @@ export function App() {
                 <Route path="/progress" element={<Progress />} />
                 <Route path="/review" element={<CycleReview />} />
                 <Route path="/group" element={<Group />} />
+                <Route path="/challenges" element={<Challenges />} />
                 <Route path="/progress/:exerciseId" element={<ExerciseDetail />} />
                 <Route path="/profile" element={<ProfileDetail />} />
                 <Route path="/profile/edit" element={<ProfileEdit />} />

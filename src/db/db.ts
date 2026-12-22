@@ -3,6 +3,7 @@ import dexieCloud from 'dexie-cloud-addon'
 import type { ConditioningPrefs, Effort } from '../engine/conditioning.ts'
 import type { DeloadChoice } from '../engine/deload.ts'
 import type { Card } from '../engine/card.ts'
+import type { DuelPart, GameKind, Outcome, ShotPart, WeekPart } from '../engine/challenges.ts'
 import type { AccessoryPick, WeekType } from '../engine/plan.ts'
 import type { AccessoryGroup, Program, ProgramOverrides } from '../engine/program.ts'
 import type { ProgressionTable } from '../engine/progression.ts'
@@ -296,6 +297,43 @@ export interface NowTrainingRow extends NowTraining {
   at: number
 }
 
+/** Someone's part of a challenge in the group: a duel, the group week or a shot. Only their own phone writes it. */
+export type ChallengeRow = {
+  /** Worked out from the group, the challenge and the account, so there's one for each person (see `partId`). */
+  id: string
+  realmId: string
+  at: number
+  version: number
+  profileId: string
+  name: string
+  color: string
+} & (DuelPart | WeekPart | ShotPart)
+
+/** How a challenge ended for this person. Theirs alone, so it stays when the group is gone. */
+export interface ResultRow {
+  /** Worked out from the person and the challenge, so two phones of theirs save one. */
+  id: string
+  profileId: string
+  kind: GameKind
+  outcome: Outcome
+  /** The other one's profile, and their name then. */
+  against: string
+  name: string
+  exerciseId: string
+  /** For a lift that isn't built in. */
+  lift?: string
+  /** The goal and the best e1RM, or the reps called and the reps done. */
+  mine: { aimed: number; got?: number }
+  theirs: { aimed: number; got?: number }
+  /** Who gave a duel up, if someone did. */
+  quit?: 'me' | 'them'
+  at: number
+  /** Nothing can change it any more. Until then it's what's known so far. */
+  fixed?: true
+  /** They've been told. */
+  seen?: true
+}
+
 /** A group's program, with whatever in it isn't built in. Only the leader can change it. */
 export interface SharedProgramRow {
   /** The group's. */
@@ -328,12 +366,14 @@ export type WigwamDb = Dexie & {
   cards: EntityTable<CardRow, 'id'>
   sharedPrograms: EntityTable<SharedProgramRow, 'id'>
   nowTraining: EntityTable<NowTrainingRow, 'id'>
+  challenges: Table<ChallengeRow, string>
+  results: EntityTable<ResultRow, 'id'>
   /** Whether it's kept in an account too. If it is, whatever it saves goes to the server. */
   synced: boolean
 }
 
 /** The latest db.version() below. Backups carry it so old ones can be upgraded. */
-export const SCHEMA_VERSION = 8
+export const SCHEMA_VERSION = 10
 
 /**
  * The app's own tables. A connected phone's database has more in it: the sync
@@ -358,6 +398,7 @@ export const TABLES = [
   'templates',
   'savedDays',
   'conditioning',
+  'results',
 ] as const
 
 /**
@@ -365,7 +406,10 @@ export const TABLES = [
  * a backup, and restoring one or leaving an account doesn't touch them. A phone
  * that isn't in a group has nothing in them.
  */
-export const GROUP_TABLES = ['cards', 'sharedPrograms', 'nowTraining'] as const
+export const GROUP_TABLES = ['cards', 'sharedPrograms', 'nowTraining', 'challenges'] as const
+
+/** About this phone, so they never leave it. */
+export const UNSYNCED: string[] = ['settings']
 
 export const appTables = (db: WigwamDb): Table[] => TABLES.map((name) => db.table(name))
 
@@ -400,6 +444,7 @@ export function openDb(name = PHONE_DB, account?: { addons: Array<(db: Dexie) =>
   db.version(7).stores({ conditioning: 'id, profileId, weekId' })
   db.version(8).stores({ cards: 'id', sharedPrograms: 'id' })
   db.version(9).stores({ nowTraining: 'id' })
+  db.version(10).stores({ challenges: 'id', results: 'id, profileId' })
   return db
 }
 
@@ -411,7 +456,7 @@ export function openAccountDb(name = ACCOUNT_DB): WigwamDb {
     requireAuth: false,
     nameSuffix: false,
     // Settings say what this phone is showing, and whose it is.
-    unsyncedTables: ['settings'],
+    unsyncedTables: UNSYNCED,
     socialAuth: false,
     customLoginGui: true,
   })

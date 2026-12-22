@@ -14,6 +14,7 @@ import {
   type ProgramRow,
   type RatingRow,
   type RestrictionRow,
+  type ResultRow,
   type SavedDayRow,
   type SessionRow,
   type SetRow,
@@ -81,7 +82,7 @@ export function parseBackup(text: string): BackupFile {
 
 /** Older backups are brought up to date here, one schema version at a time. */
 function upgradeBackup(file: BackupFile): BackupFile {
-  // Versions 2 to 8 only added tables, so older files restore as they are
+  // Versions 2 to 10 only added tables, so older files restore as they are
   // and the new tables start empty.
   return { ...file, schemaVersion: SCHEMA_VERSION }
 }
@@ -183,6 +184,17 @@ const SHAPES: Record<string, Shape> = {
     weekId: text,
     activity: text,
     minutes: number,
+    at: number,
+  }),
+  results: shape<ResultRow>('challenge result', 'challenge results', {
+    id: text,
+    profileId: text,
+    kind: text,
+    outcome: text,
+    against: text,
+    exerciseId: text,
+    mine: map,
+    theirs: map,
     at: number,
   }),
 }

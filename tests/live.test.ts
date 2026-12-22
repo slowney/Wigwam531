@@ -2,6 +2,7 @@ import { liveQuery } from 'dexie'
 import { describe, expect, it, vi } from 'vitest'
 import { exportBackup, loadBackupState } from '../src/db/backup.ts'
 import { live, setSetting, type WigwamDb } from '../src/db/db.ts'
+import { loadChallenges, loadShots, loadStand } from '../src/db/challenges.ts'
 import { loadConditioning, saveConditioning } from '../src/db/conditioning.ts'
 import { loadDefaults, saveRestTimes } from '../src/db/defaults.ts'
 import { followGroup, loadFollowed, loadFollowPreview, loadProgramNews } from '../src/db/following.ts'
@@ -71,6 +72,13 @@ describe('what the screens load', () => {
     ['a file for one person', (db, { lead }) => exportPerson(lead, db), aSet],
     ['the backup reminder', (db) => loadBackupState(db), (db) => setSetting('lastBackupAt', 5, db)],
     ['goals', (db, { lead }) => loadGoals(lead, db), aSet],
+    ['where a duel would start', (db, { lead }) => loadStand(lead, 'squat', Date.now() + 1e9, db), aSet],
+    [
+      'the record',
+      (db, { lead }) => loadChallenges(lead, db),
+      (db, { lead }) =>
+        db.results.add({ id: 'r', profileId: lead, kind: 'duel', outcome: 'win', against: 'x', name: 'X', exerciseId: 'squat', mine: { aimed: 1 }, theirs: { aimed: 1 }, at: 1 }),
+    ],
     ['repeated sets', (db) => findRepeats(db), aSet],
     ['where an exercise is used', (db) => exerciseUse('squat', db), aSet],
     ['the defaults', (db) => loadDefaults(db), (db) => saveRestTimes({ main: 45 }, db)],
@@ -108,6 +116,21 @@ describe('what the screens load', () => {
         const training = { realmId, profileId, name: 'Ann', color: '#fff', version: 1, workout: 'w', startedAt: Date.now(), dayId: 'd1', day: 'Day 1', picks: [], supersets: [], exercises: [] }
         await db.nowTraining.add({ ...training, id: 'x', at: Date.now() })
       },
+    ],
+    [
+      'challenges',
+      (db, { me }) => loadChallenges(me, db),
+      async (db) => {
+        const { realmId, profileId } = (await db.cards.toArray())[0]!
+        const who = { realmId, profileId, name: 'Ann', color: '#fff', version: 1, at: 1 }
+        const now = { week: '2026-06-01', done: 1, goal: 2 }
+        await db.challenges.add({ ...who, id: `${realmId}/weeks/x`, kind: 'week', goal: 2, from: '2026-06-01', now, past: {} })
+      },
+    ],
+    [
+      'shots',
+      (db) => loadShots(db),
+      async (db, { me }) => startSession([{ profileId: me, dayId: 'd1' }], 'home', db, 5),
     ],
     ['a group that is gone', (db) => loadLostGroup(db), (db) => setSetting('lostGroup', true, db)],
   ]

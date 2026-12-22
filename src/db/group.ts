@@ -45,8 +45,8 @@ interface Member {
 
 /** There may be other kinds one day (see "Two ways to train together"). */
 const GARAGE = 'garage'
-/** Someone in it may put their own card in, and what they're training, and nothing else. */
-const MAY = { add: ['cards', 'nowTraining'] }
+/** Someone in it may put their own card in, what they're training and their part of a challenge, and nothing else. */
+const MAY = { add: ['cards', 'nowTraining', 'challenges'] }
 
 /** The group this phone's owner said yes to here, until their card is in it. */
 const JOINING = 'joiningGroup'
@@ -56,6 +56,10 @@ const LOST = 'lostGroup'
 const realms = (db: WigwamDb) => db.table<Realm, string>('realms')
 const members = (db: WigwamDb) => db.table<Member, string, Omit<Member, 'id'>>('members')
 const cardId = (groupId: string, account: string) => `${groupId}/${account}`
+/** Everyone has one part of each challenge. `game` says which challenge, and has no slash in it. */
+export const partId = (groupId: string, game: string, account: string) => `${groupId}/${game}/${account}`
+export const whosePart = (row: { id: string; realmId: string }): string =>
+  row.id.slice(row.id.indexOf('/', row.realmId.length + 1) + 1)
 
 interface Account {
   id: string
@@ -109,17 +113,21 @@ async function placesOf(me: Account, db: WigwamDb): Promise<Place[]> {
 }
 
 /**
- * Where this phone's owner can show what they're training: the row that's
- * theirs, in the group they're in. Undefined until the server would take it,
- * since a save it refuses is gone from the phone.
+ * The group this phone's owner can put something of theirs in. Undefined until
+ * the server would take it, since a save it refuses is gone from the phone.
  */
-export async function placeToShow(db: WigwamDb): Promise<{ id: string; realmId: string } | undefined> {
+export async function placeFor(table: 'nowTraining' | 'challenges', db: WigwamDb): Promise<{ account: string; realmId: string } | undefined> {
   const me = await whoAmI(db)
   const place = me?.signedIn ? (await placesOf(me, db)).find((p) => p.state === 'in' && p.member) : undefined
   if (!me || !place) return undefined
-  if (!place.leads && !place.own.some((m) => m.permissions?.add?.includes('nowTraining'))) return undefined
-  const { realmId } = place.realm
-  return { id: cardId(realmId, me.id), realmId }
+  if (!place.leads && !place.own.some((m) => m.permissions?.add?.includes(table))) return undefined
+  return { account: me.id, realmId: place.realm.realmId }
+}
+
+/** Where they can show what they're training: the row that's theirs. */
+export async function placeToShow(db: WigwamDb): Promise<{ id: string; realmId: string } | undefined> {
+  const place = await placeFor('nowTraining', db)
+  return place && { id: cardId(place.realmId, place.account), realmId: place.realmId }
 }
 
 const placeOf = async (groupId: string, db: WigwamDb): Promise<{ me: Account; place: Place }> => {
@@ -306,9 +314,11 @@ export async function declineInvitation(groupId: string, db: WigwamDb = defaultD
 }
 
 /** Everything someone has in the group. Only what's there: the server might refuse to delete what isn't. */
-async function takeDown(id: string, db: WigwamDb): Promise<void> {
+async function takeDown(groupId: string, account: string, db: WigwamDb): Promise<void> {
+  const id = cardId(groupId, account)
   if (await db.cards.get(id)) await db.cards.delete(id)
   if (await db.nowTraining.get(id)) await db.nowTraining.delete(id)
+  await db.challenges.bulkDelete(await db.challenges.filter((c) => c.realmId === groupId && whosePart(c) === account).primaryKeys())
 }
 
 /** A follower keeps a copy of the program as it is now. */
@@ -323,8 +333,8 @@ export async function leaveGroup(groupId: string, db: WigwamDb = defaultDb): Pro
   await keepProgram(groupId, db)
   await db.settings.delete(JOINING)
   // The card first: once they're out of it, it isn't theirs to take away.
-  await db.transaction('rw', [db.cards, db.nowTraining, members(db)], async () => {
-    await takeDown(cardId(groupId, id), db)
+  await db.transaction('rw', [db.cards, db.nowTraining, db.challenges, members(db)], async () => {
+    await takeDown(groupId, id, db)
     for (const m of place.own) await members(db).delete(m.id)
   })
 }
@@ -332,8 +342,8 @@ export async function leaveGroup(groupId: string, db: WigwamDb = defaultDb): Pro
 /** Takes an invitation back, or takes someone out. What's theirs goes with them, and what's in their account isn't touched. */
 export async function removeFromGroup(groupId: string, who: { account?: string; id?: string }, db: WigwamDb = defaultDb): Promise<void> {
   await signedIn(db)
-  await db.transaction('rw', [db.cards, db.nowTraining, members(db)], async () => {
-    if (who.account) await takeDown(cardId(groupId, who.account), db)
+  await db.transaction('rw', [db.cards, db.nowTraining, db.challenges, members(db)], async () => {
+    if (who.account) await takeDown(groupId, who.account, db)
     const rows = await members(db)
       .filter((m) => m.realmId === groupId && ((who.account !== undefined && m.userId === who.account) || m.id === who.id))
       .toArray()
@@ -346,9 +356,10 @@ export async function endGroup(groupId: string, db: WigwamDb = defaultDb): Promi
   await signedIn(db)
   await keepProgram(groupId, db)
   await db.settings.delete(JOINING)
-  await db.transaction('rw', [db.cards, db.nowTraining, db.sharedPrograms, realms(db)], async () => {
+  await db.transaction('rw', [db.cards, db.nowTraining, db.challenges, db.sharedPrograms, realms(db)], async () => {
     await db.cards.filter((c) => c.realmId === groupId).delete()
     await db.nowTraining.filter((t) => t.realmId === groupId).delete()
+    await db.challenges.filter((c) => c.realmId === groupId).delete()
     await db.sharedPrograms.delete(groupId)
     // The list of members goes with it.
     await realms(db).delete(groupId)
@@ -392,7 +403,7 @@ export interface GroupWork {
   take?: 'version' | 'copy'
   card?: { id: string; realmId: string; card: Card }
   program?: Pick<SharedProgramRow, 'id' | 'realmId' | 'program' | 'exercises' | 'schemes'>
-  /** People invited by an older version of the app, who may not show what they're training yet. */
+  /** People invited by an older version of the app, who may not share everything this one does yet. */
   allow?: string[]
 }
 

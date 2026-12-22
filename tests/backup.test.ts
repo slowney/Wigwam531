@@ -87,6 +87,7 @@ describe('backup round trip', () => {
       'programs',
       'ratings',
       'restrictions',
+      'results',
       'savedDays',
       'schemes',
       'sessions',
