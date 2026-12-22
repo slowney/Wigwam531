@@ -18,6 +18,7 @@ import { loadLift, loadTraining } from '../src/db/progress.ts'
 import { loadReview, loadReviewBlocks } from '../src/db/review.ts'
 import { setActiveProfile } from '../src/db/screen.ts'
 import { exportSets } from '../src/db/spreadsheet.ts'
+import { loadTogether } from '../src/db/together.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { loadWorkout } from '../src/db/workout.ts'
 import { Garage } from './garage.ts'
@@ -99,6 +100,15 @@ describe('what the screens load', () => {
     ['what the leader changed', (db, { me }) => loadProgramNews(me, db), program],
     ['a followed program', (db, { me }) => loadFollowed(me, db), shared],
     ['a look at the program before following it', (db, { me, group }) => loadFollowPreview(me, group, db), shared],
+    [
+      'who is training',
+      (db) => loadTogether(db),
+      async (db) => {
+        const { realmId, profileId } = (await db.cards.toArray())[0]!
+        const training = { realmId, profileId, name: 'Ann', color: '#fff', version: 1, workout: 'w', startedAt: Date.now(), dayId: 'd1', day: 'Day 1', picks: [], supersets: [], exercises: [] }
+        await db.nowTraining.add({ ...training, id: 'x', at: Date.now() })
+      },
+    ],
     ['a group that is gone', (db) => loadLostGroup(db), (db) => setSetting('lostGroup', true, db)],
   ]
 

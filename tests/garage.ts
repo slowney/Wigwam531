@@ -5,6 +5,10 @@
 import type { DBCoreTransaction } from 'dexie'
 import { GROUP_TABLES } from '../src/db/db.ts'
 import { doGroupWork, groupWork } from '../src/db/group.ts'
+import { doTogetherWork, loadTogether, showTraining, togetherWork } from '../src/db/together.ts'
+import { loadPast, loadWorkout } from '../src/db/workout.ts'
+import { nowOf, onlyStarted } from '../src/ui/workout/now.ts'
+import { personOf, viewOf } from '../src/ui/workout/view.ts'
 import { addLeader, lifts, type Tms } from './helpers.ts'
 import { freshAccount, Phone, setFields, type Op, type Row } from './phones.ts'
 
@@ -46,10 +50,26 @@ export class GaragePhone extends Phone {
   async settle(now: number): Promise<void> {
     for (let i = 0; i < 5; i++) {
       const work = await groupWork(this.db)
-      if (Object.keys(work).length === 0) return
+      const training = await togetherWork(this.db, now)
       await doGroupWork(work, this.db, now)
+      await doTogetherWork(training, this.db)
+      if (this.open) await this.show(now)
+      if (Object.keys(work).length + Object.keys(training).length === 0) return
     }
     throw new Error('It never settles')
+  }
+
+  /** Whether the workout screen is showing. */
+  open = true
+
+  /** What the workout screen tells the others, as useTogether does. */
+  async show(now: number): Promise<void> {
+    const { session, people, gym } = await loadWorkout(undefined, this.db)
+    const person = people.find((p) => p.profile.id === this.me)
+    if (!session || !person) return
+    const mine = nowOf(viewOf(personOf(person, await loadPast(session.id, this.db)), gym, now), session)
+    const { others } = await loadTogether(this.db, now)
+    await showTraining(others.length > 0 ? mine : onlyStarted(mine), this.db, now)
   }
 }
 
@@ -87,6 +107,16 @@ export class Garage {
   private isMember = (account: string, realmId: unknown) =>
     this.rows('members').some((m) => m['realmId'] === realmId && m['userId'] === account && m['accepted'])
 
+  /** Members add to the tables their invitation names. Without that the save is refused. */
+  private mayAdd = (account: string, table: string, realmId: unknown) =>
+    this.rows('members').some(
+      (m) =>
+        m['realmId'] === realmId &&
+        m['userId'] === account &&
+        m['accepted'] &&
+        (m['permissions'] as { add?: string[] } | undefined)?.add?.includes(table),
+    )
+
   private leads = (account: string, realmId: unknown) => this.tables.get('realms')!.get(realmId as string)?.['owner'] === account
 
   private allows(account: string, op: Op, save: Op[]): boolean {
@@ -95,7 +125,7 @@ export class Garage {
     const keyOf = (row: Row) => (op.table === 'realms' ? row['realmId'] : row['id']) as string
     const mayTouch = (row: Row): boolean => {
       if (this.leads(account, row['realmId'])) return !String(row['id']).startsWith('mmb-owner')
-      if (op.table === 'cards') return row['owner'] === account
+      if (op.table === 'cards' || op.table === 'nowTraining') return row['owner'] === account
       // Your own row: to answer an invitation, or to leave.
       return op.table === 'members' && (row['userId'] === account || row['email'] === account)
     }
@@ -104,7 +134,7 @@ export class Garage {
         const old = table.get(keyOf(row))
         if (old) return mayTouch(old)
         if (op.table === 'realms') return row['owner'] === account
-        return this.leads(account, row['realmId']) || making(row['realmId']) || (op.table === 'cards' && this.isMember(account, row['realmId']))
+        return this.leads(account, row['realmId']) || making(row['realmId']) || this.mayAdd(account, op.table, row['realmId'])
       })
     }
     return op.keys.every((key) => {

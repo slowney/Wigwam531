@@ -1,0 +1,87 @@
+import { findExercise } from '../../data/exercises.ts'
+import type { SessionRow } from '../../db/db.ts'
+import { TOGETHER_VERSION, type NowSet, type NowTraining } from '../../engine/together.ts'
+import type { Exercise } from '../../engine/types.ts'
+import { readyWeight, setsOf, type View } from './view.ts'
+
+/**
+ * What someone's workout looks like to the people training with them: their
+ * lifts and sets as they stand, and nothing else. Not their notes, how hard a
+ * set felt, their TMs or anything from another day.
+ */
+export function nowOf(view: View, session: SessionRow): NowTraining {
+  const { entry, profile } = view.person
+  const picks = entry.accessories.filter((a) => !a.pinned)
+  const offered = new Set(entry.offered)
+  const working = view.logged.filter((s) => !s.warmup)
+  const mains = new Set(view.slots.filter((s) => s.role === 'main').map((s) => s.slotId))
+  const latest = (sets: typeof working) => (sets.length ? Math.max(...sets.map((s) => s.at)) : undefined)
+  const [lastAt, barAt] = [latest(working), latest(working.filter((s) => mains.has(s.slotId)))]
+  const own = new Set([...view.slots.map((s) => s.exerciseId), ...picks.map((p) => p.exerciseId)].filter((id) => id.startsWith('custom-')))
+  return {
+    version: TOGETHER_VERSION,
+    profileId: profile.id,
+    name: profile.name,
+    color: profile.color,
+    workout: session.id,
+    ...(session.joined ? { joined: session.joined } : {}),
+    startedAt: session.startedAt,
+    dayId: entry.dayId,
+    day: view.dayName,
+    ...(view.extra ? { extra: true as const } : {}),
+    picks: picks.map((a) => ({
+      id: a.id,
+      exerciseId: a.exerciseId,
+      sets: a.sets,
+      reps: [a.reps[0], a.reps[1]],
+      ...(offered.has(a.id) ? { shared: true as const } : {}),
+    })),
+    supersets: entry.supersets ?? [],
+    exercises: [...own].flatMap((id) => findExercise(id) ?? []).map(bare),
+    lifts: view.slots.map((slot) => {
+      const done = setsOf(view, slot.slotId)
+      return {
+        slotId: slot.slotId,
+        exerciseId: slot.exerciseId,
+        role: slot.role,
+        sets: slot.sets.map((planned, index): NowSet => {
+          const logged = done.find((s) => s.index === index)
+          // What they're about to lift, with today's changes to it.
+          const weight = readyWeight(view, slot, index)
+          return {
+            ...(weight !== undefined ? { weight } : {}),
+            reps: planned.reps,
+            ...(planned.repsMax !== undefined ? { repsMax: planned.repsMax } : {}),
+            ...(planned.amrap ? { amrap: true as const } : {}),
+            ...(planned.skipped ? { skipped: true as const } : {}),
+            ...(logged ? { done: { weight: logged.weight, reps: logged.reps } } : {}),
+          }
+        }),
+      }
+    }),
+    ...(view.next ? { next: { slotId: view.next.slotId, index: view.next.index } } : {}),
+    ...(entry.restEndsAt !== undefined ? { rest: { endsAt: entry.restEndsAt, seconds: entry.restSeconds ?? 0 } } : {}),
+    ...(lastAt !== undefined ? { lastAt } : {}),
+    ...(barAt !== undefined ? { barAt } : {}),
+  }
+}
+
+/**
+ * The part the group gets while nobody trains with them: that they're at it,
+ * and what someone who joins needs. It hardly ever changes, so training alone
+ * doesn't send anything extra with each set.
+ */
+export function onlyStarted(now: NowTraining): NowTraining {
+  const { lifts: _, next: __, rest: ___, lastAt: ____, barAt: _____, ...started } = now
+  return started
+}
+
+/** An exercise as it is, without what the library keeps about it. */
+function bare(exercise: Exercise): Exercise {
+  const { createdAt: _, owner: __, realmId: ___, ...rest } = exercise as Exercise & { createdAt?: number; owner?: string; realmId?: string }
+  return rest
+}
+
+/** An exercise in someone else's workout, which may be one of their own. */
+export const theirExercise = (person: NowTraining, id: string): Exercise | undefined =>
+  findExercise(id) ?? person.exercises.find((e) => e.id === id)

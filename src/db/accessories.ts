@@ -12,8 +12,9 @@ import { loadWeeks } from './weeks.ts'
 // reps, and supersets.
 
 /**
- * Adds an accessory for today. With `forFollowers`, everyone in the session
- * who follows this person gets it too, unless they already have it.
+ * Adds an accessory for today. With `forFollowers`, everyone training with
+ * this person gets it too, unless they already have it: on this phone the
+ * ones who follow them, and on their own phones everyone else (together.ts).
  */
 export async function addAccessory(
   entryId: string,
@@ -28,7 +29,11 @@ export async function addAccessory(
     const entry = await db.entries.get(entryId)
     if (!entry) return
     const pick = async (profileId: string) => (await pickFor(profileId, exerciseId, db, await db.weeks.get(entry.weekId)))!
-    await db.entries.update(entryId, { accessories: [...entry.accessories, await pick(entry.profileId)] })
+    const added = await pick(entry.profileId)
+    await db.entries.update(entryId, {
+      accessories: [...entry.accessories, added],
+      ...(options.forFollowers ? { offered: [...(entry.offered ?? []), added.id] } : {}),
+    })
     // A plan has no workout, so nobody to share with.
     if (!options.forFollowers || !entry.sessionId) return
     const followers = new Set(
@@ -45,8 +50,8 @@ export async function addAccessory(
 /**
  * Adds a day's accessory group: each of its exercises not already in today's
  * workout, at the group's sets and reps. With `forFollowers`, the same goes
- * to everyone in the session who follows this person. The group is noted
- * on each workout it went into, for ranking it next time.
+ * to everyone training with this person, as in `addAccessory`. The group is
+ * noted on each workout it went into on this phone, for ranking it next time.
  */
 export async function applyAccessoryGroup(
   entryId: string,
@@ -60,6 +65,11 @@ export async function applyAccessoryGroup(
     const add = async (target: EntryRow) =>
       db.entries.update(target.id, withGroup(target, group, setsCap(await db.weeks.get(target.weekId))))
     await add(entry)
+    if (options.forFollowers) {
+      const had = new Set(entry.accessories.map((a) => a.id))
+      const fresh = ((await db.entries.get(entryId))?.accessories ?? []).filter((a) => !had.has(a.id)).map((a) => a.id)
+      await db.entries.update(entryId, { offered: [...(entry.offered ?? []), ...fresh] })
+    }
     if (!options.forFollowers || !entry.sessionId) return
     const followers = new Set(
       (await db.programs.where('followsProfileId').equals(entry.profileId).toArray()).map((p) => p.profileId),

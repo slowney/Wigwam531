@@ -4,7 +4,8 @@
 Dexie Cloud. One phone and the server (step 5, "Automatic backup") is built and
 checked against the trial server with made-up people. The user's phone is
 connected to the real database, with a permanent place. The garage's group (step 6)
-is built and checked the same way; it's waiting on the partners' phones. The main
+and training together (step 7) are built and checked the same way; they're waiting
+on the partners' phones. The main
 choices were settled in December 2026 and are listed under "Decisions".
 **The focus for now is the garage;** tracking groups come later.
 
@@ -65,67 +66,67 @@ else.
 
 ## Joining a workout
 
-### What people would see
+Built in December 2026 (step 7), more simply than first planned. The plan had
+phones share one workout and all write in it. Now that each phone logs only its
+own person, that isn't needed.
 
-1. **Start.** Someone starts a workout as now. It shows up for the group: "Garage workout, started 5:42".
-2. **Join.** On another phone, Home shows it with a Join button. What
-   happens depends on who's joining:
-   - **Already being logged by the leader:** their tab moves to their
-     own phone. Sets already logged stay, and the workout carries on from
-     the next one.
-   - **Not in it yet:** they pick their day, as at Start workout, and are added.
-3. **Train.** Your phone opens on you. The others are tabs, showing their
-   sets, rest and whose turn it is.
-4. **Leave.** Each person finishes their own part. The workout ends when the
-   last one does.
+**Everyone keeps their own workout,** private and saved as it always was. While
+they train, their phone also keeps one row in the group (`nowTraining`) saying what
+they're doing right now, worked out from their screen. Only their own phone
+writes it; the others read it.
 
-### What it needs
+That settles most of what made this hard:
 
-**Plans don't have to be sent.** They're calculated, so a phone with the same
-program, TMs and history works out the same sets. Only choices and logged
-sets travel. That's the biggest advantage the app already has here.
-
-It holds only if the phones run the same rules, though, and updates wait for
-a tap. So phones on different versions can disagree. Joining has to compare
-versions and ask the older phone to update first. Logging alone always works.
-
-**Live is just sync, sooner.** A logged set is saved on the phone, then sent
-straight away while there's a connection. If a message is lost, normal sync
-delivers the same change later. There is no second copy of the workout to
-keep right.
-
-**No connection, no live view.** The garage has signal, so this is the
-exception there. Two phones without internet can't see each
-other; a web app on an iPhone has no practical way to talk to a phone next
-to it. Each keeps logging its own person, and it comes together later. The
-others' tabs should say "last seen 5 min ago" instead of looking current.
-
-### Who controls what
-
-Today one row holds both what the workout is and what this phone is showing.
-They have to come apart:
-
-| Shared by everyone in the workout | Stays on each phone |
+| Worry | Why it's gone |
 |---|---|
-| Who's in it, their days, gym, start time | Which tab is open |
-| Sets, swaps, skips, picks, supersets | Which exercises are folded |
-| When each rest started and its length | Whether this phone jumps to the next lifter |
-| Whose turn it is | Who this phone belongs to |
+| Two phones log the same set | Only your phone logs your sets |
+| Phones on different versions, or programs, work out different sets | Each works out its own person's and sends how they look |
+| The first phone dies | Nothing depends on it |
+| Several workouts at once | Each phone still has one: its own |
+| A refused save takes a set with it | The row is never saved together with training |
+| What people share | Only what's in the row. No TMs, notes, RPE or older sets |
 
-**Rest countdowns** are saved today as an end time on this phone's clock.
-Another phone's clock may differ, so what's shared is the length and how long
-ago it started.
+### What people see
 
-### When two phones do the same thing
+1. **Start** as always. Home on the others' phones says who's training, with **Join**.
+2. **Join:** pick your day (theirs is preselected if it's still to do), and whether to
+   do the same accessories. Two people who each started by themselves can still
+   join up: the other one is a dashed tab at the top, **Train together**.
+3. **Train.** Your phone stays on you. The others are tabs, with how far along they are
+   and their rest. Tap one to see their sets. "Up" is whose go it is on the bar, and
+   when it's someone else's, it says what to change it to.
+4. **Finish** your own. The others carry on, and your tab says "done".
 
-| Case | What happens |
-|---|---|
-| Both log the same set | One set, not two. The later entry shows, and the other is kept so it can be brought back |
-| One undoes while the other logs | Undo removes only the entry it was aimed at |
-| Both add the same accessory | One pick |
-| Both fill the last open slot differently | Both are kept |
-| The first phone dies | Nothing depends on it. The others carry on, and any of them can take over its people |
-| Someone finishes while offline | Their part closes when their phone is back |
+### How it works
+
+- **The rules** are in `src/engine/together.ts`, the saving in `src/db/together.ts`, and
+  what goes in the row in `src/ui/workout/now.ts`.
+- **Who's together** is a chain of who joined whose workout (`SessionRow.joined`), read
+  whichever way round. It holds when whoever started it leaves, and when two people
+  join each other at the same moment.
+- **Alone, the sets stay out of the row,** so training by yourself sends nothing extra
+  with each set. They go in once someone trains with you, and the row goes when
+  everyone's done. A row that hasn't changed for three hours counts as over.
+- **Whose turn it is** isn't stored: it's whoever comes after the last person to lift,
+  in the order they started, among those still on their main lifts.
+- **Newer versions:** the row has a version. A phone that's too old for one says so
+  instead of guessing.
+- **No connection:** everyone keeps logging, and after ten seconds it says the others'
+  sets may be behind.
+
+**Measured on the trial with pretend people:** a set shows on the other phone in about
+0.25 seconds. It costs two syncs, one for the set and one for the row, so ten in five
+minutes at a set a minute; the free plan slows down from 25. Nobody else in the group
+can change or delete someone's row. A member needs permission for the new table: people
+invited by an older version get it from the leader's phone, once that's updated and
+opened.
+
+**The live connection** is on whenever the app is open in an account. The add-on drops it
+after three minutes without a touch, which is one long rest, so `stayLive` keeps it
+up while training together.
+
+**Not built:** the leader logging for someone else. It could be a request the other
+phone picks up, but it would have to be open to do that.
 
 ## Shared exercises
 
@@ -134,12 +135,13 @@ Three separate things, all needed:
 1. **The group's library:** custom exercises, schemes, saved days and saved
    programs. An exercise has to arrive before a pick that names it, so a
    shared pick carries the exercise with it.
-2. **Picks during a workout.** Within one phone's workout, a pick is already
-   copied to followers (`forFollowers`). Across phones it works the same
-   way, with each person keeping their own weight and reps.
-3. **Personal fit.** A pick that goes against someone's restrictions, or that
+2. **Picks during a workout. Built.** "Picks also go to…" marks them as shared in
+   the row, and the others' phones add them, at each person's own usual sets and
+   reps. A pick keeps its id everywhere, so it's only taken once and stays gone
+   once removed. The same exercise picked twice is one. Extra days stay apart.
+3. **Personal fit. Built.** A pick that goes against someone's restrictions, or that
    they've hidden, arrives as a suggestion to accept, not an addition. The
-   sender isn't told why.
+   sender isn't told.
 
 Ratings, hidden exercises and targets stay personal.
 
@@ -254,7 +256,8 @@ ten. Never for guilt ("you haven't trained in 3 days").
 |---|---|
 | Name, colour, program, finished weeks | Your groups |
 | e1RMs, TMs and PRs | Your groups. This is what a tracking group compares |
-| Sets in a workout you're in together | Those in it |
+| While you train: the day, and the accessories you picked | Your group |
+| Your sets, while someone trains with you | Your group. The app only shows them to whoever is in it |
 | Missed sets, other workouts, goals outside a challenge | Only you |
 | Bodyweight, DOTS, restrictions, notes | Only you |
 
@@ -437,7 +440,7 @@ Built in December 2026 (step 6). One person starts it and leads it, and invites
 the others by email. Everyone sees everyone's card; anyone can follow the
 leader's program.
 
-**What's shared is two kinds of row, and nothing else:**
+**What's shared is three kinds of row, and nothing else:**
 
 - **A card** for each person (`cards`): name, color, program name, finished
   weeks, and each main lift's TM, e1RM and best set. Their own phone works it out
@@ -446,7 +449,10 @@ leader's program.
 - **The leader's program** (`sharedPrograms`), with the custom exercises and
   schemes it uses.
 
-Neither goes into backups. **Never save one of them together with someone's own
+- **What they're training right now** (`nowTraining`), while they do. See "Joining a
+  workout".
+
+None of them go into backups. **Never save one of them together with someone's own
 rows:** the server refuses a save whole, and a set could go with it. The tests
 fail if it happens.
 
@@ -471,15 +477,14 @@ fail if it happens.
 - Someone invited sees the group's name and its members, with email addresses,
   before they answer. Cards and the program only come after. **Members can always
   look up each other's email,** which the app says before anyone joins.
-- A member can change their own card and nothing else: not another card, the
+- A member can change their own card and what they're training, and nothing else: not another card, the
   program, the group's name, or who's in it.
 - It emails an invitation of its own. Its link says yes without opening the app,
   so the app asks again and shares nothing until **Join** is tapped there. Real
   emails haven't been tried, as pretend people have no inbox.
 - Leaving and being taken out remove everything shared from that phone. A card
   written before it heard is dropped, and their training isn't.
-- Changes from others arrive when the app is opened or comes back to the front, and
-  when the group screen opens. Nothing is pushed; that's for step 7.
+- Changes from others arrive as they happen while the app is open, since step 7.
 
 **Left for later:** handing the group to someone else. The server allows it, but the
 new leader's own changes to the program would become everyone's.
@@ -513,11 +518,6 @@ through `src/db/` has started with the workout screen:
 **Not needed after all,** because Dexie Cloud does them: deletion markers,
 change counters, and our own merging.
 
-**Left for step 7,** where there'll be a second phone to try them with:
-finishing one person at a time, more than one workout at once
-(`activeSession` assumes one), rest shared as a length, and showing one of two
-rows logged for the same set.
-
 **Habits for new features:**
 
 - Give new rows random ids, and never reuse one. An id is taken for
@@ -548,7 +548,9 @@ rows logged for the same set.
    leader's program from your own phone. **Built;** see "The garage's group".
    What's left is the others' phones: automatic backup on each, a permanent
    place, then the invitation.
-7. **Garage workouts:** join, live sets, shared picks, taking over a tab.
+7. **Garage workouts:** join, live sets, shared picks. **Built;** see "Joining a
+   workout". It's waiting on two phones in the garage. Taking over a tab isn't
+   needed, as nobody is logged on someone else's phone any more.
 8. **Challenges:** Goal duel, Call your shot and Group week first.
 9. **Notifications.**
 
@@ -569,6 +571,8 @@ Each step is usable without the next.
 - **The group** (`tests/group.test.ts`): joining, leaving, following and what's on a
   card, against a pretend server that holds to what the real one did
   (`tests/garage.ts`).
+- **Training together** (`tests/together.test.ts`): against the same pretend server, with
+  each phone doing what its workout screen would.
 - **Accounts** (`tests/account.test.ts`): what goes in, what a refusal does,
   leaving, and restoring. The pretend account writes on rows as the add-on does.
 - **Against the real thing:** the dev build uses the trial database and lets in

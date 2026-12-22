@@ -42,10 +42,21 @@ export async function loadHome(profileId: string, db: WigwamDb = defaultDb, now 
 
 export interface StartData extends WeekAhead {
   saved: SavedDayRow[]
+  /** For joining others partway: whether today's workout is an extra day, and how many accessories are picked for it. */
+  activeExtra: boolean
+  activePicks: number
 }
 
 export async function loadStart(profileId: string, db: WigwamDb = defaultDb): Promise<StartData> {
-  return { ...(await loadAhead(profileId, db)), saved: await loadSavedDays(db) }
+  const ahead = await loadAhead(profileId, db)
+  const entries = ahead.active ? await db.entries.where('sessionId').equals(ahead.active.id).toArray() : []
+  const entry = entries.find((e) => e.profileId === profileId)
+  return {
+    ...ahead,
+    saved: await loadSavedDays(db),
+    activeExtra: entry !== undefined && isExtraDay(entry.dayId),
+    activePicks: entry?.accessories.filter((a) => !a.pinned).length ?? 0,
+  }
 }
 
 export interface WeekPage {

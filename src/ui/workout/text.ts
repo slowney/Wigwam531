@@ -17,7 +17,7 @@ export function weightText(weight: number | undefined, exercise?: Exercise): str
   return String(weight)
 }
 
-export function targetText(planned: PlannedSet, exercise?: Exercise): string {
+export function targetText(planned: Pick<PlannedSet, 'reps' | 'repsMax' | 'amrap'>, exercise?: Exercise): string {
   const unit = exercise?.unit === 'seconds' ? ' s' : ''
   if (planned.repsMax !== undefined) return `${planned.reps}–${planned.repsMax}${unit}`
   return `${planned.reps}${planned.amrap ? '+' : ''}${unit}`
@@ -62,7 +62,7 @@ export const PR_LABEL: Record<PrKind, string> = { e1rm: 'PR', reps: 'Rep PR', he
  * Seconds of rest left, or undefined if none is running. Capped at the full
  * rest, since the once-a-second clock can lag a set logged a moment ago.
  */
-export function restLeft(entry: EntryRow, now: number): number | undefined {
+export function restLeft(entry: Pick<EntryRow, 'restEndsAt' | 'restSeconds'>, now: number): number | undefined {
   if (entry.restEndsAt === undefined) return undefined
   const left = Math.max(0, Math.ceil((entry.restEndsAt - now) / 1000))
   return entry.restSeconds ? Math.min(left, entry.restSeconds) : left

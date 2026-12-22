@@ -10,26 +10,31 @@ import { discardSession, finishSession, skipEntry, startSession } from '../../db
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
 import { DAY_FOCUS_LABELS } from '../../engine/program.ts'
 import { backToBack, nextLifter, restSeconds } from '../../engine/session.ts'
+import { progressOf, type NowTraining } from '../../engine/together.ts'
 import { fillSlots } from '../../engine/suggest.ts'
 import type { Gym, Muscle } from '../../engine/types.ts'
 import { gapText } from '../components/AccessoryPicker.tsx'
 import { BackLink, ConfirmButton, MenuItem } from '../components/forms.tsx'
+import { JoinSheet, whoText } from '../components/JoinSheet.tsx'
 import { QuickAddSheet } from '../components/QuickAddSheet.tsx'
 import { RatingSheet } from '../components/RatingSheet.tsx'
 import type { SetValues } from '../components/SetEditor.tsx'
 import { Sheet } from '../components/Sheet.tsx'
+import { listed } from '../format.ts'
 import { useTapGuard, useWakeLock } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { GroupChoices, SavedDayChoices } from '../workout/choices.tsx'
-import { useKeepInPlace, WORKOUT_END_ID } from '../workout/keepInPlace.ts'
+import { LIFTS_ID, useKeepInPlace, WORKOUT_END_ID } from '../workout/keepInPlace.ts'
 import { LiftCard } from '../workout/LiftCard.tsx'
 import { NotesField } from '../workout/NotesField.tsx'
-import { DayProgress, PersonTabs, RestBar } from '../workout/rest.tsx'
+import { DayProgress, PersonTabs, RestBar, tabOf, type PersonTab } from '../workout/rest.tsx'
 import { WorkoutSheet, type SheetState } from '../workout/sheets.tsx'
 import { exerciseOf, platesText, targetText, weightText } from '../workout/text.ts'
 import { minutesLeft } from '../workout/TimeSheet.tsx'
+import { useTogether } from '../workout/useTogether.ts'
 import { useWorkout } from '../workout/useWorkout.ts'
 import { accessoryRuns, isFolded, raceText, readyWeight, suggestBase, type View } from '../workout/view.ts'
+import { Offers, TheirTurn, Watching } from '../workout/Watching.tsx'
 
 /** The last thing done to a set, which can still be taken back. */
 type Undoable = { profileId: string; slotId: string; text: string } & (
@@ -70,6 +75,16 @@ function lifterAfter(views: View[], v: View): string {
   )
 }
 
+const theirTab = (p: NowTraining): PersonTab => ({
+  id: p.workout,
+  name: p.name,
+  color: p.color,
+  ...(p.lifts ? { progress: progressOf(p) } : {}),
+  restEndsAt: p.rest?.endsAt,
+  restSeconds: p.rest?.seconds,
+  finished: p.finishedAt !== undefined,
+})
+
 export function Session({ planId }: { planId?: string } = {}) {
   const navigate = useNavigate()
   const workout = useWorkout(planId)
@@ -77,20 +92,25 @@ export function Session({ planId }: { planId?: string } = {}) {
   // Sheets that open over the picker, so closing them goes back to it.
   const [rateTarget, setRateTarget] = useState<{ profileId: string; exerciseId: string }>()
   const [quickAdd, setQuickAdd] = useState<{ profileId: string; name: string }>()
-  const [shareWithFollowers, setShareWithFollowers] = useState(true)
+  const [sharePicks, setSharePicks] = useState(true)
   const [undoable, setUndoable] = useState<Undoable>()
   const [error, setError] = useState<string>()
   const header = useRef<HTMLDivElement>(null)
   useWakeLock(Boolean(workout?.session))
 
   const views = workout?.views ?? []
+  const together = useTogether(workout?.session, views)
+  /** Someone training along on their own phone, whose tab is open. A reload goes back to your own. */
+  const [watching, setWatching] = useState<string>()
+  const [joining, setJoining] = useState(false)
+  const watched = together?.others.find((p) => p.workout === watching)
   const active = views.find((v) => v.person.profile.id === workout?.activeProfileId) ?? views[0]
   // Logging a set moves the check mark to the next set, or to the next lifter with Rotate on.
   const isRealTap = useTapGuard(
     [active?.person.entry.id, active?.logged.length, active?.next?.slotId, active?.next?.index, sheet?.kind].join(':'),
   )
   useKeepInPlace(
-    workout?.session && active && [active.person.entry.id, active.next?.slotId, active.next?.index].join(':'),
+    workout?.session && active && !watched ? [active.person.entry.id, active.next?.slotId, active.next?.index].join(':') : undefined,
     header,
   )
 
@@ -184,8 +204,15 @@ export function Session({ planId }: { planId?: string } = {}) {
   const followersOf = (v: View) =>
     // Someone on an extra day isn't doing the same workout, so picks stay apart.
     views.filter((x) => x.person.followsProfileId === v.person.profile.id && x.extra === v.extra)
-  const followers = followersOf(active)
-  const share = shareWithFollowers && followers.length > 0
+  /** Everyone else who gets this person's picks: here, and from the workout's owner to the others' phones. */
+  const picksGoTo = (v: View) => [
+    ...followersOf(v).map((f) => f.person.profile.name),
+    ...(v.person.profile.id === together?.me
+      ? together.others.filter((p) => p.finishedAt === undefined && (p.extra ?? false) === v.extra).map((p) => p.name)
+      : []),
+  ]
+  const company = picksGoTo(active)
+  const share = sharePicks && company.length > 0
   // Pinned accessories come with the day; only picks fill its open slots.
   const picked = entry.accessories.filter((a) => !a.pinned).length
   const emptySlots = Math.max(0, active.flexSlots - picked)
@@ -204,6 +231,19 @@ export function Session({ planId }: { planId?: string } = {}) {
         : (active.next?.slotId ?? WORKOUT_END_ID)
   const upNextId = rotate && active.next && !straightOn(active, active.next) ? lifterAfter(views, active) : undefined
   const upNext = upNextId !== profile.id ? views.find((v) => v.person.profile.id === upNextId) : undefined
+  const others = session ? (together?.others ?? []) : []
+  const mine = profile.id === together?.me
+  // Someone else has the bar first. Only worth saying to someone who's waiting for it.
+  const nextSlot = active.slots.find((s) => s.slotId === active.next?.slotId)
+  const theirTurn =
+    mine && together.turn && nextSlot?.role === 'main' ? others.find((p) => p.workout === together.turn?.workout) : undefined
+  // Someone who joined others can't join more people: that would be leaving. They can join, though.
+  const joinable = session && mine && !(session.joined && others.length > 0) ? together.joinable[0] : undefined
+  const tabbed = views.length > 1 || others.length > 0 || joinable !== undefined
+  const tabs = [
+    ...views.map((v) => ({ ...tabOf(v), up: v.person.profile.id === together?.me && together.turn?.workout === session?.id })),
+    ...others.map((p) => ({ ...theirTab(p), up: p.workout === together?.turn?.workout })),
+  ]
 
   const undoStrip = undoable && (
     <div className="card undo-strip" role="status">
@@ -244,8 +284,9 @@ export function Session({ planId }: { planId?: string } = {}) {
     <>
       {slots.some((s) => s.slotId === undoBelow) && undoStrip}
       {upNext && slots.some((s) => s.slotId === active.next?.slotId) && (
-        <UpNext view={upNext} gym={gym} besides={active.slots.find((s) => s.slotId === active.next?.slotId)?.exerciseId} />
+        <UpNext view={upNext} gym={gym} besides={nextSlot?.exerciseId} />
       )}
+      {theirTurn && slots.some((s) => s.slotId === nextSlot?.slotId) && <TheirTurn person={theirTurn} gym={gym} besides={nextSlot?.exerciseId} />}
     </>
   )
 
@@ -276,24 +317,52 @@ export function Session({ planId }: { planId?: string } = {}) {
   const left = minutesLeft(active)
   const racing = raceText(active)
 
+  const top = (
+    <div className={session ? 'session-top' : undefined} ref={header}>
+      {session &&
+        (tabbed ? (
+          <PersonTabs
+            tabs={tabs}
+            active={watched?.workout ?? profile.id}
+            join={joinable && { name: whoText(joinable), color: joinable[0]!.color, onTap: () => setJoining(true) }}
+            onPick={(id) => {
+              const local = views.some((v) => v.person.profile.id === id)
+              setWatching(local ? undefined : id)
+              if (local && id !== activeProfileId) run(() => setActiveProfile(session.id, id))
+            }}
+          />
+        ) : (
+          <DayProgress view={active} />
+        ))}
+      {/* Your own rest, also while you look at someone else's sets. */}
+      <RestBar key={entry.id} entry={entry} onChange={(ends, secs) => run(() => setRest(entry.id, ends, secs))} />
+    </div>
+  )
+  const joinSheet = joining && joinable && <JoinSheet profileId={profile.id} people={joinable} onClose={() => setJoining(false)} />
+  const behind = others.length > 0 && together?.offline && (
+    <p className="muted small">No connection right now, so the others' sets may be behind. Yours are saved.</p>
+  )
+  if (watched) {
+    return (
+      <div className="session">
+        {top}
+        {behind}
+        <Watching key={watched.workout} person={watched} gym={gym} />
+        {joinSheet}
+      </div>
+    )
+  }
   return (
     <div className="session">
       {plan && <BackLink to="/" label="Home" />}
-      <div className={session ? 'session-top' : undefined} ref={header}>
-        {session &&
-          (views.length > 1 ? (
-            <PersonTabs views={views} active={active} onPick={(id) => run(() => setActiveProfile(session.id, id))} />
-          ) : (
-            <DayProgress view={active} />
-          ))}
-        <RestBar key={entry.id} entry={entry} onChange={(ends, secs) => run(() => setRest(entry.id, ends, secs))} />
-      </div>
+      {top}
+      {behind}
 
       <div className="session-head">
         <div className="grow">
           {plan && <span className="muted small">Planning </span>}
           {/* On your own, the day is already in the header. */}
-          {(plan || views.length > 1) && (
+          {(plan || tabbed) && (
             <>
               <strong>{active.dayName}</strong>
               <span className="muted small"> · </span>
@@ -323,12 +392,20 @@ export function Session({ planId }: { planId?: string } = {}) {
         )}
       </div>
 
+      {together && together.newer.length > 0 && (
+        <p className="muted small">
+          {listed(together.newer)} {together.newer.length > 1 ? 'have' : 'has'} a newer version of the app. Close and reopen this one after
+          your workout to train together.
+        </p>
+      )}
+
       {plan && (
         <p className="muted small">
           Pick the {active.extra ? 'exercises' : 'accessories'} now. Weights are worked out when it starts, so a TM change before then still counts.
         </p>
       )}
 
+      <div id={LIFTS_ID} />
       {active.slots
         .filter((s) => s.role === 'main')
         .map((slot) => (
@@ -354,12 +431,12 @@ export function Session({ planId }: { planId?: string } = {}) {
           </button>
         )}
       </div>
-      {followers.length > 0 && (
+      {company.length > 0 && (
         <label className="toggle small">
-          <input type="checkbox" checked={shareWithFollowers} onChange={(e) => setShareWithFollowers(e.target.checked)} />{' '}
-          Picks also go to {followers.map((f) => f.person.profile.name).join(' and ')}
+          <input type="checkbox" checked={sharePicks} onChange={(e) => setSharePicks(e.target.checked)} /> Picks also go to {listed(company)}
         </label>
       )}
+      {mine && <Offers offers={together.offers} run={run} />}
       {active.extra && active.slots.length === 0 && (
         <SavedDayChoices onApply={(id) => run(() => applySavedDay(entry.id, id))} />
       )}
@@ -533,11 +610,13 @@ export function Session({ planId }: { planId?: string } = {}) {
             run(() => deleteLogged(sheetView, set))
           }}
           onError={setError}
-          share={shareWithFollowers && followersOf(sheetView).length > 0}
+          share={sharePicks && picksGoTo(sheetView).length > 0}
           onRate={(exerciseId) => setRateTarget({ profileId: sheetView.person.profile.id, exerciseId })}
           onQuickAdd={(name) => setQuickAdd({ profileId: sheetView.person.profile.id, name })}
         />
       )}
+
+      {joinSheet}
 
       {rateTarget && (
         <RatingSheet
@@ -556,7 +635,7 @@ export function Session({ planId }: { planId?: string } = {}) {
             setQuickAdd(undefined)
             setSheet(undefined)
             if (v) {
-              const forFollowers = shareWithFollowers && followersOf(v).length > 0
+              const forFollowers = sharePicks && picksGoTo(v).length > 0
               run(() => addAccessory(v.person.entry.id, exercise.id, { forFollowers }))
             }
           }}

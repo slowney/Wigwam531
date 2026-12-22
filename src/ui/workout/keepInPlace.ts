@@ -5,6 +5,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 export const NEXT_SET_ID = 'next-set'
 export const NEXT_CARD_ID = 'next-card'
 export const WORKOUT_END_ID = 'workout-end'
+/** Where the lifts begin: whatever comes or goes above it moves them all. */
+export const LIFTS_ID = 'workout-lifts'
 
 /** Left free for the rest bar while there isn't one, so the next set doesn't move as rests come and go. */
 const REST_ROOM = 73
@@ -35,17 +37,19 @@ export function scrollFor(
  * button while someone's reaching for it.
  *
  * Between those, the page stays where it was put. A rest bar coming or going
- * in the header moves everything under it, so that's scrolled back out.
+ * in the header moves everything under it, and so do the tabs once someone
+ * else is training too, so that's scrolled back out.
  */
 export function useKeepInPlace(key: string | undefined, header: RefObject<HTMLElement | null>): void {
   const lastKey = useRef<string>(undefined)
-  const lastHeight = useRef<number>(undefined)
+  const lastTop = useRef<number>(undefined)
   useLayoutEffect(() => {
     const head = header.current
     const scroller = head?.closest('.scroller')
     if (!head || !scroller) return
-    const grew = head.offsetHeight - (lastHeight.current ?? head.offsetHeight)
-    lastHeight.current = head.offsetHeight
+    const top = document.getElementById(LIFTS_ID)?.offsetTop
+    const grew = top === undefined || lastTop.current === undefined ? 0 : top - lastTop.current
+    lastTop.current = top
     if (key === lastKey.current) {
       if (grew) scroller.scrollTop += grew
       return

@@ -2691,3 +2691,62 @@ button.cal-day {
 .cal-star .icon {
   color: var(--chart-1);
 }
+
+/* Training together, each on their own phone. */
+.ptab-up {
+  color: var(--ok);
+}
+
+.join-go {
+  margin-top: var(--s4);
+}
+
+/* Not in the workout yet. */
+.ptab-join {
+  border-style: dashed;
+  justify-content: space-between;
+  background: transparent;
+  opacity: 1;
+}
+
+.watched-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.watched-set {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--muted);
+}
+
+.watched-done {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.watched-done svg {
+  color: var(--ok);
+}
+
+.watched-up {
+  border-color: var(--text-2);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.watched-skipped {
+  text-decoration: line-through;
+}
+
+.offer .actions {
+  margin-top: var(--s3);
+}

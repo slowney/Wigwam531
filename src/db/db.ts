@@ -10,6 +10,7 @@ import type { RestTimes, WarmupPlan } from '../engine/defaults.ts'
 import type { Scheme } from '../engine/schemes.ts'
 import type { Lighter } from '../engine/session.ts'
 import type { Trim } from '../engine/time.ts'
+import type { NowTraining } from '../engine/together.ts'
 import type { Sex } from '../engine/metrics.ts'
 import type { Exercise, Focus, Gym, Muscle, Restriction, Stars } from '../engine/types.ts'
 import type { DayStatus } from '../engine/week.ts'
@@ -167,6 +168,8 @@ export interface SessionRow {
   activeProfileId: string
   /** Whether it started by jumping to the next lifter after each set. Changes are in screen.ts too. */
   rotate: boolean
+  /** Someone else's workout, on their own phone, that this one is part of (see engine/together.ts). */
+  joined?: string
 }
 
 /**
@@ -202,6 +205,10 @@ export interface EntryRow {
   skips?: Record<string, number[]>
   /** Accessories done back to back today: lists of pick ids, in round order (see `setOrder`). */
   supersets?: string[][]
+  /** Accessories picked for everyone they're training with, by pick id. */
+  offered?: string[]
+  /** Other people's picks already dealt with, taken or not, so each is only looked at once. */
+  taken?: string[]
   /** Main lifts made a 1RM day today, by slot id, with the lifter's goal if they set one (see maxout.ts). */
   maxOut?: Record<string, { goal?: number }>
   /** Main lifts brought down for the rest of today after a missed set, by slot id (see `lighterFrom`). */
@@ -281,6 +288,14 @@ export interface CardRow extends Card {
   at: number
 }
 
+/** What someone in the group is training right now. Only their own phone writes it. */
+export interface NowTrainingRow extends NowTraining {
+  /** Worked out from the group and the account, like a card's: each person has one. */
+  id: string
+  realmId: string
+  at: number
+}
+
 /** A group's program, with whatever in it isn't built in. Only the leader can change it. */
 export interface SharedProgramRow {
   /** The group's. */
@@ -312,6 +327,7 @@ export type WigwamDb = Dexie & {
   conditioning: EntityTable<ConditioningRow, 'id'>
   cards: EntityTable<CardRow, 'id'>
   sharedPrograms: EntityTable<SharedProgramRow, 'id'>
+  nowTraining: EntityTable<NowTrainingRow, 'id'>
   /** Whether it's kept in an account too. If it is, whatever it saves goes to the server. */
   synced: boolean
 }
@@ -349,7 +365,7 @@ export const TABLES = [
  * a backup, and restoring one or leaving an account doesn't touch them. A phone
  * that isn't in a group has nothing in them.
  */
-export const GROUP_TABLES = ['cards', 'sharedPrograms'] as const
+export const GROUP_TABLES = ['cards', 'sharedPrograms', 'nowTraining'] as const
 
 export const appTables = (db: WigwamDb): Table[] => TABLES.map((name) => db.table(name))
 
@@ -383,6 +399,7 @@ export function openDb(name = PHONE_DB, account?: { addons: Array<(db: Dexie) =>
   db.version(6).stores({ savedDays: 'id' })
   db.version(7).stores({ conditioning: 'id, profileId, weekId' })
   db.version(8).stores({ cards: 'id', sharedPrograms: 'id' })
+  db.version(9).stores({ nowTraining: 'id' })
   return db
 }
 
@@ -395,8 +412,6 @@ export function openAccountDb(name = ACCOUNT_DB): WigwamDb {
     nameSuffix: false,
     // Settings say what this phone is showing, and whose it is.
     unsyncedTables: ['settings'],
-    // For seeing another phone's sets live. There's nobody to watch yet, and it costs battery.
-    disableWebSocket: true,
     socialAuth: false,
     customLoginGui: true,
   })

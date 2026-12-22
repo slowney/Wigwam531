@@ -5,6 +5,7 @@ import { keepSending, rejoinAccount } from './db/account.ts'
 import { requestPersistence } from './db/db.ts'
 import { keepGroup } from './db/group.ts'
 import { ensureSeeded } from './db/seed.ts'
+import { keepTogether } from './db/together.ts'
 import { App } from './ui/App.tsx'
 import { AppGuard } from './ui/CrashScreen.tsx'
 import './ui/styles.css'
@@ -15,6 +16,7 @@ rejoinAccount()
   .catch((e: unknown) => console.error('Seeding failed', e))
 keepSending()
 keepGroup()
+keepTogether()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

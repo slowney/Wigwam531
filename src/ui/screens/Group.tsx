@@ -119,7 +119,7 @@ export function Group() {
 
 const SHARED = "your name, color and what your program is called, how many weeks you've finished, and each main lift's TM, e1RM and best set"
 const PRIVATE =
-  "Your bodyweight, notes, goals, missed sets and every other set aren't shared. Anyone in the group could look up the email address of your account, though."
+  "While you train, they see which day you're on and the accessories you picked, and can join you. Once someone trains with you, your sets go to the group too as you log them, until you're done. Nothing else is shared: not your bodyweight, notes, goals or older sets. Anyone in the group could look up the email address of your account, though."
 
 function Asked({ invitation }: { invitation: Invitation }) {
   const { busy, send, said } = useSend()

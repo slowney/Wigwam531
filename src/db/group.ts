@@ -40,12 +40,13 @@ interface Member {
   invite?: boolean
   accepted?: Date | string
   rejected?: Date | string
+  permissions?: { add?: string[] }
 }
 
 /** There may be other kinds one day (see "Two ways to train together"). */
 const GARAGE = 'garage'
-/** Someone in it may put their own card in, and nothing else. */
-const MAY = { add: ['cards'] }
+/** Someone in it may put their own card in, and what they're training, and nothing else. */
+const MAY = { add: ['cards', 'nowTraining'] }
 
 /** The group this phone's owner said yes to here, until their card is in it. */
 const JOINING = 'joiningGroup'
@@ -105,6 +106,20 @@ async function placesOf(me: Account, db: WigwamDb): Promise<Place[]> {
     })
   }
   return out
+}
+
+/**
+ * Where this phone's owner can show what they're training: the row that's
+ * theirs, in the group they're in. Undefined until the server would take it,
+ * since a save it refuses is gone from the phone.
+ */
+export async function placeToShow(db: WigwamDb): Promise<{ id: string; realmId: string } | undefined> {
+  const me = await whoAmI(db)
+  const place = me?.signedIn ? (await placesOf(me, db)).find((p) => p.state === 'in' && p.member) : undefined
+  if (!me || !place) return undefined
+  if (!place.leads && !place.own.some((m) => m.permissions?.add?.includes('nowTraining'))) return undefined
+  const { realmId } = place.realm
+  return { id: cardId(realmId, me.id), realmId }
 }
 
 const placeOf = async (groupId: string, db: WigwamDb): Promise<{ me: Account; place: Place }> => {
@@ -290,6 +305,12 @@ export async function declineInvitation(groupId: string, db: WigwamDb = defaultD
   for (const m of place.own) await members(db).update(m.id, { rejected: new Date() })
 }
 
+/** Everything someone has in the group. Only what's there: the server might refuse to delete what isn't. */
+async function takeDown(id: string, db: WigwamDb): Promise<void> {
+  if (await db.cards.get(id)) await db.cards.delete(id)
+  if (await db.nowTraining.get(id)) await db.nowTraining.delete(id)
+}
+
 /** A follower keeps a copy of the program as it is now. */
 async function keepProgram(groupId: string, db: WigwamDb): Promise<void> {
   for (const row of await db.programs.toArray()) if (row.followsGroup === groupId) await detachFollower(row.profileId, db)
@@ -302,8 +323,8 @@ export async function leaveGroup(groupId: string, db: WigwamDb = defaultDb): Pro
   await keepProgram(groupId, db)
   await db.settings.delete(JOINING)
   // The card first: once they're out of it, it isn't theirs to take away.
-  await db.transaction('rw', [db.cards, members(db)], async () => {
-    await db.cards.delete(cardId(groupId, id))
+  await db.transaction('rw', [db.cards, db.nowTraining, members(db)], async () => {
+    await takeDown(cardId(groupId, id), db)
     for (const m of place.own) await members(db).delete(m.id)
   })
 }
@@ -311,8 +332,8 @@ export async function leaveGroup(groupId: string, db: WigwamDb = defaultDb): Pro
 /** Takes an invitation back, or takes someone out. What's theirs goes with them, and what's in their account isn't touched. */
 export async function removeFromGroup(groupId: string, who: { account?: string; id?: string }, db: WigwamDb = defaultDb): Promise<void> {
   await signedIn(db)
-  await db.transaction('rw', [db.cards, members(db)], async () => {
-    if (who.account) await db.cards.delete(cardId(groupId, who.account))
+  await db.transaction('rw', [db.cards, db.nowTraining, members(db)], async () => {
+    if (who.account) await takeDown(cardId(groupId, who.account), db)
     const rows = await members(db)
       .filter((m) => m.realmId === groupId && ((who.account !== undefined && m.userId === who.account) || m.id === who.id))
       .toArray()
@@ -325,8 +346,9 @@ export async function endGroup(groupId: string, db: WigwamDb = defaultDb): Promi
   await signedIn(db)
   await keepProgram(groupId, db)
   await db.settings.delete(JOINING)
-  await db.transaction('rw', [db.cards, db.sharedPrograms, realms(db)], async () => {
+  await db.transaction('rw', [db.cards, db.nowTraining, db.sharedPrograms, realms(db)], async () => {
     await db.cards.filter((c) => c.realmId === groupId).delete()
+    await db.nowTraining.filter((t) => t.realmId === groupId).delete()
     await db.sharedPrograms.delete(groupId)
     // The list of members goes with it.
     await realms(db).delete(groupId)
@@ -370,6 +392,8 @@ export interface GroupWork {
   take?: 'version' | 'copy'
   card?: { id: string; realmId: string; card: Card }
   program?: Pick<SharedProgramRow, 'id' | 'realmId' | 'program' | 'exercises' | 'schemes'>
+  /** People invited by an older version of the app, who may not show what they're training yet. */
+  allow?: string[]
 }
 
 export async function groupWork(db: WigwamDb = defaultDb): Promise<GroupWork> {
@@ -387,6 +411,11 @@ export async function groupWork(db: WigwamDb = defaultDb): Promise<GroupWork> {
   const realmId = place.realm.realmId
   if ((await newVersion(owner.id, db)) === 'ready') work.take = 'version'
   if (place.leads) {
+    // Only once they're in: changing an invitation might send it again.
+    const old = (await members(db).toArray()).filter(
+      (m) => m.realmId === realmId && m.accepted && m.permissions && !MAY.add.every((t) => m.permissions?.add?.includes(t)),
+    )
+    if (old.length) work.allow = old.map((m) => m.id)
     const program = await loadProgram(owner.id, db)
     const packed = program && (await packProgram(program, db))
     const shared = await db.sharedPrograms.get(realmId)
@@ -415,6 +444,7 @@ export async function doGroupWork(work: GroupWork, db: WigwamDb = defaultDb, now
     await detachFollower(owner.id, db, now)
     await setSetting(LOST, true, db)
   }
+  if (work.allow) await members(db).bulkUpdate(work.allow.map((key) => ({ key, changes: { permissions: MAY } })))
   if (work.program) await db.sharedPrograms.put({ ...work.program, at: now })
   if (work.card) {
     await db.cards.put({ ...work.card.card, id: work.card.id, realmId: work.card.realmId, at: now })
@@ -440,7 +470,7 @@ export function keepGroup(db: WigwamDb = defaultDb): void {
       next: (work) => {
         clearTimeout(timer)
         if (work.take) void doGroupWork({ take: work.take }, db).catch((e: unknown) => console.error('Following failed', e))
-        else if (work.card || work.program) {
+        else if (work.card || work.program || work.allow) {
           timer = setTimeout(() => void doGroupWork(work, db).catch((e: unknown) => console.error('Sharing failed', e)), SETTLE)
         }
       },

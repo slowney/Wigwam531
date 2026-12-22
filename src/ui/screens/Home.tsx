@@ -4,6 +4,7 @@ import { findExercise } from '../../data/exercises.ts'
 import { loadHome, type HomeData } from '../../db/overview.ts'
 import { planDay } from '../../db/plans.ts'
 import { startSession } from '../../db/sessions.ts'
+import { loadTogether } from '../../db/together.ts'
 import { skipDay, weekState, type WeekOverview } from '../../db/weeks.ts'
 import { dayLabel, type ProgramDay } from '../../engine/program.ts'
 import { statusOf } from '../../engine/week.ts'
@@ -12,12 +13,14 @@ import { GroupNews } from '../GroupSection.tsx'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { ConditioningCard } from '../components/Conditioning.tsx'
 import { MenuItem } from '../components/forms.tsx'
+import { JoinSheet, whoText } from '../components/JoinSheet.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { plannedLine } from '../format.ts'
 import { useLive, useNow } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { Mark } from '../Mark.tsx'
 import { useMe } from '../me.ts'
+import { clock } from '../workout/text.ts'
 
 function weekLine(o: WeekOverview): string {
   if (!o.program) return 'No program'
@@ -58,6 +61,7 @@ export function Home() {
         </span>
       </h1>
 
+      {!active && <Training profileId={me.id} />}
       {active && (
         <Link to="/session" className="card card-live">
           <span className="grow stack">
@@ -102,6 +106,36 @@ export function Home() {
           </Link>
         </li>
       </ul>
+    </>
+  )
+}
+
+/** Others in the group who are at it right now, to join. */
+function Training({ profileId }: { profileId: string }) {
+  const together = useLive(() => loadTogether(), [])
+  // By the workout it was opened for: more people can join it, or start one of their own, meanwhile.
+  const [joining, setJoining] = useState<string>()
+  return (
+    <>
+      {together?.joinable.map((people) => {
+        const first = people[0]!
+        return (
+          <section key={first.workout} className="card card-live">
+            <span className="grow stack">
+              <strong>
+                {whoText(people)} {people.length > 1 ? 'are' : 'is'} training
+              </strong>
+              <span className="muted small">
+                {first.day} · started {clock(first.startedAt)}
+              </span>
+            </span>
+            <button type="button" className="btn btn-small" onClick={() => setJoining(first.workout)}>
+              Join
+            </button>
+            {joining === first.workout && <JoinSheet profileId={profileId} people={people} onClose={() => setJoining(undefined)} />}
+          </section>
+        )
+      })}
     </>
   )
 }

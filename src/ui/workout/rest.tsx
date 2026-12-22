@@ -9,39 +9,78 @@ import type { View } from './view.ts'
 // The parts that count down. They keep their own clock, so a second passing
 // redraws them and not the whole workout.
 
+/** Someone in the workout, on this phone or their own. */
+export interface PersonTab {
+  id: string
+  name: string
+  color: string
+  /** Undefined until their phone has said. */
+  progress?: { done: number; total: number }
+  restEndsAt?: number
+  restSeconds?: number
+  /** It's their go on the bar. */
+  up?: boolean
+  finished?: boolean
+}
+
+export const tabOf = (view: View): PersonTab => {
+  const { profile, entry } = view.person
+  return {
+    id: profile.id,
+    name: profile.name,
+    color: profile.color,
+    progress: view.progress,
+    restEndsAt: entry.restEndsAt,
+    restSeconds: entry.restSeconds,
+  }
+}
+
 /** Everyone in the workout: how far along they are, and their rest. */
-export function PersonTabs(props: { views: View[]; active: View; onPick: (profileId: string) => void }) {
+export function PersonTabs(props: {
+  tabs: PersonTab[]
+  active: string
+  onPick: (id: string) => void
+  /** Others training by themselves, to train together with. Up here, since the rest of the page is scrolled to the next set. */
+  join?: { name: string; color: string; onTap: () => void }
+}) {
   const now = useNow(1000)
   return (
     <div className="ptabs" role="tablist">
-      {props.views.map((v) => {
-        const { entry, profile } = v.person
-        const on = v === props.active
-        const left = restLeft(entry, now)
+      {props.tabs.map((tab) => {
+        const { progress } = tab
+        const on = tab.id === props.active
+        const left = tab.finished ? undefined : restLeft(tab, now)
         return (
           <button
-            key={profile.id}
+            key={tab.id}
             type="button"
             role="tab"
             aria-selected={on}
             className={on ? 'ptab ptab-on' : 'ptab'}
-            style={{ '--person': profile.color } as CSSProperties}
-            onClick={() => props.onPick(profile.id)}
+            style={{ '--person': tab.color } as CSSProperties}
+            onClick={() => props.onPick(tab.id)}
           >
             <span className="ptab-name">
-              <span className="grow">{profile.name}</span>
-              {left !== undefined && <RestRing left={left} total={entry.restSeconds} />}
+              <span className="grow">{tab.name}</span>
+              {tab.up && <span className="badge ptab-up">up</span>}
+              {left !== undefined && <RestRing left={left} total={tab.restSeconds} />}
             </span>
             <span className="ptab-bar" aria-hidden="true">
-              <span style={{ width: `${v.progress.total ? (v.progress.done / v.progress.total) * 100 : 0}%` }} />
+              <span style={{ width: `${progress?.total ? (progress.done / progress.total) * 100 : 0}%` }} />
             </span>
             <span className="small muted num">
-              {v.progress.done}/{v.progress.total}
+              {tab.finished ? 'done' : progress ? `${progress.done}/${progress.total}` : 'training'}
               {left !== undefined && (left > 0 ? ` · ${mmss(left)}` : ' · ready')}
             </span>
           </button>
         )
       })}
+      {props.join && (
+        <button type="button" className="ptab ptab-join" style={{ '--person': props.join.color } as CSSProperties} onClick={props.join.onTap}>
+          <span className="ptab-name">{props.join.name}</span>
+          <span className="small">Train together</span>
+        </button>
+      )}
     </div>
   )
 }
