@@ -2,8 +2,9 @@
 
 **Status:** the server trial passed, on two real iPhones too, so the server is
 Dexie Cloud. One phone and the server (step 5, "Automatic backup") is built and
-checked against the trial server with made-up people. The real database exists
-and the live app uses it, so the user's phone can connect. The main
+checked against the trial server with made-up people. The user's phone is
+connected to the real database, with a permanent place. Next is a real workout or
+two on it, then more phones (step 6). The main
 choices were settled in December 2026 and are listed under "Decisions".
 **The focus for now is the garage;** tracking groups come later.
 
@@ -480,8 +481,8 @@ rows logged for the same set.
 **Next**
 
 5. **One phone and a server:** sign in and sync. In practice, an automatic
-   backup, useful on its own. **Built,** and live. What's left is the user's phone,
-   then the others'.
+   backup, useful on its own. **Built,** and live
+   on the user's phone. What's left is real use, then the others' phones.
 6. **More phones:** join the garage's group, see who's in it, follow the
    leader's program from your own phone.
 7. **Garage workouts:** join, live sets, shared picks, taking over a tab.
