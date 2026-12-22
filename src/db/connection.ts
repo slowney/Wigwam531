@@ -3,8 +3,12 @@
 // is also kept in their account on the server. The first is left alone, so
 // connecting can fail at any point and change nothing.
 
-/** Not a secret: any web app has to say where its server is. The dev build only ever talks to the trial. */
-export const SERVER = import.meta.env.DEV ? 'https://zfzq5jbed.dexie.cloud' : ''
+/**
+ * Not a secret: any web app has to say where its server is. The dev build only
+ * ever talks to the trial. Empty hides automatic backup, and a phone that uses
+ * it goes back to its own database, as it was when it connected.
+ */
+export const SERVER: string = import.meta.env.DEV ? 'https://zfzq5jbed.dexie.cloud' : 'https://z1dm87sdk.dexie.cloud'
 
 export const PHONE_DB = 'wigwam531'
 export const ACCOUNT_DB = 'wigwam531-account'

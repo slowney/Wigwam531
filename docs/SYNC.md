@@ -2,8 +2,8 @@
 
 **Status:** the server trial passed, on two real iPhones too, so the server is
 Dexie Cloud. One phone and the server (step 5, "Automatic backup") is built and
-checked against the trial server with made-up people. It's hidden in the live
-app until the real database exists. The main
+checked against the trial server with made-up people. The real database exists
+and the live app uses it, so the user's phone can connect. The main
 choices were settled in December 2026 and are listed under "Decisions".
 **The focus for now is the garage;** tracking groups come later.
 
@@ -480,8 +480,8 @@ rows logged for the same set.
 **Next**
 
 5. **One phone and a server:** sign in and sync. In practice, an automatic
-   backup, useful on its own. **Built.** What's left is the real database, then the
-   user's phone, then the others'.
+   backup, useful on its own. **Built,** and live. What's left is the user's phone,
+   then the others'.
 6. **More phones:** join the garage's group, see who's in it, follow the
    leader's program from your own phone.
 7. **Garage workouts:** join, live sets, shared picks, taking over a tab.
@@ -542,4 +542,7 @@ Each step is usable without the next.
 - **The free plan has no backups of its own.** `npx dexie-cloud export` makes one.
 - **Each new person starts on a trial** (30 days of use) and needs one of the 3
   permanent places before it ends. After that the app carries on, but nothing is
-  sent. The app shows the days left and says when it has stopped.
+  sent. The app shows the days left and says when it has stopped. The owner gives
+  out places in the [Dexie Cloud Manager](https://manager.dexie.cloud), or with
+  `POST /users` and `type: "prod"` ([docs](https://dexie.org/docs/cloud/rest-api)).
+  It isn't automatic.
