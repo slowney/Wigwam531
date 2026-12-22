@@ -20,7 +20,7 @@ import {
   type SlotFields,
 } from '../engine/programEdit.ts'
 import { cycleStep, type ProgressionTable } from '../engine/progression.ts'
-import { db as defaultDb, items, newId, type ProgramRow, type TemplateRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, items, newId, ownTable, type ProgramRow, type TemplateRow, type WigwamDb } from './db.ts'
 import { detachFollower, loadProgram, loadTms } from './profiles.ts'
 import { activeSession } from './sessions.ts'
 
@@ -296,7 +296,7 @@ export async function setCycleStep(
 // Saved programs ("My programs").
 
 export async function loadTemplates(db: WigwamDb = defaultDb): Promise<TemplateRow[]> {
-  return (await db.templates.toArray()).sort((a, b) => a.createdAt - b.createdAt)
+  return (await ownTable(db, 'templates').toArray()).sort((a, b) => a.createdAt - b.createdAt)
 }
 
 export async function saveTemplate(
@@ -306,15 +306,15 @@ export async function saveTemplate(
   now = Date.now(),
 ): Promise<string> {
   const copy = cloneProgram(program, name.trim() || program.name, newId)
-  await db.templates.add({ ...copy, createdAt: now })
+  await ownTable(db, 'templates').add({ ...copy, createdAt: now })
   return copy.id
 }
 
 export async function renameTemplate(id: string, name: string, db: WigwamDb = defaultDb): Promise<void> {
-  if (name.trim()) await db.templates.update(id, { name: name.trim() })
+  if (name.trim()) await ownTable(db, 'templates').update(id, { name: name.trim() })
 }
 
 /** Saved programs are blueprints: profiles run their own copies, so deleting one changes nobody's training. */
 export async function deleteTemplate(id: string, db: WigwamDb = defaultDb): Promise<void> {
-  await db.templates.delete(id)
+  await ownTable(db, 'templates').delete(id)
 }

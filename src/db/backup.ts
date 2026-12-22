@@ -2,6 +2,8 @@ import {
   appTables,
   db as defaultDb,
   getSetting,
+  hasOwnIds,
+  plainId,
   SCHEMA_VERSION,
   type BodyweightRow,
   type ConditioningRow,
@@ -21,6 +23,8 @@ import {
   type WigwamDb,
 } from './db.ts'
 import type { Gym } from '../engine/types.ts'
+import { CONNECTED_AT } from './connection.ts'
+import { forAccount, whoseFile } from './person.ts'
 
 // A backup is every table, verbatim. Restoring replaces everything on the
 // phone, all or nothing: there is no merge, so there's nothing to get wrong.
@@ -40,16 +44,21 @@ const SYNC_FIELDS = ['owner', 'realmId']
 /**
  * A row as the app wrote it. One that says it's someone else's is refused by
  * the server and then removed from the phone, so a file must never carry that.
+ * Always a copy, because the service writes those fields on the row it's given to save.
  */
 function ownFields(row: unknown): unknown {
-  if (typeof row !== 'object' || row === null || !SYNC_FIELDS.some((f) => f in row)) return row
+  if (typeof row !== 'object' || row === null) return row
   return Object.fromEntries(Object.entries(row).filter(([key]) => !SYNC_FIELDS.includes(key)))
 }
 
 export async function exportBackup(db: WigwamDb = defaultDb, now = Date.now()): Promise<BackupFile> {
   const tables: Record<string, unknown[]> = {}
   await db.transaction('r', appTables(db), async () => {
-    for (const table of appTables(db)) tables[table.name] = (await table.toArray()).map(ownFields)
+    for (const table of appTables(db)) {
+      const rows = (await table.toArray()).map(ownFields)
+      // The ids the app knows, not an account's, so the file opens on any phone.
+      tables[table.name] = hasOwnIds(table.name) ? (rows as Array<{ id: string }>).map((r) => ({ ...r, id: plainId(r.id) })) : rows
+    }
   })
   return { app: BACKUP_APP, schemaVersion: SCHEMA_VERSION, exportedAt: new Date(now).toISOString(), tables }
 }
@@ -203,11 +212,30 @@ export function damagedRows(file: BackupFile): string[] {
   })
 }
 
+/**
+ * An account is one person's, and this phone's other copies of it follow. So
+ * a backup restored into one has to be theirs, and only their part goes in.
+ */
+async function fileForAccount(file: BackupFile, db: WigwamDb): Promise<BackupFile> {
+  const names = describeBackup(file).profiles.join(', ')
+  const [me] = await db.profiles.toArray()
+  if (!me) {
+    const whose = whoseFile(file)
+    if (whose === undefined) throw new Error(`That backup has several people in it (${names}). Turn off automatic backup to restore it.`)
+    return forAccount(file, whose)
+  }
+  if (!(file.tables['profiles'] as ProfileRow[] | undefined)?.some((p) => p.id === me.id)) {
+    throw new Error(`That's not ${me.name}'s training${names ? `, it's ${names}'s` : ''}. Turn off automatic backup to restore it anyway.`)
+  }
+  return forAccount(file, me.id)
+}
+
 export async function importBackup(file: BackupFile, db: WigwamDb = defaultDb): Promise<void> {
+  const { tables } = db.synced ? await fileForAccount(file, db) : file
   await db.transaction('rw', appTables(db), async () => {
     for (const table of appTables(db)) {
       await table.clear()
-      const rows = file.tables[table.name]?.map(ownFields)
+      const rows = tables[table.name]?.map(ownFields)
       if (rows?.length) await table.bulkAdd(rows)
     }
   })
@@ -228,16 +256,21 @@ export function describeBackup(file: BackupFile): { exportedAt: Date; profiles: 
 const DAY = 24 * 60 * 60 * 1000
 export const BACKUP_EVERY_DAYS = 7
 
-export type BackupReason = 'weekDone' | 'never' | 'stale'
+export type BackupReason = 'weekDone' | 'never' | 'stale' | 'monthly'
 
 export interface BackupState {
   lastBackupAt: number | null
   /** "Not now" on a week-finished prompt. */
   dismissedAt: number | null
+  /** Everything is in an account as well (see account.ts), and since when. */
+  inAccountSince?: number
   /** The most recent week finished, by anyone whose training is on this phone: a backup holds them all. */
   lastWeekDoneAt: number | null
   hasProfiles: boolean
 }
+
+/** With an account, a file is only for undoing a mistake: whatever is deleted on the phone goes from the account too. */
+export const FILE_EVERY_DAYS = 30
 
 /**
  * Why a backup should be offered right now, if at all. A week finished since
@@ -247,6 +280,10 @@ export interface BackupState {
  */
 export function backupReminder(state: BackupState, now: number): BackupReason | undefined {
   if (!state.hasProfiles) return undefined
+  if (state.inAccountSince !== undefined) {
+    const since = Math.max(state.lastBackupAt ?? 0, state.inAccountSince)
+    return now - since > FILE_EVERY_DAYS * DAY ? 'monthly' : undefined
+  }
   const handled = Math.max(state.lastBackupAt ?? 0, state.dismissedAt ?? 0)
   if (state.lastWeekDoneAt !== null && state.lastWeekDoneAt > handled) return 'weekDone'
   if (state.lastBackupAt === null) return 'never'
@@ -262,6 +299,7 @@ export async function loadBackupState(db: WigwamDb = defaultDb): Promise<BackupS
     dismissedAt: await getSetting<number | null>('backupDismissedAt', null, db),
     lastWeekDoneAt: finished.length ? Math.max(...finished) : null,
     hasProfiles: profiles.length > 0,
+    ...(db.synced ? { inAccountSince: await getSetting(CONNECTED_AT, 0, db) } : {}),
   }
 }
 

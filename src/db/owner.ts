@@ -1,6 +1,7 @@
 import { exportBackup, type BackupFile } from './backup.ts'
 import { appTables, db as defaultDb, getSetting, newId, setSetting, type ProfileRow, type SessionRow, type WigwamDb } from './db.ts'
-import { createProfile, detachFollower, loadEveryone, loadProgram, type NewProfile } from './profiles.ts'
+import { onePerson, OWNER, PERSONAL } from './person.ts'
+import { createProfile, detachFollower, loadEveryone, type NewProfile } from './profiles.ts'
 import { activeSession } from './sessions.ts'
 
 // Whose phone this is. The app keeps one person per phone, but it used to
@@ -8,12 +9,7 @@ import { activeSession } from './sessions.ts'
 // several people. They pick who it belongs to once. The others stay in the
 // database until their training has been moved to their own phone.
 
-const OWNER = 'owner'
 const HANDED_OVER = 'handedOver'
-/** Settings that make sense on someone else's phone too. The rest describe this one. */
-const SHARED_SETTINGS = ['restTimes', 'warmups']
-/** Tables where every row belongs to one person, by profileId. */
-const PERSONAL = ['trainingMaxes', 'bodyweights', 'ratings', 'restrictions', 'weeks', 'entries', 'sets', 'conditioning'] as const
 
 export interface Owner {
   /** Undefined on a new phone, and on one with several people until it's been asked. */
@@ -106,33 +102,9 @@ export async function loadOthers(db: WigwamDb = defaultDb): Promise<OtherPerson[
   return out
 }
 
-/**
- * One person's training as an ordinary backup file, to restore on their own
- * phone. Nobody else is in it. Exercises, schemes, saved programs and the
- * garage's equipment go along, since their workouts use them.
- */
+/** One person's training as an ordinary backup file, to restore on their own phone. Nobody else is in it. */
 export async function exportPerson(profileId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<BackupFile> {
-  const profile = await db.profiles.get(profileId)
-  if (!profile) throw new Error("That person isn't on this phone.")
-  const file = await exportBackup(db, now)
-  const rows = <T>(table: string) => (file.tables[table] ?? []) as T[]
-  const program = await loadProgram(profileId, db)
-  return {
-    ...file,
-    tables: {
-      ...file.tables,
-      ...Object.fromEntries(PERSONAL.map((t) => [t, rows<{ profileId: string }>(t).filter((r) => r.profileId === profileId)])),
-      profiles: [{ ...profile, archived: false }],
-      programs: program ? [{ profileId, program, updatedAt: now }] : [],
-      sessions: rows<SessionRow>('sessions')
-        .filter((s) => s.participants.includes(profileId))
-        .map((s) => ({ ...s, participants: [profileId], activeProfileId: profileId, rotate: false })),
-      settings: [
-        { key: OWNER, value: profileId },
-        ...rows<{ key: string }>('settings').filter((s) => SHARED_SETTINGS.includes(s.key)),
-      ],
-    },
-  }
+  return onePerson(await exportBackup(db, now), profileId, now)
 }
 
 export async function markHandedOver(profileId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {

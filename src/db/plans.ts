@@ -2,7 +2,7 @@ import { extraDayId, isExtraDay } from '../engine/extra.ts'
 import type { AccessoryPick } from '../engine/plan.ts'
 import type { ProgramDay } from '../engine/program.ts'
 import { deloadPreset, pickFor, setsCap, withGroup } from './accessories.ts'
-import { db as defaultDb, newId, type EntryRow, type WeekRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, newId, ownTable, type EntryRow, type WeekRow, type WigwamDb } from './db.ts'
 import { ensureFirstWeek, loadWeekOverview } from './weeks.ts'
 
 // How one person's day starts out, whether it's starting now or being planned
@@ -78,7 +78,7 @@ export async function freshExtra(
     accessories: [],
     status,
   }
-  const saved = savedId === undefined ? undefined : await db.savedDays.get(savedId)
+  const saved = savedId === undefined ? undefined : await ownTable(db, 'savedDays').get(savedId)
   return saved ? { ...entry, extra: { name: saved.name, savedId: saved.id }, ...withGroup(entry, saved, setsCap(week)) } : entry
 }
 
@@ -107,7 +107,7 @@ export async function planExtraDay(
 export async function applySavedDay(entryId: string, savedId: string, db: WigwamDb = defaultDb): Promise<void> {
   await db.transaction('rw', [db.entries, db.weeks, db.savedDays], async () => {
     const entry = await db.entries.get(entryId)
-    const saved = await db.savedDays.get(savedId)
+    const saved = await ownTable(db, 'savedDays').get(savedId)
     if (!entry || !saved) return
     await db.entries.update(entryId, {
       ...withGroup(entry, saved, setsCap(await db.weeks.get(entry.weekId))),

@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { damagedRows, describeBackup, importBackup, parseBackup, type BackupFile } from '../db/backup.ts'
+import { loadAccountStatus } from '../db/account.ts'
 import { getSetting, setSetting } from '../db/db.ts'
 import { ensureSeeded } from '../db/seed.ts'
 import { useBackupSaver } from './backupFile.ts'
@@ -10,6 +11,7 @@ type Message = { text: string; error?: boolean }
 
 export function BackupSection() {
   const lastBackupAt = useLive(() => getSetting<number | null>('lastBackupAt', null), [])
+  const account = useLive(() => loadAccountStatus(), [])
   const saver = useBackupSaver()
   const [message, setMessage] = useState<Message>()
 
@@ -24,14 +26,15 @@ export function BackupSection() {
 
   return (
     <section className="card">
-      <h2>Backup</h2>
+      <h2>{account ? 'Backup file' : 'Backup'}</h2>
       <p className="no-margin">
         Last backup:{' '}
         {lastBackupAt === undefined ? '…' : lastBackupAt === null ? 'never' : formatDate(lastBackupAt)}
       </p>
       <p className="muted small">
-        Everything lives on this phone only, and deleting the app from the home screen deletes it too. Save a
-        backup to Files or iCloud Drive every week or so.
+        {account
+          ? 'Your account has everything on this phone. Something deleted by mistake is gone from both, though, so a file in Files or iCloud Drive about once a month is still worth having.'
+          : 'Everything lives on this phone only, and deleting the app from the home screen deletes it too. Save a backup to Files or iCloud Drive every week or so.'}
       </p>
       <Restore message={message} setMessage={setMessage}>
         <button type="button" className="btn" disabled={!saver.ready} onClick={save}>

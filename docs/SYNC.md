@@ -1,8 +1,9 @@
 # Several phones: sync, shared workouts and friendly competition
 
 **Status:** the server trial passed, on two real iPhones too, so the server is
-Dexie Cloud. The app is ready for it underneath, but isn't connected to
-anything yet. Next is one phone and the server (step 5). The main
+Dexie Cloud. One phone and the server (step 5, "Automatic backup") is built and
+checked against the trial server with made-up people. It's hidden in the live
+app until the real database exists. The main
 choices were settled in December 2026 and are listed under "Decisions".
 **The focus for now is the garage;** tracking groups come later.
 
@@ -296,24 +297,42 @@ never touch what the group shares.
 
 ## Before a phone connects
 
-Each of these comes from the danger above, and step 5 isn't done without it:
+Each of these comes from the danger above. All are built, and this is how:
 
 1. **Only its owner's training is on it.** Anyone else's would go into the
-   wrong account, and then their own phone would be refused. Their file is saved
-   and they're removed first (`removePerson`).
-2. **No id that someone else has.** That's the garage (`home`), and any custom
-   exercises, schemes, saved programs and saved days that came with a file from
-   another phone. The server allows ids starting with `#` that are private to
-   each person. `#home` worked in the test.
-3. **A copy first.** The phone saves a backup before connecting, counts its rows
-   after, and puts them back if any are missing.
+   wrong account, and then their own phone would be refused. So the screen
+   won't connect a phone with other people on it, and only the owner's part goes
+   in (`forAccount` in `src/db/person.ts`).
+2. **No id that someone else has.** The garage (`home`), custom exercises,
+   schemes, saved programs and saved days get ids starting with `#`, which the
+   server keeps apart for each person. Only `ownTable` in `src/db/db.ts` knows;
+   everything else, and every file, has the plain ids. A workout two people did
+   together on one old phone gets the person's id on the end.
+3. **The phone's own database isn't touched.** The account has a separate one
+   (`wigwam531-account`). It's filled, sent, and compared with the phone row by
+   row. Only then does the phone switch to it. If the server refuses anything,
+   nothing has changed.
 4. **Settings stay on the phone.** They say whose phone it is and what it's
-   showing. Rest times, warm-ups and equipment are kept there or by phone too, so
-   the server's copy needs them some other way before it counts as a full
-   backup.
+   showing. Rest times and warm-ups moved to the garage's row, so they're in the
+   copy too.
 5. **A new phone signs in before it makes a profile,** or there would be two.
-6. **No going back to a version without sync.** It still opens and works, but
-   what it logs never gets sent.
+   It's on the welcome screen.
+6. **No going back to a version without sync.** An older version opens the
+   phone's own database, as it was the day it connected. Turning automatic
+   backup off brings everything back to it first.
+
+**What else the server and the add-on turned out to do** (all in
+`src/db/account.ts`):
+
+- The add-on writes its own fields on the rows it's handed. Copy them first.
+- It won't sign in again while something is waiting to be sent, and can't send
+  it without signing in. And while signed out it doesn't note changes at all,
+  so they'd never be sent. So signing in again happens in a separate, empty
+  database, and the new sign-in is copied over.
+- After an error it waits up to 15 minutes before trying again. A fresh start of
+  the app tries straight away.
+- Signing in as someone else empties the phone. The app never lets it get there.
+- An unknown or old code is a 403.
 
 ## The server
 
@@ -461,8 +480,8 @@ rows logged for the same set.
 **Next**
 
 5. **One phone and a server:** sign in and sync. In practice, an automatic
-   backup, useful on its own. "Before a phone connects" says what it has to
-   get right.
+   backup, useful on its own. **Built.** What's left is the real database, then the
+   user's phone, then the others'.
 6. **More phones:** join the garage's group, see who's in it, follow the
    leader's program from your own phone.
 7. **Garage workouts:** join, live sets, shared picks, taking over a tab.
@@ -483,6 +502,11 @@ Each step is usable without the next.
   pretend server (`tests/phones.ts`) follows the rules measured on the real one.
 - **Privacy:** ask the server for another member's private data directly, and
   expect a refusal.
+- **Accounts** (`tests/account.test.ts`): what goes in, what a refusal does,
+  leaving, and restoring. The pretend account writes on rows as the add-on does.
+- **Against the real thing:** the dev build uses the trial database and lets in
+  its made-up people (`@demo.local`) with any code. Allow `http://localhost:5173`
+  on it first with `npx dexie-cloud whitelist`, and take it off again after.
 - **Versions:** an older phone must not drop fields it doesn't know.
 - **On real phones:** airplane mode mid-workout; both logging the same set;
   the first phone switched off; one person finishing early; a workout deleted
@@ -507,6 +531,15 @@ Each step is usable without the next.
 8. **Server:** Dexie Cloud, after the trial. The garage is 3 people, which its
    free plan covers.
 
-**Still open**
+9. **Backup files** once the server has a copy: a reminder about once a month
+   instead of every week. A mistake on the phone reaches the account too, and a
+   file is the way back from that.
 
-1. **Backups:** keep the reminders once the server has a copy?
+**Good to know**
+
+- **The data is in the US,** under each person's email address, and whoever owns
+  the database can read it. The sign-up screen says so.
+- **The free plan has no backups of its own.** `npx dexie-cloud export` makes one.
+- **Each new person starts on a trial** (30 days of use) and needs one of the 3
+  permanent places before it ends. After that the app carries on, but nothing is
+  sent. The app shows the days left and says when it has stopped.

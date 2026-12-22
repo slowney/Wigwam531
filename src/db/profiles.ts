@@ -13,6 +13,7 @@ import {
   db as defaultDb,
   items,
   newId,
+  ownTable,
   type BodyweightRow,
   type ProfileRow,
   type ProgramRow,
@@ -55,7 +56,7 @@ export async function createProfile(input: NewProfile, db: WigwamDb = defaultDb,
       // A copy, so editing this profile's program never touches the preset.
       program = { profileId: id, program: structuredClone(preset), updatedAt: now }
     } else if (input.program.kind === 'template') {
-      const template = await db.templates.get(input.program.templateId)
+      const template = await ownTable(db, 'templates').get(input.program.templateId)
       if (!template) throw new Error('That saved program no longer exists.')
       program = { profileId: id, program: cloneProgram(template, template.name, newId), updatedAt: now }
     } else if (input.program.kind === 'blank') {

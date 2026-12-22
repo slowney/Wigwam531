@@ -51,7 +51,7 @@ export function WorkoutDefaults() {
           </div>
         ))}
         <div className="actions">
-          <ConfirmButton small label="Back to the usual" confirmLabel="Tap again to reset" onConfirm={() => void resetDefaults('restTimes')} />
+          <ConfirmButton small label="Back to the usual" confirmLabel="Tap again to reset" onConfirm={() => void resetDefaults('rest')} />
         </div>
       </section>
 

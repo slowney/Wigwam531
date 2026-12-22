@@ -1,10 +1,10 @@
 import { HOME_GYM } from '../data/gym.ts'
 import type { Equipment, Gym } from '../engine/types.ts'
-import { db as defaultDb, type WigwamDb } from './db.ts'
+import { db as defaultDb, ownTable, type WigwamDb } from './db.ts'
 
 /** A gym's equipment. The row is seeded on launch; the built-in one covers the gap if it's ever missing. */
 export async function loadGym(id: string = HOME_GYM.id, db: WigwamDb = defaultDb): Promise<Gym> {
-  return (await db.gyms.get(id)) ?? HOME_GYM
+  return (await ownTable(db, 'gyms').get(id)) ?? HOME_GYM
 }
 
 const weights = (list: ReadonlyArray<number>) =>
@@ -20,7 +20,7 @@ export async function updateGym(change: (gym: Gym) => Partial<Gym>, db: WigwamDb
     const next = { ...gym, ...change(gym), id: gym.id, edited: true }
     if (!(next.bars.barbell > 0)) throw new Error('The bar has to weigh something.')
     if (!(next.cableStep > 0)) throw new Error('The cable stack needs a step.')
-    await db.gyms.put({
+    await ownTable(db, 'gyms').put({
       ...next,
       plates: next.plates.filter((p) => p.weight > 0 && p.pairs > 0).sort((a, b) => b.weight - a.weight),
       dumbbells: weights(next.dumbbells),
@@ -44,6 +44,7 @@ export function setEquipment(item: Equipment, have: boolean, db: WigwamDb = defa
   )
 }
 
+/** Only the equipment: rest times and warm-ups have a reset of their own. */
 export async function resetGym(db: WigwamDb = defaultDb): Promise<void> {
-  await db.gyms.put({ ...structuredClone(HOME_GYM), edited: true })
+  await updateGym(() => structuredClone(HOME_GYM), db)
 }

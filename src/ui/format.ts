@@ -32,6 +32,15 @@ export function formatDate(ms: number, now = Date.now()): string {
   })
 }
 
+/** "just now", "5 min ago", "3 h ago", then the date. */
+export function agoText(ms: number, now: number): string {
+  const minutes = Math.floor((now - ms) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`
+  return `on ${formatDate(ms, now)}`
+}
+
 /** "8–12", or just "5" when there's no range. */
 export function repRange(reps: readonly [number, number]): string {
   return reps[0] === reps[1] ? `${reps[0]}` : `${reps[0]}–${reps[1]}`

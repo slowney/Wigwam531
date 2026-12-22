@@ -1,10 +1,10 @@
 import { setCustomExercises } from '../data/exercises.ts'
 import type { Program } from '../engine/program.ts'
 import type { Equipment, Exercise, LoadType, Muscle, Pattern, Rating, Stars, Tag } from '../engine/types.ts'
-import { db as defaultDb, newId, type CustomExerciseRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, newId, ownTable, type CustomExerciseRow, type WigwamDb } from './db.ts'
 
 export async function loadCustomExercises(db: WigwamDb = defaultDb): Promise<CustomExerciseRow[]> {
-  return db.exercises.toArray()
+  return ownTable(db, 'exercises').toArray()
 }
 
 /** Refreshes the lookup's copy of the custom exercises. Called on launch and on every change. */
@@ -77,7 +77,7 @@ export function customExercise(input: NewExercise, id = `custom-${slug(input.nam
 
 export async function addCustomExercise(input: NewExercise, db: WigwamDb = defaultDb, now = Date.now()): Promise<Exercise> {
   const exercise = customExercise(input)
-  await db.exercises.add({ ...exercise, createdAt: now })
+  await ownTable(db, 'exercises').add({ ...exercise, createdAt: now })
   await syncCustomExercises(db)
   return exercise
 }
@@ -108,10 +108,10 @@ export function toNewExercise(exercise: Exercise): NewExercise {
 
 /** Edits change everything but the id, which logged sets point at. */
 export async function updateCustomExercise(id: string, input: NewExercise, db: WigwamDb = defaultDb): Promise<Exercise> {
-  const existing = await db.exercises.get(id)
+  const existing = await ownTable(db, 'exercises').get(id)
   if (!existing) throw new Error("Built-in exercises can't be changed.")
   const exercise = customExercise(input, id)
-  await db.exercises.put({ ...exercise, createdAt: existing.createdAt })
+  await ownTable(db, 'exercises').put({ ...exercise, createdAt: existing.createdAt })
   await syncCustomExercises(db)
   return exercise
 }
@@ -138,8 +138,8 @@ export async function exerciseUse(id: string, db: WigwamDb = defaultDb): Promise
       programs.push(`${(await db.profiles.get(row.profileId))?.name ?? 'Someone'}'s program`)
     }
   }
-  for (const t of await db.templates.toArray()) if (inDays(t.days, id)) programs.push(t.name)
-  for (const d of await db.savedDays.toArray()) if (d.items.some((i) => i.exerciseId === id)) programs.push(d.name)
+  for (const t of await ownTable(db, 'templates').toArray()) if (inDays(t.days, id)) programs.push(t.name)
+  for (const d of await ownTable(db, 'savedDays').toArray()) if (d.items.some((i) => i.exerciseId === id)) programs.push(d.name)
   let history = false
   for (const profile of await db.profiles.toArray()) {
     const key = [profile.id, id]
@@ -165,7 +165,7 @@ export async function deleteCustomExercise(id: string, db: WigwamDb = defaultDb)
       throw new Error("It's in the workout history, so it stays. Hide it in a profile's exercise ratings instead.")
     }
     if (use.programs.length) throw new Error(`It's in ${use.programs.join(', ')}. Take it out of those first.`)
-    await db.exercises.delete(id)
+    await ownTable(db, 'exercises').delete(id)
     await db.ratings.filter((r) => r.exerciseId === id).delete()
   })
   await syncCustomExercises(db)

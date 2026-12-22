@@ -31,7 +31,7 @@ writing code.
 - The workout screen rework (next set kept in place, plates per side, who's next, one ⋯ menu per exercise, Undo on the set, faster logging), day names on Home, and clearing old double-tap copies in Settings are built and checked in the preview, waiting on real use.
 - One person per phone (the several-profiles screens are gone; "Whose phone is this?", a file to move each partner to their own phone) is built and checked in the preview, waiting on the user's phone and a partner's.
 - The ten approved ideas (`docs/PHASES.md`) are built and checked in the preview, waiting on real use: the workout screen (reps to beat, lighter after a miss, the ghost, short on time), conditioning, and looking back (early deload hint, cycle review, milestones, calendar, spreadsheet). On the phone, the spreadsheet's share sheet still needs a try.
-- The server trial for `docs/SYNC.md` (a throwaway app in its own repo, `wigwam-trial`) passed, on two real iPhones too. The groundwork for syncing (step 4) is built and checked in the preview and against the trial server; nothing is connected yet. Step 5 is next, and needs a yes to `dexie-cloud-addon` first. The trial's database key is in `Documents/wigwam-trial`, outside both repos: never print, copy or commit it.
+- The server trial for `docs/SYNC.md` (a throwaway app in its own repo, `wigwam-trial`) passed, on two real iPhones too. Step 5, automatic backup (`dexie-cloud-addon`, approved), is built and checked in the preview against the trial server. It's hidden in the live app until `SERVER` in `src/db/connection.ts` has the real database's address, which the user creates. Database keys are in `Documents/wigwam-trial` (and later `Documents/wigwam-cloud`), outside the repos: never print, copy or commit them.
 - **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules
@@ -83,7 +83,11 @@ but never one that older backups lack.
 back. Everything one tap saves goes in one transaction. A server refuses a whole
 save over one id that's taken, and the phone then drops it, so an id must never
 be shared by two people. `tests/two-phones.test.ts` checks this with two pretend
-phones. Read "Before a phone connects" in `docs/SYNC.md` before connecting one.
+phones. Read "Before a phone connects" in `docs/SYNC.md` before changing how one does.
+
+**Garages, custom exercises, schemes, saved programs and saved days go through
+`ownTable`** (`src/db/db.ts`), never `db.gyms` and so on. In an account their ids
+start with `#`, and one that doesn't can cost someone a whole save. A test checks.
 
 **Never force an update.** `registerType: 'prompt'` is deliberate. An update
 must not reload the page under someone mid-set.
@@ -141,7 +145,7 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Progression** comes from the 95% 1+ set, never the last AMRAP set. `tmDrivers` lists which lifts move which TMs. A 5/3/1 lift is judged on every + set of its cycle (`cycleResults`): a miss holds the TM until the user raises it, and two missed cycles are a stall.
 - **Weight moved** is always `tonnage(sets, loadOf(...))`: both dumbbells of a pair, and a share of bodyweight (`oneDumbbell` and `bodyShare` on the exercise say which).
 - **Day names in history** come from `EntryRow.label`, saved when a workout finishes, so a program change never renames the past. Older entries are named from their sets (`src/db/history.ts`).
-- **Rest times, warm-ups and equipment** belong to the phone, not the person: `src/db/defaults.ts` and `src/db/gyms.ts`. Pass them in; nothing reads the constants in `src/engine/defaults.ts` directly. `Gym.edited` stops a launch-time correction from undoing the user's own change.
+- **Rest times, warm-ups and equipment** belong to the garage, not the person: all three are on its row (`src/db/defaults.ts`, `src/db/gyms.ts`; older versions kept the first two in settings). Pass them in; nothing reads the constants in `src/engine/defaults.ts` directly. `Gym.edited` stops a launch-time correction from undoing the user's own change.
 - **Weeks.** Days aren't tied to the calendar. A skipped lift keeps its TM.
 - **Day focus.** Accessory suggestions lean toward a day's muscles (`dayFocus` in `src/engine/program.ts`): from the first main lift unless set by hand. It orders, never hides.
 - **Supersets** live on the workout entry as lists of accessory pick ids. `setOrder` / `nextSet` go round by round, and `backToBack` decides when there's no rest. Groups store them by item position.
@@ -154,7 +158,8 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Fatigue signs** (`src/engine/fatigue.ts`) only ever change what Start Week preselects, and it takes two. They need three normal weeks in a row, and leave out 1RM days, which are meant to end in a miss.
 - **Cycle reviews and milestones** are worked out when shown, never stored, so fixing an old set fixes them. `reviewBlocks` decides what a review covers: a whole 5/3/1 cycle, or four normal weeks.
 - **The spreadsheet** is for reading only and never counts as a backup. Text goes through `csvCell`, which stops a note that starts with `=` from running as a formula.
-- **Tables with a `profileId`** must be listed in `PERSONAL` in `src/db/owner.ts`, or a person's file leaves them out. A test checks.
+- **Automatic backup** is a second database, not a change to the first: `db` is the phone's own or the account's, picked at launch (`src/db/connection.ts`). `src/db/account.ts` signs in, fills the account, checks every row and only then switches, always followed by a reload. Nothing may call `db.cloud.logout()` or sign in on `db` itself: the first empties the phone, the second can lose what's waiting. What goes into an account or a person's file is worked out from a backup in `src/db/person.ts`.
+- **Tables with a `profileId`** must be listed in `PERSONAL` in `src/db/person.ts`, or a person's file leaves them out. A test checks.
 - **Plans** are entries with status `planned` and an empty `sessionId` (`planDay` in `src/db/plans.ts`); `startSession` adopts them. Anything reading a person's entries must skip `planned` ones unless it wants plans, and anything that loops over "everyone in this session" must not run for an empty `sessionId`.
 - **Extra days** are entries whose `dayId` starts with `extra:` (`isExtraDay`). No program has them, so nothing may write one into `WeekRow.days`, and labels go through `findDay(program, dayId, entry.extra?.name)`.
 - **Week ids** and the ids of Start Week's TM changes are worked out (`weekId`, `weekTmId` in `src/engine/week.ts`), so the same week started on two phones is one week. Older weeks have random ids.

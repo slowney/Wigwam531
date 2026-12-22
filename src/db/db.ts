@@ -1,15 +1,18 @@
-import Dexie, { type EntityTable, type Table } from 'dexie'
+import Dexie, { type EntityTable, type Table, type UpdateSpec } from 'dexie'
+import dexieCloud from 'dexie-cloud-addon'
 import type { ConditioningPrefs, Effort } from '../engine/conditioning.ts'
 import type { DeloadChoice } from '../engine/deload.ts'
 import type { AccessoryPick, WeekType } from '../engine/plan.ts'
 import type { AccessoryGroup, Program, ProgramOverrides } from '../engine/program.ts'
 import type { ProgressionTable } from '../engine/progression.ts'
+import type { RestTimes, WarmupPlan } from '../engine/defaults.ts'
 import type { Scheme } from '../engine/schemes.ts'
 import type { Lighter } from '../engine/session.ts'
 import type { Trim } from '../engine/time.ts'
 import type { Sex } from '../engine/metrics.ts'
 import type { Exercise, Focus, Gym, Muscle, Restriction, Stars } from '../engine/types.ts'
 import type { DayStatus } from '../engine/week.ts'
+import { ACCOUNT_DB, PHONE_DB, SERVER, usesAccount } from './connection.ts'
 
 // The only module that touches IndexedDB. The engine never imports this;
 // screens read through it and hand plain objects to the engine.
@@ -79,6 +82,16 @@ export interface RatingRow {
   exerciseId: string
   stars?: Stars
   hidden: boolean
+}
+
+/**
+ * The garage, and how long to rest and how to warm up in it. Those two are here
+ * and not in settings so that an account has them: settings stay on the phone.
+ * Backups from before they moved have them in settings (see defaults.ts).
+ */
+export interface GymRow extends Gym {
+  rest?: RestTimes
+  warmups?: WarmupPlan
 }
 
 /** Exercises added in the app. Built-ins ship in code, so fixes to them reach everyone. */
@@ -251,7 +264,7 @@ export type WigwamDb = Dexie & {
   programs: EntityTable<ProgramRow, 'profileId'>
   trainingMaxes: EntityTable<TrainingMaxRow, 'id'>
   bodyweights: EntityTable<BodyweightRow, 'id'>
-  gyms: EntityTable<Gym, 'id'>
+  gyms: EntityTable<GymRow, 'id'>
   exercises: EntityTable<CustomExerciseRow, 'id'>
   ratings: Table<RatingRow, [string, string]>
   weeks: EntityTable<WeekRow, 'id'>
@@ -263,6 +276,8 @@ export type WigwamDb = Dexie & {
   templates: EntityTable<TemplateRow, 'id'>
   savedDays: EntityTable<SavedDayRow, 'id'>
   conditioning: EntityTable<ConditioningRow, 'id'>
+  /** Whether it's kept in an account too. If it is, whatever it saves goes to the server. */
+  synced: boolean
 }
 
 /** The latest db.version() below. Backups carry it so old ones can be upgraded. */
@@ -295,8 +310,10 @@ export const TABLES = [
 
 export const appTables = (db: WigwamDb): Table[] => TABLES.map((name) => db.table(name))
 
-export function openDb(name = 'wigwam531'): WigwamDb {
-  const db = new Dexie(name) as WigwamDb
+/** `account` is for the one that's kept on a server too. */
+export function openDb(name = PHONE_DB, account?: { addons: Array<(db: Dexie) => void> }): WigwamDb {
+  const db = new Dexie(name, account ? { addons: account.addons } : {}) as WigwamDb
+  db.synced = account !== undefined
   // Versions only ever add tables or indexes. Never edit a version that has
   // shipped; add a new one below it.
   db.version(1).stores({ settings: 'key' })
@@ -325,11 +342,75 @@ export function openDb(name = 'wigwam531'): WigwamDb {
   return db
 }
 
-export const db = openDb()
+/** The one that's kept in the person's account too. The add-on sends what's saved and brings back the rest. */
+export function openAccountDb(name = ACCOUNT_DB): WigwamDb {
+  const db = openDb(name, { addons: [dexieCloud] })
+  db.cloud.configure({
+    databaseUrl: SERVER,
+    requireAuth: false,
+    nameSuffix: false,
+    // Settings say what this phone is showing, and whose it is.
+    unsyncedTables: ['settings'],
+    // For seeing another phone's sets live. There's nobody to watch yet, and it costs battery.
+    disableWebSocket: true,
+    socialAuth: false,
+    customLoginGui: true,
+  })
+  // The app asks for the email and code itself (account.ts). The add-on waits
+  // for an answer to anything it asks, so it always gets one.
+  db.cloud.userInteraction.subscribe((question) => {
+    if (question) queueMicrotask(() => (question.type === 'message-alert' ? question.onSubmit({}) : question.onCancel()))
+  })
+  return db
+}
+
+export const db = usesAccount() ? openAccountDb() : openDb()
 
 /** String ids, so rows stay unique if two phones' data ever meet. */
 export function newId(): string {
   return crypto.randomUUID()
+}
+
+/**
+ * Tables with ids that somebody else's phone has too: every garage is `home`,
+ * and exercises, schemes, saved programs and saved days travel in a file
+ * from one phone to another. An id on the server belongs to one person, and
+ * the server refuses a whole save over one that's taken. Those starting with #
+ * are the exception: everyone has their own. So these rows get one there.
+ */
+const OWN_IDS = ['gyms', 'exercises', 'schemes', 'templates', 'savedDays'] as const
+interface OwnRows {
+  gyms: GymRow
+  exercises: CustomExerciseRow
+  schemes: CustomSchemeRow
+  templates: TemplateRow
+  savedDays: SavedDayRow
+}
+
+export const hasOwnIds = (table: string): boolean => (OWN_IDS as readonly string[]).includes(table)
+export const ownId = (id: string): string => (id.startsWith('#') ? id : `#${id}`)
+export const plainId = (id: string): string => id.replace(/^#/, '')
+const plain = <T extends { id: string }>(row: T): T => ({ ...row, id: plainId(row.id) })
+
+/**
+ * One of those tables, by the ids the rest of the app knows. They're never read
+ * or written any other way, or an id without its # could reach the server.
+ */
+export function ownTable<Name extends keyof OwnRows>(db: WigwamDb, name: Name) {
+  type Row = OwnRows[Name]
+  const table = db.table(name) as Table<Row, string>
+  const stored = (id: string) => (db.synced ? ownId(id) : id)
+  return {
+    toArray: async (): Promise<Row[]> => (await table.toArray()).map(plain),
+    get: async (id: string): Promise<Row | undefined> => {
+      const row = await table.get(stored(id))
+      return row && plain(row)
+    },
+    add: (row: Row) => table.add({ ...row, id: stored(row.id) }),
+    put: (row: Row) => table.put({ ...row, id: stored(row.id) }),
+    update: (id: string, changes: UpdateSpec<Row>) => table.update(stored(id), changes),
+    delete: (id: string) => table.delete(stored(id)),
+  }
 }
 
 /**

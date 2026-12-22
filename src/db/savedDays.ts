@@ -1,11 +1,11 @@
 import type { AccessoryGroup } from '../engine/program.ts'
-import { db as defaultDb, newId, type SavedDayRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, newId, ownTable, type SavedDayRow, type WigwamDb } from './db.ts'
 
 // Exercise selections saved from extra days, shared by everyone on the
 // phone: only exercises, sets and reps, since weights are worked out per person.
 
 export async function loadSavedDays(db: WigwamDb = defaultDb): Promise<SavedDayRow[]> {
-  return (await db.savedDays.toArray()).sort((a, b) => a.name.localeCompare(b.name))
+  return (await ownTable(db, 'savedDays').toArray()).sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /**
@@ -23,9 +23,9 @@ export async function saveDay(
   if (!name) throw new Error('Give it a name.')
   if (day.items.length === 0) throw new Error('Add an exercise first.')
   return db.transaction('rw', [db.savedDays, db.entries], async () => {
-    const same = (await db.savedDays.toArray()).find((d) => d.name.toLowerCase() === name.toLowerCase())
+    const same = (await ownTable(db, 'savedDays').toArray()).find((d) => d.name.toLowerCase() === name.toLowerCase())
     const id = same?.id ?? newId()
-    await db.savedDays.put({ ...day, id, name, createdAt: same?.createdAt ?? now })
+    await ownTable(db, 'savedDays').put({ ...day, id, name, createdAt: same?.createdAt ?? now })
     await db.entries.update(entryId, { extra: { name, savedId: id } })
     return id
   })
@@ -33,5 +33,5 @@ export async function saveDay(
 
 /** Workouts done from it keep everything they logged, and their name. */
 export async function deleteSavedDay(id: string, db: WigwamDb = defaultDb): Promise<void> {
-  await db.savedDays.delete(id)
+  await ownTable(db, 'savedDays').delete(id)
 }

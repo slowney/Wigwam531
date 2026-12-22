@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
+import { keepSending, rejoinAccount } from './db/account.ts'
 import { requestPersistence } from './db/db.ts'
 import { ensureSeeded } from './db/seed.ts'
 import { App } from './ui/App.tsx'
@@ -8,7 +9,10 @@ import { AppGuard } from './ui/CrashScreen.tsx'
 import './ui/styles.css'
 
 void requestPersistence()
-ensureSeeded().catch((e: unknown) => console.error('Seeding failed', e))
+rejoinAccount()
+  .then((moved) => (moved ? location.reload() : ensureSeeded()))
+  .catch((e: unknown) => console.error('Seeding failed', e))
+keepSending()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

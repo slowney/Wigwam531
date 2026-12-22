@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useTapGuard } from '../hooks.ts'
 
@@ -32,6 +32,8 @@ export function TextInput(props: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  /** For what the keyboard should offer: an email address, a code. */
+  input?: InputHTMLAttributes<HTMLInputElement>
 }) {
   const id = useId()
   return (
@@ -40,11 +42,12 @@ export function TextInput(props: {
         {props.label}
       </label>
       <input
+        autoComplete="off"
+        {...props.input}
         id={id}
         className="input"
         value={props.value}
         placeholder={props.placeholder}
-        autoComplete="off"
         onChange={(e) => props.onChange(e.target.value)}
       />
     </div>

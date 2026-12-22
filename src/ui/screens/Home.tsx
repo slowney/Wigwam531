@@ -7,6 +7,7 @@ import { startSession } from '../../db/sessions.ts'
 import { skipDay, weekState, type WeekOverview } from '../../db/weeks.ts'
 import { dayLabel, type ProgramDay } from '../../engine/program.ts'
 import { statusOf } from '../../engine/week.ts'
+import { AccountReminder } from '../AccountSection.tsx'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { ConditioningCard } from '../components/Conditioning.tsx'
 import { MenuItem } from '../components/forms.tsx'
@@ -68,6 +69,7 @@ export function Home() {
         </Link>
       )}
 
+      <AccountReminder />
       <BackupReminder />
 
       {!active && next && <Today profileId={me.id} day={next} plans={data.plans} />}

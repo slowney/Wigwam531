@@ -5,6 +5,7 @@ import { loadDefaults } from '../../db/defaults.ts'
 import { loadGym } from '../../db/gyms.ts'
 import type { Equipment } from '../../engine/types.ts'
 import { maxLoad } from '../../engine/weights.ts'
+import { AccountSection } from '../AccountSection.tsx'
 import { BackupSection } from '../BackupSection.tsx'
 import { OthersSection } from '../OthersSection.tsx'
 import { RepeatsSection } from '../RepeatsSection.tsx'
@@ -100,6 +101,7 @@ export function Settings() {
   return (
     <>
       <h1>Settings</h1>
+      <AccountSection />
       <BackupSection />
       <OthersSection />
       <RepeatsSection />

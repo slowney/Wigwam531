@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { canConnect } from '../../db/account.ts'
 import { claimPhone, type Owner } from '../../db/owner.ts'
 import { BackupSection, RestoreSection } from '../BackupSection.tsx'
 import { DemoButton } from '../components/DemoButton.tsx'
@@ -23,6 +24,15 @@ export function Welcome() {
           Get started
         </Link>
       </section>
+      {canConnect && (
+        <section className="card">
+          <h2>Used it on another phone?</h2>
+          <p className="muted small">If automatic backup was on, sign in and your training comes across.</p>
+          <Link to="/settings/account" className="btn btn-quiet">
+            Sign in
+          </Link>
+        </section>
+      )}
       <RestoreSection />
       {import.meta.env.DEV && <DemoButton />}
     </>
