@@ -31,6 +31,7 @@ writing code.
 - The workout screen rework (next set kept in place, plates per side, who's next, one ⋯ menu per exercise, Undo on the set, faster logging), day names on Home, and clearing old double-tap copies in Settings are built and checked in the preview, waiting on real use.
 - One person per phone (the several-profiles screens are gone; "Whose phone is this?", a file to move each partner to their own phone) is built and checked in the preview, waiting on the user's phone and a partner's.
 - The ten approved ideas (`docs/PHASES.md`) are built and checked in the preview, waiting on real use: the workout screen (reps to beat, lighter after a miss, the ghost, short on time), conditioning, and looking back (early deload hint, cycle review, milestones, calendar, spreadsheet). On the phone, the spreadsheet's share sheet still needs a try.
+- The server trial for `docs/SYNC.md` (a throwaway app in its own repo, `wigwam-trial`) passed with pretend people and is waiting on two real iPhones. Its database key is in `Documents/wigwam-trial`, outside both repos: never print, copy or commit it.
 - **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules

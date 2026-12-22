@@ -1,6 +1,7 @@
 # Several phones: sync, shared workouts and friendly competition
 
-**Status:** a plan only. Nothing here is built or scheduled. The main
+**Status:** the server trial is under way (see "Trial results"). Nothing here is
+in the app yet. The main
 choices were settled in December 2026 and are listed under "Decisions".
 **The focus for now is the garage;** tracking groups come later.
 
@@ -320,6 +321,48 @@ now a core need, so the trial has to cover it. A passes only if:
 3. the same set logged on both phones ends up as one, with neither lost;
 4. private things can't be read by other members, even outside the app;
 5. all the data can be taken out again.
+
+### Trial results (December 2026)
+
+The trial is a throwaway app on Dexie Cloud with made-up data
+([code](https://github.com/slowney/wigwam-trial)). All five pass marks hold
+with pretend people on one computer. **Two real iPhones are still to do.**
+
+| Pass mark | Result |
+|---|---|
+| 1. A set shows within 2 seconds | About 0.15 s, slowest 0.34 s |
+| 2. A workout with no signal arrives complete | 41 of 41, 0.6 s after the signal came back, with the app closed and reopened in between |
+| 3. The same set on both phones | One shows on both phones, the other is kept |
+| 4. Private things can't be read | Refused inside the app and by asking the server directly. Nor can anyone change another's sets or join uninvited |
+| 5. The data can be taken out | Every set |
+
+Two years of one person's sets (14,000) went up in 7 s and reached a new
+phone in 2 s.
+
+**What the app has to do itself:**
+
+- **Stay live through a long rest.** The add-on drops its live connection after
+  about 3 minutes without a touch, and is slow to go live again after no
+  signal. `src/live.ts` in the trial fixes both.
+- **Log sets as rows that are only ever added,** and pick which one shows when
+  reading. Two rows with the same id don't both survive.
+- **Know who wins with worked-out ids.** If two phones make the same week, the
+  first to reach the server wins and the other quietly takes its version,
+  whichever was pressed first. Changes to different fields are both kept.
+- **Sync sparingly.** The free plan allows 50 syncs per person every 5 minutes,
+  and the add-on slows down from halfway. A logged set is one sync, so
+  everything a tap writes should be saved in one go.
+- **Hide your own row from invitations.** The server lists it with the real ones.
+
+Every table in the app already has the kind of ids this needs.
+
+**Price:** free for 3 people, which is the garage today. Past that it's about €3
+a month for up to 25, though the pricing page isn't consistent. New people start
+as "evaluation" users for 30 active days, and then need one of the 3 seats.
+
+**If the phones fail it,** the fallback is now C (Cloudflare: free, $5 a month at
+worst) and not B. Supabase's free plan pauses after a week unused, and its paid
+one is $25 a month.
 
 ## Accounts and the group
 
