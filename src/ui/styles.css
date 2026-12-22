@@ -763,6 +763,31 @@ h2 {
   margin: 10px 0;
 }
 
+/* Conditioning: one line a session. A done one opens to put it right. */
+.cond-line {
+  justify-content: center;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.cond-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--s2) 0;
+}
+
+.cond-choices {
+  margin: var(--s3) 0;
+}
+
 /* Session */
 
 /* Who's lifting and their rest stay put while the sets scroll under them.

@@ -1,6 +1,7 @@
 import { isExtraDay } from '../engine/extra.ts'
 import type { Program } from '../engine/program.ts'
 import type { Gym } from '../engine/types.ts'
+import { loadConditioning, type Conditioning } from './conditioning.ts'
 import { db as defaultDb, type EntryRow, type ProfileRow, type SavedDayRow, type SessionRow, type SetRow, type WeekRow, type WigwamDb } from './db.ts'
 import { loadDefaults } from './defaults.ts'
 import { loadGym } from './gyms.ts'
@@ -14,14 +15,14 @@ import type { WarmupPlan } from '../engine/defaults.ts'
 // What the screens around a workout show: Home, Start workout, the week page
 // and Start Week.
 
-export interface HomeData {
+export interface WeekAhead {
   overview: WeekOverview
   /** Days planned ahead this week, by day. */
   plans: Record<string, EntryRow>
   active?: SessionRow
 }
 
-export async function loadHome(profileId: string, db: WigwamDb = defaultDb): Promise<HomeData> {
+async function loadAhead(profileId: string, db: WigwamDb): Promise<WeekAhead> {
   const overview = await loadWeekOverview(profileId, db)
   return {
     overview,
@@ -30,12 +31,20 @@ export async function loadHome(profileId: string, db: WigwamDb = defaultDb): Pro
   }
 }
 
-export interface StartData extends HomeData {
+export interface HomeData extends WeekAhead {
+  conditioning?: Conditioning
+}
+
+export async function loadHome(profileId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<HomeData> {
+  return { ...(await loadAhead(profileId, db)), conditioning: await loadConditioning(profileId, db, now) }
+}
+
+export interface StartData extends WeekAhead {
   saved: SavedDayRow[]
 }
 
 export async function loadStart(profileId: string, db: WigwamDb = defaultDb): Promise<StartData> {
-  return { ...(await loadHome(profileId, db)), saved: await loadSavedDays(db) }
+  return { ...(await loadAhead(profileId, db)), saved: await loadSavedDays(db) }
 }
 
 export interface WeekPage {
@@ -55,6 +64,7 @@ export interface WeekPage {
   warmups: WarmupPlan
   canChangeDeload: boolean
   inWorkout: boolean
+  conditioning?: Conditioning
 }
 
 export async function loadWeekPage(profileId: string, db: WigwamDb = defaultDb): Promise<WeekPage | undefined> {
@@ -84,6 +94,7 @@ export async function loadWeekPage(profileId: string, db: WigwamDb = defaultDb):
     warmups: (await loadDefaults(db)).warmups,
     canChangeDeload: week ? await canChangeDeload(week, db) : false,
     inWorkout: (await activeSession(db))?.participants.includes(profileId) ?? false,
+    conditioning: await loadConditioning(profileId, db),
   }
 }
 
@@ -93,6 +104,7 @@ export interface WeekToStart {
   /** The program as written: next week's days, whatever this week folded them into. */
   program?: Program
   weeks: WeekRow[]
+  conditioning?: Conditioning
 }
 
 /** What Start Week looks over: the week that's ending, and the TMs it suggests. */
@@ -104,5 +116,6 @@ export async function loadWeekToStart(profileId: string, db: WigwamDb = defaultD
     review,
     program: await loadProgram(profileId, db),
     weeks: await loadWeeks(profileId, db),
+    conditioning: await loadConditioning(profileId, db),
   }
 }

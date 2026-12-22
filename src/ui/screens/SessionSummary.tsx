@@ -15,6 +15,7 @@ import { TM_TEST_BORDERLINE_REPS, TM_TEST_PASS_REPS } from '../../engine/schemes
 import { prChecks, prKind, type PrKind } from '../../engine/session.ts'
 import type { Rating, Stars } from '../../engine/types.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
+import { ConditioningNudge } from '../components/Conditioning.tsx'
 import { ConfirmButton } from '../components/forms.tsx'
 import { StarPicker } from '../components/RatingSheet.tsx'
 import { formatDate } from '../format.ts'
@@ -235,6 +236,10 @@ export function SessionSummary() {
           </section>
         )
       })}
+
+      {data.people.length === 1 && session.status === 'done' && (
+        <ConditioningNudge entry={data.people[0]!.entry} session={session} />
+      )}
 
       <Link to="/" className="btn btn-big">
         Done

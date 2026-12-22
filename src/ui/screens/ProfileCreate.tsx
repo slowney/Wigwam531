@@ -7,9 +7,11 @@ import type { TemplateRow } from '../../db/db.ts'
 import { setUpPhone } from '../../db/owner.ts'
 import type { ProgramChoice } from '../../db/profiles.ts'
 import { loadTemplates } from '../../db/programs.ts'
+import { DEFAULT_CONDITIONING } from '../../engine/conditioning.ts'
 import { requiredTms } from '../../engine/program.ts'
 import { MAX_DAYS } from '../../engine/programEdit.ts'
 import { tmFromOneRepMax } from '../../engine/weights.ts'
+import { KindChips } from '../components/Conditioning.tsx'
 import {
   BackLink,
   ChoiceList,
@@ -56,6 +58,7 @@ function CreateForm(props: { templates: TemplateRow[]; onCreated: (blank: boolea
   const [mode, setMode] = useState<'tm' | 'oneRepMax'>('oneRepMax')
   const [inputs, setInputs] = useState<Record<string, string>>({})
   const [ratingPreset, setRatingPreset] = useState<RatingPresetId>('blank')
+  const [conditioning, setConditioning] = useState(DEFAULT_CONDITIONING.kinds)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
 
@@ -78,7 +81,7 @@ function CreateForm(props: { templates: TemplateRow[]; onCreated: (blank: boolea
         const tm = tmFor(id)
         if (tm !== undefined) tms[id] = tm
       }
-      await setUpPhone({ name, color, program, tms, ratingPreset })
+      await setUpPhone({ name, color, program, tms, ratingPreset, conditioning })
       props.onCreated(program.kind === 'blank')
     } catch (e) {
       setError((e as Error).message)
@@ -153,6 +156,15 @@ function CreateForm(props: { templates: TemplateRow[]; onCreated: (blank: boolea
           </p>
         </section>
       )}
+
+      <section className="card">
+        <h2>Conditioning</h2>
+        <KindChips value={conditioning} onChange={setConditioning} />
+        <p className="muted small">
+          What you'd do for cardio. Each week plans {DEFAULT_CONDITIONING.easy} easy sessions and {DEFAULT_CONDITIONING.hard} hard
+          one around your lifting, all optional. Pick none to leave it out. Profile can change it later.
+        </p>
+      </section>
 
       <section className="card">
         <h2>Exercise ratings</h2>

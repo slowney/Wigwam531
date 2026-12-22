@@ -1,6 +1,7 @@
 // Six months of made-up training for a "Demo" profile, which takes over the
 // phone, to check the screens against in the dev preview. Only the dev build imports
 // this; it never ships. The numbers are invented, nobody's real lifts.
+import { ACTIVITIES } from '../data/conditioning.ts'
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { planWeek } from '../engine/plan.ts'
@@ -50,6 +51,8 @@ const ACCESSORIES: Record<string, { exerciseId: string; start: number; reps: [nu
 export async function loadDemo(db: WigwamDb = defaultDb, now = Date.now()): Promise<string> {
   const earlier = (await db.profiles.toArray()).filter((p) => p.name.startsWith('Demo')).length
   const rand = random(531 + earlier)
+  // Its own source, so the lifting comes out the same with or without it.
+  const cardio = random(1000 + earlier)
   const start = now - WEEKS * 7 * DAY
   const scale = (lb: number) => Math.round((lb * (1 - 0.15 * Math.min(earlier, 4))) / 5) * 5
   const tms: Record<string, number> = {
@@ -71,7 +74,7 @@ export async function loadDemo(db: WigwamDb = defaultDb, now = Date.now()): Prom
   )
   const program = (await loadProgram(profileId, db))!
 
-  await db.transaction('rw', [db.profiles, db.weeks, db.sessions, db.entries, db.sets, db.trainingMaxes, db.bodyweights], async () => {
+  await db.transaction('rw', [db.profiles, db.weeks, db.sessions, db.entries, db.sets, db.trainingMaxes, db.bodyweights, db.conditioning], async () => {
     await db.profiles.update(profileId, { sex: 'male', advanced: true })
     let row = 135
     for (let w = 0; w < WEEKS; w++) {
@@ -184,6 +187,22 @@ export async function loadDemo(db: WigwamDb = defaultDb, now = Date.now()): Prom
           }
         }
         await db.sets.bulkAdd(sets)
+      }
+
+      // Two easy and a hard session most weeks: after days 1 and 3, and after squats.
+      for (const [i, effort] of (['easy', 'hard', 'easy'] as const).entries()) {
+        if (cardio() < 0.25) continue
+        const list = ACTIVITIES.filter((a) => a.effort === effort)
+        const activity = list[Math.floor(cardio() * list.length)]!
+        await db.conditioning.add({
+          id: newId(),
+          profileId,
+          weekId,
+          activity: activity.id,
+          effort,
+          minutes: activity.minutes,
+          at: weekStart + i * 1.6 * DAY + (effort === 'hard' ? 20 : 40) * 60 * 60 * 1000,
+        })
       }
 
       if (w % 2 === 1) row += 5

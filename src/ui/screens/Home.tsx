@@ -8,10 +8,11 @@ import { skipDay, weekState, type WeekOverview } from '../../db/weeks.ts'
 import { dayLabel, type ProgramDay } from '../../engine/program.ts'
 import { statusOf } from '../../engine/week.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
+import { ConditioningCard } from '../components/Conditioning.tsx'
 import { MenuItem } from '../components/forms.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { plannedLine } from '../format.ts'
-import { useLive } from '../hooks.ts'
+import { useLive, useNow } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { Mark } from '../Mark.tsx'
 import { useMe } from '../me.ts'
@@ -39,7 +40,9 @@ function WeekDots({ overview, color }: { overview: WeekOverview; color: string }
 
 export function Home() {
   const me = useMe()
-  const data = useLive(() => loadHome(me.id), [me.id])
+  // What's next depends on the time too, and the app can sit open overnight.
+  const hour = Math.floor(useNow(60_000) / 3_600_000)
+  const data = useLive(() => loadHome(me.id), [me.id, hour])
   if (!data) return null
   const { overview, active } = data
   const next = overview.complete ? undefined : overview.pending[0]
@@ -80,6 +83,8 @@ export function Home() {
           </Link>
         </section>
       )}
+
+      {data.conditioning && <ConditioningCard profileId={me.id} data={data.conditioning} />}
 
       <ul className="list card">
         <li>

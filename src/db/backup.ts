@@ -3,6 +3,7 @@ import {
   getSetting,
   SCHEMA_VERSION,
   type BodyweightRow,
+  type ConditioningRow,
   type CustomExerciseRow,
   type EntryRow,
   type ProfileRow,
@@ -70,7 +71,7 @@ export function parseBackup(text: string): BackupFile {
 
 /** Older backups are brought up to date here, one schema version at a time. */
 function upgradeBackup(file: BackupFile): BackupFile {
-  // Versions 2 to 6 only added tables, so older files restore as they are
+  // Versions 2 to 7 only added tables, so older files restore as they are
   // and the new tables start empty.
   return { ...file, schemaVersion: SCHEMA_VERSION }
 }
@@ -166,6 +167,14 @@ const SHAPES: Record<string, Shape> = {
   schemes: { one: 'scheme', many: 'schemes', fields: { id: text, name: anyText, kind: text } },
   templates: shape<TemplateRow>('saved program', 'saved programs', { id: text, days: programDays }),
   savedDays: shape<SavedDayRow>('saved day', 'saved days', { id: text, items: list }),
+  conditioning: shape<ConditioningRow>('conditioning session', 'conditioning sessions', {
+    id: text,
+    profileId: text,
+    weekId: text,
+    activity: text,
+    minutes: number,
+    at: number,
+  }),
 }
 
 /**

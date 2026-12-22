@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
+import type { Conditioning } from '../../db/conditioning.ts'
 import type { TmChangeReason } from '../../db/db.ts'
 import { loadWeekToStart, type WeekToStart } from '../../db/overview.ts'
 import { expectedWave, startWeeks } from '../../db/weeks.ts'
@@ -18,9 +19,10 @@ import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
 
 /** The week that's ending, in a few lines: PRs, weight moved, muscles on target and e1RMs. */
-function Recap({ n, recap }: { n: number; recap: WeekRecap }) {
+function Recap({ n, recap, conditioning }: { n: number; recap: WeekRecap; conditioning?: Conditioning }) {
   if (recap.tonnage === 0) return null
   const vs = recap.lastWeek ? (recap.tonnage - recap.lastWeek) / recap.lastWeek : undefined
+  const cardio = [...(conditioning?.slots.flatMap((s) => (s.done ? [s.done] : [])) ?? []), ...(conditioning?.extra ?? [])]
   return (
     <div className="recap">
       <Tiles>
@@ -41,6 +43,11 @@ function Recap({ n, recap }: { n: number; recap: WeekRecap }) {
               return `${shortName(l.exerciseId)} e1RM ${Math.round(l.e1rm)}${l.before !== undefined ? ` (${signed(l.e1rm - l.before)})` : ''}`
             })
             .join(' · ')}
+        </p>
+      )}
+      {cardio.length > 0 && (
+        <p className="no-margin small muted">
+          Conditioning: {cardio.length} {cardio.length === 1 ? 'session' : 'sessions'}, {cardio.reduce((sum, c) => sum + c.minutes, 0)} min
         </p>
       )}
     </div>
@@ -169,7 +176,7 @@ function Review({ profileId, item }: { profileId: string; item: WeekToStart }) {
       {review.recap.tonnage > 0 && (
         <section className="card">
           <h2>Week {n}</h2>
-          <Recap n={n} recap={review.recap} />
+          <Recap n={n} recap={review.recap} conditioning={item.conditioning} />
         </section>
       )}
 

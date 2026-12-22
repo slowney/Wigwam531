@@ -2,6 +2,7 @@ import { liveQuery } from 'dexie'
 import { describe, expect, it, vi } from 'vitest'
 import { exportBackup, loadBackupState } from '../src/db/backup.ts'
 import { live, setSetting, type WigwamDb } from '../src/db/db.ts'
+import { loadConditioning, saveConditioning } from '../src/db/conditioning.ts'
 import { loadDefaults, saveRestTimes } from '../src/db/defaults.ts'
 import { loadGoals } from '../src/db/goals.ts'
 import { loadPastWorkout, loadPastWorkouts } from '../src/db/history.ts'
@@ -30,10 +31,15 @@ describe('what the screens load', () => {
   const relabelled: Change = async (db, { past }) => db.entries.where('sessionId').equals(past).modify({ label: 'Leg day' })
   const switched: Change = (db, { lead }) => db.programs.update(lead, { updatedAt: 99 })
 
+  const walked: Change = (db, { lead }) => saveConditioning(lead, { id: 'c', activity: 'walk', effort: 'easy', minutes: 30, at: 5_000 }, db)
+
   const cases: Array<[string, (db: WigwamDb, ids: { lead: string; past: string }) => unknown, Change]> = [
     ['the workout, by a set', (db) => loadWorkout(undefined, db), aSet],
     ['the workout, by a setting', (db) => loadWorkout(undefined, db), (db) => saveRestTimes({ heavy: 200 }, db)],
     ['Home', (db, { lead }) => loadHome(lead, db), skipped],
+    ['conditioning', (db, { lead }) => loadConditioning(lead, db), walked],
+    ['conditioning, by a finished day', (db, { lead }) => loadConditioning(lead, db), skipped],
+    ['Home, by conditioning', (db, { lead }) => loadHome(lead, db), walked],
     ['Start workout', (db, { lead }) => loadStart(lead, db), skipped],
     ['the week page', (db, { lead }) => loadWeekPage(lead, db), skipped],
     ['the week page, by a set', (db, { lead }) => loadWeekPage(lead, db), aSet],

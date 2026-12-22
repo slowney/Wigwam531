@@ -206,6 +206,15 @@ Picked at Start Week instead of a normal week.
 - **Saved days** (`savedDays`) keep an extra day's exercises, sets × reps and supersets under a name. Saving under the same name replaces it. Weights are never saved: they come from your own last sets.
 - A big lift added here runs as sets × reps from the last time it was done that way, ignoring percentage work. In a 5/3/1 deload week everything gets the usual lighter weight and two sets.
 
+### Conditioning
+
+- **The plan:** 2 easy and 1 hard session in a normal week to start with, changeable on Profile (up to 5 and 3). It's worked out from the week's days each time, like the sets: only what was done is stored (`conditioning`).
+- **Where they go:** hard ones straight after squats or deadlifts, best with an upper day next, so the legs get one hard day and then a rest. Easy ones between lifting days, upper days first. Deload and TM-test weeks are easy only.
+- **What to do:** walking, running, machines or garage circuits, picked at setup. Every kind has easy and hard options. Suggestions take turns, longest ago first, and leave out what a restriction or the garage's equipment rules out.
+- **When, in words:** Home says what's next and when it fits: "straight after lifting" once squats are done that day, or "at least a day before Day 4: Deadlift" if it's left later. The summary after a squat or deadlift day offers the hard one there and then.
+- **What counts for what:** easy counts toward easy and hard toward hard, for the session whose lifting day it followed. Anything past the plan is listed as on top.
+- **Optional, always:** missing one never holds up the week or a TM. Pick no kinds and it's gone.
+
 ### Restarting a week and lining up
 
 - **Restart this week** (week page) undoes Start Week. The week is set aside (`restartedAt`), the TM changes Start Week made are deleted, and the week before is current again so Start Week can run again. Week 1 just starts over. Workouts logged in a restarted week stay in history (charts, PRs, the workout list) but don't count for that week's volume, recap, TM changes, cycle place or build-up.
@@ -404,8 +413,8 @@ failed set (no reps) doesn't count toward the working weight.
 
 ## Screens
 
-- **Set up** (a new phone): a name, a program and your 1RMs, or restore a backup.
-- **Home:** today's day with one tap to start it, or Start Week when the week is done. Then the week so far, and a backup reminder when one's due.
+- **Set up** (a new phone): a name, a program, your 1RMs and the conditioning you'd do, or restore a backup.
+- **Home:** today's day with one tap to start it, or Start Week when the week is done. Then the next conditioning session, the week so far, and a backup reminder when one's due.
 - **Start workout** ("Do a different day"): any other day of the week, a planned or saved extra day, or an empty one.
 - **Session:**
   - **Header:** the day, how far through it you are, and the rest countdown. A workout with several people in it (see Group training) has a tab each instead, and "Rotate" moves to the next lifter after each logged set.
@@ -429,7 +438,7 @@ failed set (no reps) doesn't count toward the working weight.
   - **Finish:** a summary with PRs, next week's bumps (or what a 5/3/1 lift's + set means for the cycle), "See or fix the sets", a 1–5 "How was it?" rating, and ratings for any new exercises.
 - **Day names** carry their main lifts everywhere: "Day 2: Squat/Sumo".
 - **Start Week:** a recap of the week (PRs, weight moved, muscles on target, e1RMs), the last 1+ results, suggested bumps (editable), stall warnings and the week type, with a deload or TM test preselected when one is due.
-- **Week:** all the week's days with weights and done/skipped status.
+- **Week:** all the week's days with weights and done/skipped status, and its conditioning.
 - **Program editor** (from Profile):
   - **Days:** add, rename, duplicate, remove and reorder with ↑/↓. Days named "Day N" renumber when moved; renamed ones keep their name.
   - **Main lifts:** up to 3 a day, each with its exercise, tier, sets and reps (any rep range, or a percent scheme), whose TM the percentages use, and warm-ups. Progression follows the scheme: a ★ set moves its TM, a rep range uses double progression.
@@ -438,7 +447,7 @@ failed set (no reps) doesn't count toward the working weight.
   - **Whole program:** switch to a preset, one of My programs, or empty days to build from scratch. Save the current one to My programs.
 - **TM increases:** per lift, how much the TM goes up for 0–1 / 2–3 / 4–5 / 6+ reps on the ★ set, or for a finished cycle on a 5/3/1 lift.
 - **Progress:** Charts shows a small chart per main lift (tap for the full one), the PR board, sets per muscle against target, bodyweight and advanced metrics. Workouts lists every finished one, newest first, each opening its summary.
-- **Profile:** TMs, bodyweight, ratings, muscle targets, injuries, goals, and the advanced-metrics toggle.
+- **Profile:** TMs, bodyweight, ratings, muscle targets, injuries, goals, conditioning, and the advanced-metrics toggle.
 - **Settings:** the garage's equipment (plates, dumbbells, kettlebell, cable steps, what's there), rest times and warm-ups, the library (exercises, set schemes, My programs), backup and restore. "Also on this phone" is there while other people's training still is. Other gyms come later. Exercises and schemes made in the app can be changed or deleted while nothing uses them; built-in ones can be looked at, and schemes copied.
 
 Session screen sketch (TM 225 bench):
@@ -504,6 +513,7 @@ fantasy bot.
 | schemes | custom percent schemes (built-ins ship in code) |
 | programs | profileId, followsProfileId, days → main and accessory slots, slot overrides |
 | savedDays | Extra days' exercises, saved by name to use again |
+| conditioning | Conditioning sessions done: activity, easy or hard, minutes, note, week |
 | templates | My programs: saved programs to switch to. Switching takes a copy |
 | trainingMaxes | profileId, exerciseId, lb, date, reason |
 | weeks | profileId, number, type, per-day status, when it was completed and ended |

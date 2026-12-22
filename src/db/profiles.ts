@@ -2,6 +2,7 @@ import { EXERCISES, findExercise } from '../data/exercises.ts'
 import { PRESETS } from '../data/presets.ts'
 import { presetRatings, type RatingPresetId } from '../data/ratingPresets.ts'
 import { DEFAULT_TARGETS, targetsFor } from '../data/targets.ts'
+import { DEFAULT_CONDITIONING, type ConditioningKind } from '../engine/conditioning.ts'
 import type { Sex } from '../engine/metrics.ts'
 import type { Focus, Muscle, MuscleTargets } from '../engine/types.ts'
 import { resolveProgram, type Program } from '../engine/program.ts'
@@ -33,6 +34,8 @@ export interface NewProfile {
   /** Starting TMs by exercise id, already converted from 1RMs where needed. */
   tms: Record<string, number>
   ratingPreset: RatingPresetId
+  /** The conditioning they'd do. None leaves it out. */
+  conditioning?: ConditioningKind[]
 }
 
 const validLb = (lb: number) => Number.isFinite(lb) && lb > 0
@@ -65,7 +68,14 @@ export async function createProfile(input: NewProfile, db: WigwamDb = defaultDb,
       program = { profileId: id, followsProfileId: input.program.leaderId, overrides: { slots: {} }, updatedAt: now }
     }
 
-    await db.profiles.add({ id, name, color: input.color, createdAt: now, archived: false })
+    await db.profiles.add({
+      id,
+      name,
+      color: input.color,
+      createdAt: now,
+      archived: false,
+      ...(input.conditioning ? { conditioning: { ...DEFAULT_CONDITIONING, kinds: input.conditioning } } : {}),
+    })
     await db.programs.add(program)
     await db.trainingMaxes.bulkAdd(
       Object.entries(input.tms)

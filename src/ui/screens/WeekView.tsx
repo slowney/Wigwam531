@@ -17,6 +17,7 @@ import { planFor } from '../../engine/planner.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { statusOf, type DayStatus } from '../../engine/week.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
+import { ConditioningWeek } from '../components/Conditioning.tsx'
 import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, ConfirmButton } from '../components/forms.tsx'
 import { LineUpCard, RestartCard } from '../components/WeekPlace.tsx'
@@ -199,6 +200,8 @@ export function WeekView() {
           </section>
         )
       })}
+
+      {page.conditioning && <ConditioningWeek profileId={me.id} data={page.conditioning} />}
 
       <section className="card">
         <h2>Extra days</h2>

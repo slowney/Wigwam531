@@ -5,6 +5,7 @@ import { findScheme } from '../../data/schemes.ts'
 import type { BodyweightRow, RestrictionRow } from '../../db/db.ts'
 import { loadRestrictions, removeRestriction } from '../../db/restrictions.ts'
 import { MUSCLE_LABELS, type Focus } from '../../engine/types.ts'
+import { ConditioningPrefsCard } from '../components/Conditioning.tsx'
 import { FocusSheet } from '../components/FocusSheet.tsx'
 import { GoalsCard } from '../components/GoalsCard.tsx'
 import { ProgressionSheet } from '../components/ProgressionSheet.tsx'
@@ -91,6 +92,7 @@ export function ProfileDetail() {
       {/* Below here is set once and left alone, so it's out of the way of the rest. */}
       <h2 className="section-title">Setup</h2>
       <AccessoriesCard profileId={me.id} restrictions={data.restrictions} focuses={me.focuses ?? []} />
+      <ConditioningPrefsCard profile={me} />
     </>
   )
 }

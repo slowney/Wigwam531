@@ -30,7 +30,7 @@ writing code.
 - A full audit is in `docs/AUDIT.md`. Every gap in it is fixed and checked in the preview, except more than one gym, which the user put off. The last batch (5/3/1 cycles judged on every + set, fixing past sets, garage equipment, rest and warm-up settings, the shorter screens) is waiting on real use.
 - The workout screen rework (next set kept in place, plates per side, who's next, one ⋯ menu per exercise, Undo on the set, faster logging), day names on Home, and clearing old double-tap copies in Settings are built and checked in the preview, waiting on real use.
 - One person per phone (the several-profiles screens are gone; "Whose phone is this?", a file to move each partner to their own phone) is built and checked in the preview, waiting on the user's phone and a partner's.
-- The ten approved ideas (`docs/PHASES.md`) are being built in three parts. Part 1, the workout screen (reps to beat, lighter after a miss, the ghost, short on time), is built and checked in the preview, waiting on real use.
+- The ten approved ideas (`docs/PHASES.md`) are being built in three parts. Part 1, the workout screen (reps to beat, lighter after a miss, the ghost, short on time), and part 2, conditioning, are built and checked in the preview, waiting on real use.
 - **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules
@@ -48,7 +48,7 @@ Node. If the engine needs data, the caller passes it in.
 
 **`src/db/` is the only code that touches IndexedDB.** Screens never import
 `db` or read tables: each has a loader (`overview.ts` for Home, Start and the
-week pages, `progress.ts`, `history.ts`, `workout.ts`, `profiles.ts`), and reads
+week pages, `progress.ts`, `history.ts`, `workout.ts`, `profiles.ts`, `conditioning.ts`), and reads
 it with `useLive` from `src/ui/hooks.ts`, never `useLiveQuery`. Dexie only keeps
 track of a query across awaits when it's handed an `async` function; without
 that a screen silently stops updating. A new loader gets a line in
@@ -142,6 +142,8 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Lighter after a miss** stores only where it starts and by how much (`EntryRow.lighter`); `lighterFrom` in `src/engine/session.ts` works out the sets and takes the plus off, because a light set must never raise a TM.
 - **Short on time** (`src/engine/time.ts`) works everything out from the whole workout; `EntryRow.trim` remembers which skips and supersets it added, so undoing it leaves the ones made by hand. Pace comes from past workouts only, so it isn't recalculated with every set.
 - **The ghost** (`src/engine/ghost.ts`) matches slot, exercise and scheme, and looks further back when a week doesn't have them. Like everything else that compares, it takes live weeks only.
+- **Conditioning** is planned like the sets: `planConditioning` in `src/engine/conditioning.ts` works it out from the week's days, and only sessions done are stored (`conditioning` rows, by `weekId`). It must never finish a week, hold one up or move a TM. Activity ids (`src/data/conditioning.ts`) are permanent, like exercise ids.
+- **Tables with a `profileId`** must be listed in `PERSONAL` in `src/db/owner.ts`, or a person's file leaves them out. A test checks.
 - **Plans** are entries with status `planned` and an empty `sessionId` (`planDay` in `src/db/plans.ts`); `startSession` adopts them. Anything reading a person's entries must skip `planned` ones unless it wants plans, and anything that loops over "everyone in this session" must not run for an empty `sessionId`.
 - **Extra days** are entries whose `dayId` starts with `extra:` (`isExtraDay`). No program has them, so nothing may write one into `WeekRow.days`, and labels go through `findDay(program, dayId, entry.extra?.name)`.
 - **Restarted weeks** (`restartedAt`) stay in the table so their sets keep a home, but they don't count. Read a person's weeks with `loadWeeks` / `currentWeek` or filter with `liveWeeks`, except for deload ids (`deloadWeekIds` takes every week, so a restarted deload's light sets still never carry over). A week's `wave` puts it on a cycle week by hand; `waveIndex` counts on from it.

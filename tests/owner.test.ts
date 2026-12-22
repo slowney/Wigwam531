@@ -184,7 +184,7 @@ describe('moving someone to their own phone', () => {
     expect(await setsOf(phone, pat)).toEqual(await setsOf(db, pat))
     expect(await loadTms(pat, phone)).toEqual(await loadTms(pat, db))
     expect(await loadProgram(pat, phone)).toEqual(await loadProgram(pat, db))
-    expect(await loadHome(pat, phone)).toEqual(await loadHome(pat, db))
+    expect(await loadHome(pat, phone, 300_000)).toEqual(await loadHome(pat, db, 300_000))
     expect(Object.keys((await loadHome(pat, phone)).plans)).toEqual(['d3'])
     expect((await loadPastWorkout(patAlone, phone)).people).toHaveLength(1)
     // The garage's settings go along; this phone's own don't.
@@ -221,5 +221,30 @@ describe('moving someone to their own phone', () => {
     await doWorkout(db, [{ profileId: pat, dayId: 'd3', star: 2 }], 400_000)
     await claimPhone(lead, db)
     await expect(removePerson(pat, db)).rejects.toThrow('Save their file first')
+  })
+})
+
+describe('every table with people in it', () => {
+  it('goes into a file for one person, and off the phone with them', async () => {
+    const { db, lead, pat } = await sharedPhone()
+    await claimPhone(lead, db)
+    // A row for each person in every table that has them. A new table fails here until owner.ts knows about it.
+    const personal = db.tables.filter((t) => t.schema.idxByName['profileId'] !== undefined || t.schema.primKey.keyPath === 'profileId')
+    expect(personal.map((t) => t.name)).toContain('conditioning')
+    for (const table of personal) {
+      if (table.name === 'programs') continue
+      for (const profileId of [lead, pat]) await table.put({ id: `${table.name}-${profileId}`, profileId, exerciseId: 'squat', days: {} })
+    }
+    const file = await exportPerson(pat, db)
+    for (const { name } of personal) {
+      const rows = file.tables[name] as Array<{ profileId: string }>
+      expect(rows.length, name).toBeGreaterThan(0)
+      expect(new Set(rows.map((r) => r.profileId)), name).toEqual(new Set([pat]))
+    }
+    await markHandedOver(pat, db)
+    await removePerson(pat, db)
+    for (const table of personal) {
+      expect(new Set((await table.toArray()).map((r) => (r as { profileId: string }).profileId)), table.name).toEqual(new Set([lead]))
+    }
   })
 })

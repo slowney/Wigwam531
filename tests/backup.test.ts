@@ -79,6 +79,7 @@ describe('backup round trip', () => {
     const before = await exportBackup(db, 7000)
     expect(Object.keys(before.tables).sort()).toEqual([
       'bodyweights',
+      'conditioning',
       'entries',
       'exercises',
       'gyms',
@@ -172,7 +173,7 @@ describe('checking a backup before it replaces anything', () => {
     await planDay(lead.id, 'd1', db)
     const file = await exportBackup(db)
     expect(damagedRows(file)).toEqual([])
-    const { savedDays: _, templates: __, schemes: ___, ...older } = file.tables
+    const { conditioning: _c, savedDays: _, templates: __, schemes: ___, ...older } = file.tables
     expect(damagedRows({ ...file, tables: older })).toEqual([])
   })
 

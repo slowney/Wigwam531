@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
+import type { ConditioningPrefs, Effort } from '../engine/conditioning.ts'
 import type { DeloadChoice } from '../engine/deload.ts'
 import type { AccessoryPick, WeekType } from '../engine/plan.ts'
 import type { AccessoryGroup, Program, ProgramOverrides } from '../engine/program.ts'
@@ -39,6 +40,8 @@ export interface ProfileRow {
   focuses?: Focus[]
   /** Target e1RMs, by lift. */
   goals?: Record<string, number>
+  /** What conditioning to plan. The defaults until it's changed (see conditioning.ts). */
+  conditioning?: ConditioningPrefs
 }
 
 export interface ProgramRow {
@@ -229,6 +232,19 @@ export interface SetRow {
   at: number
 }
 
+/** A conditioning session that was done. The plan itself is never stored. */
+export interface ConditioningRow {
+  id: string
+  profileId: string
+  weekId: string
+  /** An activity's id, or 'other'. */
+  activity: string
+  effort: Effort
+  minutes: number
+  note?: string
+  at: number
+}
+
 export type WigwamDb = Dexie & {
   settings: EntityTable<Setting, 'key'>
   profiles: EntityTable<ProfileRow, 'id'>
@@ -246,10 +262,11 @@ export type WigwamDb = Dexie & {
   schemes: EntityTable<CustomSchemeRow, 'id'>
   templates: EntityTable<TemplateRow, 'id'>
   savedDays: EntityTable<SavedDayRow, 'id'>
+  conditioning: EntityTable<ConditioningRow, 'id'>
 }
 
 /** The latest db.version() below. Backups carry it so old ones can be upgraded. */
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 export function openDb(name = 'wigwam531'): WigwamDb {
   const db = new Dexie(name) as WigwamDb
@@ -277,6 +294,7 @@ export function openDb(name = 'wigwam531'): WigwamDb {
   db.version(4).stores({ restrictions: 'id, profileId' })
   db.version(5).stores({ schemes: 'id', templates: 'id' })
   db.version(6).stores({ savedDays: 'id' })
+  db.version(7).stores({ conditioning: 'id, profileId, weekId' })
   return db
 }
 

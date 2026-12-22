@@ -13,7 +13,7 @@ const HANDED_OVER = 'handedOver'
 /** Settings that make sense on someone else's phone too. The rest describe this one. */
 const SHARED_SETTINGS = ['restTimes', 'warmups']
 /** Tables where every row belongs to one person, by profileId. */
-const PERSONAL = ['trainingMaxes', 'bodyweights', 'ratings', 'restrictions', 'weeks', 'entries', 'sets'] as const
+const PERSONAL = ['trainingMaxes', 'bodyweights', 'ratings', 'restrictions', 'weeks', 'entries', 'sets', 'conditioning'] as const
 
 export interface Owner {
   /** Undefined on a new phone, and on one with several people until it's been asked. */
