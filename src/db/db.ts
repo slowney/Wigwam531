@@ -213,6 +213,8 @@ export interface EntryRow {
   offered?: string[]
   /** Other people's picks already dealt with, taken or not, so each is only looked at once. */
   taken?: string[]
+  /** They joined with accessories of their own, so changes the others made to sets and reps up to then aren't for them. */
+  sizesSince?: number
   /** Main lifts made a 1RM day today, by slot id, with the lifter's goal if they set one (see maxout.ts). */
   maxOut?: Record<string, { goal?: number }>
   /** Main lifts brought down for the rest of today after a missed set, by slot id (see `lighterFrom`). */

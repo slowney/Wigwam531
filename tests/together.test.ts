@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setCustomExercises } from '../src/data/exercises.ts'
-import { addAccessory, addToSuperset, applyAccessoryGroup, removeAccessory } from '../src/db/accessories.ts'
+import { addAccessory, addToSuperset, applyAccessoryGroup, removeAccessory, swapAccessory, updateAccessory } from '../src/db/accessories.ts'
 import { exportBackup } from '../src/db/backup.ts'
-import type { EntryRow, SessionRow } from '../src/db/db.ts'
+import { newId, type EntryRow, type SessionRow } from '../src/db/db.ts'
 import { acceptInvitation, createGroup, endGroup, invite, leaveGroup, removeFromGroup } from '../src/db/group.ts'
 import { addCustomExercise, setRating } from '../src/db/library.ts'
 import { deleteSets, logSet, setFromPlan, setRest } from '../src/db/logging.ts'
 import { planDay } from '../src/db/plans.ts'
+import { editProgram } from '../src/db/programs.ts'
 import { addRestriction } from '../src/db/restrictions.ts'
 import { activeSession, discardSession, finishSession, reopenSession, skipEntry, startSession } from '../src/db/sessions.ts'
 import { answerOffer, joinWorkout, loadTogether, trainTogether } from '../src/db/together.ts'
+import { addPinned } from '../src/engine/programEdit.ts'
 import { progressOf, STALE_MS, trainingWith, whoseTurn, workoutToJoin, type NowTraining } from '../src/engine/together.ts'
 import { Garage, type GaragePhone } from './garage.ts'
 import { lifts, planFor } from './helpers.ts'
@@ -346,6 +348,214 @@ describe('training together', () => {
     await start(ann)
     await meet()
     expect(Object.keys((await exportBackup(bo.db)).tables)).not.toContain('nowTraining')
+  })
+})
+
+describe('sets and reps for everyone', () => {
+  const found = async (p: GaragePhone, exerciseId: string) => (await entryOf(p)).accessories.find((a) => a.exerciseId === exerciseId)!
+  const size = async (p: GaragePhone, exerciseId: string) => {
+    const { sets, reps } = await found(p, exerciseId)
+    return `${sets} x ${reps.join('-')}`
+  }
+  const resize = async (p: GaragePhone, exerciseId: string, sets: number, reps: [number, number], own?: boolean, at = ++clock) =>
+    updateAccessory((await entryOf(p)).id, (await found(p, exerciseId)).id, { sets, reps, ...(own === undefined ? {} : { own }) }, p.db, at)
+  const swap = async (p: GaragePhone, from: string, to?: string) =>
+    swapAccessory((await entryOf(p)).id, (await found(p, from)).id, to, p.db)
+  /** In a day already there when the workout starts, as pinned ones are. */
+  const pinned = async (exerciseId: string, ...phones: GaragePhone[]) => {
+    for (const p of phones) await editProgram(p.me, (x) => addPinned(x, 'd1', exerciseId, newId), p.db)
+  }
+
+  it('change on every phone when anyone changes them, and the latest change counts', async () => {
+    await start(ann)
+    await meet()
+    await join(bo)
+    await join(cy)
+    await meet()
+    await pick(ann, 'db-lateral-raise')
+    await meet()
+    await resize(ann, 'db-lateral-raise', 5, [8, 10])
+    await meet()
+    for (const p of [ann, bo, cy]) expect(await size(p, 'db-lateral-raise')).toBe('5 x 8-10')
+    expect((await found(bo, 'db-lateral-raise')).sized?.by).toBe('Ann')
+    await resize(bo, 'db-lateral-raise', 2, [20, 25])
+    await meet()
+    for (const p of [ann, bo, cy]) expect(await size(p, 'db-lateral-raise')).toBe('2 x 20-25')
+    // His phone's clock is behind hers. He still changed it last.
+    await resize(ann, 'db-lateral-raise', 4, [10, 12], undefined, clock + 60_000)
+    await meet()
+    await resize(cy, 'db-lateral-raise', 3, [6, 8])
+    await meet()
+    for (const p of [ann, bo, cy]) expect(await size(p, 'db-lateral-raise')).toBe('3 x 6-8')
+  })
+
+  it('reach someone doing another exercise for it, and leave that exercise alone', async () => {
+    await start(ann)
+    await meet()
+    await join(bo)
+    await meet()
+    await pick(ann, 'db-lateral-raise')
+    await meet()
+    await swap(bo, 'db-lateral-raise', 'cable-lateral-raise')
+    await meet()
+    expect(await picksOf(ann)).toEqual(['db-lateral-raise'])
+    await resize(ann, 'db-lateral-raise', 5, [8, 10])
+    await meet()
+    expect(await picksOf(bo)).toEqual(['cable-lateral-raise'])
+    expect(await size(bo, 'cable-lateral-raise')).toBe('5 x 8-10')
+    // And the other way round.
+    await resize(bo, 'cable-lateral-raise', 3, [15, 20])
+    await meet()
+    expect(await size(ann, 'db-lateral-raise')).toBe('3 x 15-20')
+    // Sharing the same thing again doesn't give him both.
+    await join(cy, false)
+    await meet()
+    await pick(cy, 'db-lateral-raise')
+    await meet()
+    expect(await picksOf(bo)).toEqual(['cable-lateral-raise'])
+  })
+
+  it("don't give someone who swapped it ahead of time both when they join", async () => {
+    await start(ann)
+    await pick(ann, 'db-lateral-raise', false)
+    await meet()
+    const plan = await planDay(bo.me, 'd1', bo.db, ++clock)
+    await addAccessory(plan, 'db-lateral-raise', { forFollowers: false }, bo.db)
+    await swapAccessory(plan, (await bo.db.entries.get(plan))!.accessories.find((a) => a.exerciseId === 'db-lateral-raise')!.id, 'cable-lateral-raise', bo.db)
+    await join(bo)
+    expect(await picksOf(bo)).toEqual(['cable-lateral-raise'])
+  })
+
+  it('stay theirs when the one who picked it for everyone does something else', async () => {
+    await start(ann)
+    await meet()
+    await join(bo)
+    await meet()
+    await pick(ann, 'db-lateral-raise')
+    await swap(ann, 'db-lateral-raise', 'cable-lateral-raise')
+    await meet()
+    // His phone only hears now, and gets what she picked for them both.
+    expect(await picksOf(bo)).toEqual(['db-lateral-raise'])
+    expect(await picksOf(ann)).toEqual(['cable-lateral-raise'])
+  })
+
+  it('go for accessories that come with the day, and for ones each picked themselves', async () => {
+    await pinned('face-pull', ann, bo)
+    await start(ann)
+    await start(bo)
+    await pick(ann, 'db-lateral-raise', false)
+    await pick(bo, 'db-lateral-raise', false)
+    await meet()
+    await trainTogether((await sessionOf(bo)).id, bo.me, (await together(bo)).joinable[0]!, false, bo.db)
+    await meet()
+    await swap(bo, 'face-pull', 'band-pull-apart')
+    await resize(ann, 'face-pull', 5, [12, 15])
+    await resize(bo, 'db-lateral-raise', 2, [8, 10])
+    await meet()
+    expect(await size(bo, 'band-pull-apart')).toBe('5 x 12-15')
+    expect(await size(ann, 'db-lateral-raise')).toBe('2 x 8-10')
+  })
+
+  it('can be for yourself, and then the others leave them alone', async () => {
+    await start(ann)
+    await meet()
+    await join(bo)
+    await meet()
+    await pick(ann, 'db-lateral-raise')
+    await meet()
+    const usual = await size(ann, 'db-lateral-raise')
+    await resize(bo, 'db-lateral-raise', 5, [5, 6], true)
+    await meet()
+    expect(await size(ann, 'db-lateral-raise')).toBe(usual)
+    await resize(ann, 'db-lateral-raise', 4, [8, 10])
+    await meet()
+    expect(await size(bo, 'db-lateral-raise')).toBe('5 x 5-6')
+    // Until he shares them again.
+    await resize(bo, 'db-lateral-raise', 5, [5, 6], false)
+    await meet()
+    expect(await size(ann, 'db-lateral-raise')).toBe('5 x 5-6')
+  })
+
+  it('come along when joining, and never change the workout that was going', async () => {
+    await pinned('face-pull', ann, bo, cy)
+    await start(ann)
+    await pick(ann, 'db-lateral-raise', false)
+    await resize(ann, 'db-lateral-raise', 5, [8, 10])
+    await resize(ann, 'face-pull', 4, [20, 25])
+    await meet()
+    const before = await size(cy, 'face-pull').catch(() => undefined)
+    expect(before).toBeUndefined()
+    // Bo had set his own up the day before.
+    const plan = await planDay(bo.me, 'd1', bo.db, ++clock)
+    const his = (await bo.db.entries.get(plan))!.accessories.find((a) => a.exerciseId === 'face-pull')!
+    await updateAccessory(plan, his.id, { sets: 1, reps: [5, 5] }, bo.db, ++clock)
+    await join(bo)
+    await join(cy, false)
+    const cys = await size(cy, 'face-pull')
+    await meet()
+    expect(await size(bo, 'db-lateral-raise')).toBe('5 x 8-10')
+    expect(await size(bo, 'face-pull')).toBe('4 x 20-25')
+    expect(await size(ann, 'face-pull')).toBe('4 x 20-25')
+    // Cy wanted their own accessories, so only what changes from here on is for them.
+    expect(cys).not.toBe('4 x 20-25')
+    expect(await size(cy, 'face-pull')).toBe(cys)
+    await resize(ann, 'face-pull', 2, [10, 12])
+    await meet()
+    for (const p of [ann, bo, cy]) expect(await size(p, 'face-pull')).toBe('2 x 10-12')
+  })
+
+  it('never drop a set someone has done, or go over an easy week', async () => {
+    await start(ann)
+    await meet()
+    await join(bo)
+    await join(cy)
+    await meet()
+    await pick(ann, 'db-lateral-raise')
+    await meet()
+    const slot = (await planFor(bo.db, bo.me, (await entryOf(bo)).id)).slots.findIndex((s) => s.exerciseId === 'db-lateral-raise')
+    // Out of order: the third one.
+    await log(bo, slot, 2)
+    await cy.db.weeks.toCollection().modify({ type: 'deload', deload: { style: 'forever', days: 4 } })
+    await resize(ann, 'db-lateral-raise', 1, [8, 10])
+    await meet()
+    expect(await size(bo, 'db-lateral-raise')).toBe('3 x 8-10')
+    expect(await size(ann, 'db-lateral-raise')).toBe('1 x 8-10')
+    await resize(ann, 'db-lateral-raise', 5, [8, 10])
+    await meet()
+    expect(await size(bo, 'db-lateral-raise')).toBe('5 x 8-10')
+    expect(await size(cy, 'db-lateral-raise')).toBe('2 x 8-10')
+    // A plain deload does half of them, and Bo has done all three.
+    await bo.db.weeks.toCollection().modify({ type: 'deload' })
+    await resize(ann, 'db-lateral-raise', 2, [8, 10])
+    await meet()
+    const plan = await planFor(bo.db, bo.me, (await entryOf(bo)).id)
+    expect(plan.slots.find((s) => s.exerciseId === 'db-lateral-raise')?.sets).toHaveLength(3)
+  })
+
+  it('keep seconds and reps apart', async () => {
+    await start(ann)
+    await meet()
+    await join(bo)
+    await meet()
+    await pick(ann, 'plank')
+    await meet()
+    await swap(bo, 'plank', 'hammer-curl')
+    const reps = (await found(bo, 'hammer-curl')).reps
+    await resize(ann, 'plank', 5, [45, 60])
+    await meet()
+    expect(await found(bo, 'hammer-curl')).toMatchObject({ sets: 5, reps })
+  })
+
+  it('stay with an extra day', async () => {
+    await start(ann)
+    await pick(ann, 'plank')
+    await meet()
+    await joinWorkout({ profileId: bo.me, extra: {} }, (await together(bo)).joinable[0]!, true, bo.db, ++clock)
+    await pick(bo, 'plank')
+    const his = await size(bo, 'plank')
+    await resize(ann, 'plank', 5, [45, 60])
+    await meet()
+    expect(await size(bo, 'plank')).toBe(his)
   })
 })
 

@@ -140,6 +140,14 @@ Three separate things, all needed:
    the row, and the others' phones add them, at each person's own usual sets and
    reps. A pick keeps its id everywhere, so it's only taken once and stays gone
    once removed. The same exercise picked twice is one. Extra days stay apart.
+   - **Changed sets and reps go to everyone** (`sizes` in the row), whoever changes them, and
+     the latest change counts. That goes for accessories that come with the day too, and for
+     whoever joins later. Unticking "Also for…" keeps a change to yourself, and then the others'
+     changes leave that accessory alone. A change never drops a set someone has done, and an
+     easy week stays easy. What someone changed before joining is their own.
+   - **Swapping an accessory is only ever for yourself,** and it stays the same accessory: the
+     others keep theirs, and changed sets and reps keep reaching both. Cables for one and
+     dumbbells for the other are still the same 4 × 12.
 3. **Personal fit. Built.** A pick that goes against someone's restrictions, or that
    they've hidden, arrives as a suggestion to accept, not an addition. The
    sender isn't told.
@@ -334,7 +342,7 @@ receiving app closed: 0.3 to 0.5 seconds. An iPhone hasn't been tried yet.
 |---|---|
 | Name, colour, program, finished weeks | Your groups |
 | e1RMs, TMs and PRs | Your groups. This is what a tracking group compares |
-| While you train: the day, and the accessories you picked | Your group |
+| While you train: the day, the accessories you picked, and the ones whose sets and reps you changed | Your group |
 | Your sets, while someone trains with you | Your group. The app only shows them to whoever is in it |
 | In a challenge: your goal, where you started and how you're doing; workouts done and planned in a group week; what you called and got | Your group. The app says so before anyone says yes |
 | The address your phone gets notifications at, and which it wants, once you turn them on | Your group, though the app doesn't show it |

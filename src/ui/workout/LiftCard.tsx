@@ -46,14 +46,14 @@ export function LiftCard(props: LiftProps) {
   const finished = progress.total > 0 && progress.done >= progress.total
   const folded = isFolded(view, slot, planning)
   const programSlot = programSlotOf(view, slot.slotId)
-  const swappedFrom =
-    slot.role === 'main' && programSlot && programSlot.exerciseId !== slot.exerciseId ? programSlot.exerciseId : undefined
   const pick = entry.accessories.find((a) => a.id === slot.slotId)
+  const programmed = slot.role === 'main' ? programSlot?.exerciseId : pick?.swappedFrom
+  const swappedFrom = programmed !== slot.exerciseId ? programmed : undefined
   const ready = planning ? undefined : readyIndex(view, slot)
 
   const lineOpts = { bodyweight: isBodyweight(exercise), seconds: exercise?.unit === 'seconds' }
   const conflict = exercise ? view.restrictions.find((r) => restricts(r, exercise)) : undefined
-  const canSwap = working.length === 0 && slot.role === 'main'
+  const canSwap = working.length === 0
   // Dumbbell work tops out at the heaviest pair. Once every set beats the
   // range there, the bar is the way to keep progressing: back to the
   // programmed lift if this is a swap, or to the slot's first barbell alternate.
@@ -181,7 +181,7 @@ function metaText(view: View, slot: PlannedSlot, supersetLabel?: string): string
     const pick = view.person.entry.accessories.find((a) => a.id === slot.slotId)
     if (supersetLabel) parts.push(supersetLabel)
     if (pick?.pinned) parts.push('Pinned')
-    if (pick) parts.push(sizeText(pick, exerciseOf(slot.exerciseId)))
+    if (pick) parts.push(`${sizeText(pick, exerciseOf(slot.exerciseId))}${pick.sized?.by ? ` from ${pick.sized.by}` : ''}`)
   } else {
     // Only ever the T1, so the tier would be one thing too many to read.
     if (slot.maxOut) parts.push('1RM day', `aiming at ${slot.maxOut.target}`)

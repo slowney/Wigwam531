@@ -1,44 +1,11 @@
 import { Link } from 'react-router'
 import { exerciseName } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
-import { canConnect } from '../db/account.ts'
 import { loadFollowed, loadProgramNews, markNewsSeen } from '../db/following.ts'
 import { forgetLostGroup, loadGroupState, loadLostGroup } from '../db/group.ts'
 import { changeText, listed } from './format.ts'
 import { useLive } from './hooks.ts'
 import { VERSION_TEXT } from './screens/FollowedProgram.tsx'
-
-export const peopleText = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
-
-/** The way into the group, from Settings and from Progress. On Progress only once there is one. */
-export function GroupLink({ profileId, always }: { profileId: string; always?: boolean }) {
-  const state = useLive(() => loadGroupState(profileId), [profileId])
-  if (!canConnect || !state) return null
-  const { group, invitation } = state
-  if (!group && !always) return null
-  const hint = group
-    ? group.people.length > 1
-      ? `${peopleText(group.people.length)}: everyone's TMs, e1RMs and best sets`
-      : 'Only you so far'
-    : invitation
-      ? `${invitation.from} invited you to ${invitation.group}`
-      : 'See each other’s numbers and share a program, each on your own phone'
-  return (
-    <ul className="list card">
-      <li>
-        <Link to="/group" className="list-row">
-          <span className="grow stack">
-            <strong>{group?.name ?? 'Garage group'}</strong>
-            <span className="muted small">{hint}</span>
-          </span>
-          <span className="chev" aria-hidden="true">
-            ›
-          </span>
-        </Link>
-      </li>
-    </ul>
-  )
-}
 
 const SHOWN = 6
 

@@ -1,6 +1,6 @@
 import { findExercise } from '../../data/exercises.ts'
 import type { SessionRow } from '../../db/db.ts'
-import { TOGETHER_VERSION, type NowSet, type NowTraining } from '../../engine/together.ts'
+import { knownAs, TOGETHER_VERSION, type NowSet, type NowSize, type NowTraining } from '../../engine/together.ts'
 import type { Exercise } from '../../engine/types.ts'
 import { readyWeight, setsOf, type View } from './view.ts'
 
@@ -11,8 +11,24 @@ import { readyWeight, setsOf, type View } from './view.ts'
  */
 export function nowOf(view: View, session: SessionRow): NowTraining {
   const { entry, profile } = view.person
-  const picks = entry.accessories.filter((a) => !a.pinned)
   const offered = new Set(entry.offered)
+  // A swap is theirs alone: what they picked for everyone stays what it was.
+  const picks = entry.accessories.filter((a) => !a.pinned).map((a) => (offered.has(a.id) ? { ...a, exerciseId: knownAs(a) } : a))
+  // Only what they changed themselves: the others have the rest from whoever did.
+  const sizes = entry.accessories.flatMap((a): NowSize[] =>
+    a.sized && !a.sized.own && !a.sized.by
+      ? [
+          {
+            id: a.id,
+            exerciseId: knownAs(a),
+            sets: a.sets,
+            reps: [a.reps[0], a.reps[1]],
+            ...(findExercise(a.exerciseId)?.unit === 'seconds' ? { seconds: true as const } : {}),
+            at: a.sized.at,
+          },
+        ]
+      : [],
+  )
   const working = view.logged.filter((s) => !s.warmup)
   const mains = new Set(view.slots.filter((s) => s.role === 'main').map((s) => s.slotId))
   const latest = (sets: typeof working) => (sets.length ? Math.max(...sets.map((s) => s.at)) : undefined)
@@ -36,6 +52,7 @@ export function nowOf(view: View, session: SessionRow): NowTraining {
       reps: [a.reps[0], a.reps[1]],
       ...(offered.has(a.id) ? { shared: true as const } : {}),
     })),
+    ...(sizes.length > 0 ? { sizes } : {}),
     supersets: entry.supersets ?? [],
     exercises: [...own].flatMap((id) => findExercise(id) ?? []).map(bare),
     lifts: view.slots.map((slot) => {

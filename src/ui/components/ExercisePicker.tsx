@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { allExercises } from '../../data/exercises.ts'
-import { MUSCLES, MUSCLE_LABELS, primaryMuscle, type Exercise } from '../../engine/types.ts'
+import { MUSCLES, MUSCLE_LABELS, primaryMuscle, type Exercise, type Muscle } from '../../engine/types.ts'
 import { Sheet } from './Sheet.tsx'
 
 /** The whole library, grouped by main muscle and searchable. */
@@ -18,6 +18,10 @@ export function ExercisePicker(props: {
    * replaces the usual sets x reps when they'd run differently there.
    */
   first?: { label: string; ids: ReadonlyArray<string>; detail?: (exerciseId: string) => string | undefined }
+  /** The muscle whose exercises come before the others'. */
+  muscle?: Muscle
+  /** Replaces the usual sets x reps everywhere, when what's picked won't run at those. */
+  detail?: (exercise: Exercise) => string
   /** Shown below the rest instead of among them: what an injury restriction covers, say. The first that fits wins. */
   last?: ReadonlyArray<{ label: string; has: (exercise: Exercise) => boolean }>
 }) {
@@ -31,11 +35,12 @@ export function ExercisePicker(props: {
   const top = (props.first?.ids ?? []).flatMap((id) => usual.filter((e) => e.id === id))
   const groups = [
     ...(top.length ? [{ key: 'first', label: props.first!.label, items: top }] : []),
-    ...MUSCLES.map((m) => ({ key: m, label: MUSCLE_LABELS[m], items: usual.filter((e) => primaryMuscle(e) === m) })),
+    ...[...MUSCLES].sort((a, b) => Number(b === props.muscle) - Number(a === props.muscle)).map((m) => ({ key: m, label: MUSCLE_LABELS[m], items: usual.filter((e) => primaryMuscle(e) === m) })),
     ...(props.last ?? []).map((l, i) => ({ key: `last${i}`, label: l.label, items: matches.filter((e) => apart(e) === l) })),
   ].filter((g) => g.items.length > 0)
   const detailFor = (groupKey: string, e: Exercise) =>
     (groupKey === 'first' && props.first?.detail?.(e.id)) ||
+    props.detail?.(e) ||
     `${e.sets} × ${e.reps[0]}–${e.reps[1]}${e.unit === 'seconds' ? ' s' : ''}`
 
   return (

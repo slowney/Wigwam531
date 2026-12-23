@@ -292,6 +292,16 @@ export interface AccessoryPick {
   reps: [number, number]
   /** Put in when the workout started, from one of the day's pinned slots. Doesn't fill an open slot. */
   pinned?: boolean
+  /** What it was before it was swapped for today, which is what the people training along still know it as. */
+  swappedFrom?: string
+  /** Its sets and reps were changed by hand today. */
+  sized?: {
+    at: number
+    /** Who changed them, if it was someone training along. */
+    by?: string
+    /** For this person alone, so it isn't passed on, and nobody else's change touches it. */
+    own?: true
+  }
 }
 
 /**

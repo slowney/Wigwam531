@@ -36,9 +36,10 @@ import { UpdateBanner } from './UpdateBanner.tsx'
 import { useLive } from './hooks.ts'
 import { Me } from './me.ts'
 
-const TABS: Array<{ to: string; label: string; icon: IconName; end: boolean }> = [
+const TABS: Array<{ to: string; label: string; icon: IconName; end: boolean; also?: string }> = [
   { to: '/', label: 'Home', icon: 'home', end: true },
   { to: '/progress', label: 'Progress', icon: 'chart', end: false },
+  { to: '/group', label: 'Group', icon: 'people', end: false, also: '/challenges' },
   { to: '/profile', label: 'Profile', icon: 'person', end: false },
   { to: '/settings', label: 'Settings', icon: 'settings', end: false },
 ]
@@ -140,7 +141,7 @@ export function App() {
       </main>
       <nav className="tabbar">
         {TABS.map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.end} className="tab">
+          <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive || t.also === pathname ? 'tab active' : 'tab')}>
             <Icon name={t.icon} size="1.5rem" />
             <span>{t.label}</span>
           </NavLink>

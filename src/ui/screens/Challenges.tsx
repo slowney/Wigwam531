@@ -36,7 +36,7 @@ export function Challenges() {
 
   return (
     <>
-      <BackLink to="/progress" label="Progress" />
+      <BackLink to="/group" label="Group" />
       <h1>Challenges</h1>
       {state === 'none' && (
         <section className="card">

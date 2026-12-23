@@ -4,7 +4,7 @@ import type { AccessoryPick } from '../engine/plan.ts'
 import { isExtraDay } from '../engine/extra.ts'
 import { same } from '../engine/same.ts'
 import { activeRestrictions, restricts } from '../engine/suggest.ts'
-import { STALE_MS, TOGETHER_VERSION, trainingWith, workoutToJoin, type NowPick, type NowTraining } from '../engine/together.ts'
+import { knownAs, newSize, STALE_MS, TOGETHER_VERSION, trainingWith, workoutToJoin, type NowPick, type NowSize, type NowTraining } from '../engine/together.ts'
 import type { Exercise } from '../engine/types.ts'
 import { MAX_SUPERSET, rememberedPick, setsCap } from './accessories.ts'
 import { db as defaultDb, live, ownFields, ownTable, type EntryRow, type NowTrainingRow, type SessionRow, type WigwamDb } from './db.ts'
@@ -149,7 +149,7 @@ export async function trainTogether(
   await db.transaction('rw', tables(db), () => link(sessionId, profileId, people, samePicks, db))
 }
 
-const tables = (db: WigwamDb) => [db.sessions, db.entries, db.weeks, db.programs, db.profiles, db.savedDays, db.exercises]
+const tables = (db: WigwamDb) => [db.sessions, db.entries, db.sets, db.weeks, db.programs, db.profiles, db.savedDays, db.exercises]
 
 async function link(sessionId: string, profileId: string, people: NowTraining[], samePicks: boolean, db: WigwamDb): Promise<void> {
   const [first] = people
@@ -158,16 +158,23 @@ async function link(sessionId: string, profileId: string, people: NowTraining[],
   await db.sessions.update(sessionId, { joined: workoutToJoin(first) })
   const entry = await entryOf(sessionId, profileId, db)
   if (!entry) return
-  const copy = samePicks ? picksToCopy(people, isExtraDay(entry.dayId)) : undefined
+  const theirs = picksToCopy(people, isExtraDay(entry.dayId))
+  const copy = samePicks ? theirs : undefined
+  const sizes = sizesFrom(people, entry)
+  await db.entries.update(entry.id, {
+    // What they changed before joining was for themselves, so it's no news to the others.
+    accessories: entry.accessories.map(({ sized, ...a }) => (sized?.own ? { ...a, sized } : a)),
+    sizesSince: theirs && !copy ? Math.max(0, ...sizes.map((s) => s.at)) : undefined,
+  })
   // Whatever they've picked so far is dealt with now. Only what comes after is news.
   const seen = people.flatMap((p) => p.picks.map((x) => x.id))
-  await take({ entryId: entry.id, picks: copy?.picks ?? [], from: copy ? [copy.from] : [], seen }, db)
+  await take({ entryId: entry.id, picks: copy?.picks ?? [], from: copy ? [copy.from] : [], seen, sizes }, db)
 }
 
 const entryOf = async (sessionId: string, profileId: string, db: WigwamDb): Promise<EntryRow | undefined> =>
   (await db.entries.where('sessionId').equals(sessionId).toArray()).find((e) => e.profileId === profileId)
 
-// ── Accessories picked for everyone ────────────────────────────────────────
+// ── Accessories for everyone ───────────────────────────────────────────────
 
 type Source = Pick<NowTraining, 'exercises' | 'supersets'>
 
@@ -178,20 +185,31 @@ interface Taking {
   from: Source[]
   /** Dealt with, whether or not they're taken. */
   seen: string[]
+  /** Sets and reps the others changed. */
+  sizes: TheirSize[]
 }
 
-/** Which of the others' shared picks to take over, and which to ask about. */
+/** With who changed it. */
+type TheirSize = NowSize & { by: string }
+
+/** Someone on an extra day isn't doing the same workout, so accessories stay apart. */
+const alike = (people: NowTraining[], entry: EntryRow) => people.filter((p) => (p.extra ?? false) === isExtraDay(entry.dayId))
+const sizesFrom = (people: NowTraining[], entry: EntryRow): TheirSize[] =>
+  alike(people, entry).flatMap((p) => (p.sizes ?? []).map((s) => ({ ...s, by: p.name })))
+
+/** Which of the others' shared picks to take over, which to ask about, and what they changed the sets and reps to. */
 async function picksFor(around: Around, db: WigwamDb, now: number): Promise<{ take?: Taking; offers: Offer[] } | undefined> {
   const { session, me } = around
   const entry = session && me ? await entryOf(session.id, me, db) : undefined
   if (!entry || !me) return undefined
   const done = new Set(entry.taken)
-  const have = new Set(entry.accessories.map((a) => a.exerciseId))
-  const found: Taking = { entryId: entry.id, picks: [], from: [], seen: [] }
+  // Someone who swapped it for something else has it covered.
+  const have = new Set(entry.accessories.flatMap((a) => [a.exerciseId, knownAs(a)]))
+  const found: Taking = { entryId: entry.id, picks: [], from: [], seen: [], sizes: sizesFrom(around.with, entry) }
   const offers: Offer[] = []
-  // Someone on an extra day isn't doing the same workout, so picks stay apart.
-  const people = around.with.filter((p) => (p.extra ?? false) === isExtraDay(entry.dayId) && p.picks.some((x) => x.shared && !done.has(x.id)))
-  if (people.length === 0) return { offers }
+  const resized = entry.accessories.some((a) => newSize(a, found.sizes, entry.sizesSince))
+  const people = alike(around.with, entry).filter((p) => p.picks.some((x) => x.shared && !done.has(x.id)))
+  if (people.length === 0) return { offers, ...(resized ? { take: found } : {}) }
   const ratings = await loadRatings(me, db)
   const restrictions = activeRestrictions(await loadRestrictions(me, db), now)
   for (const person of people) {
@@ -214,26 +232,49 @@ async function picksFor(around: Around, db: WigwamDb, now: number): Promise<{ ta
       }
     }
   }
-  return { offers, ...(found.seen.length ? { take: found } : {}) }
+  return { offers, ...(found.seen.length || resized ? { take: found } : {}) }
 }
 
 /**
  * Adds others' picks to someone's workout, at their own usual sets and reps if
  * they've done it before. A pick keeps its id, so however often it's
- * offered, and to however many of someone's phones, it's one pick.
+ * offered, and to however many of someone's phones, it's one pick. Sets and
+ * reps someone changed today go before what's usual.
  */
 async function take(taking: Taking, db: WigwamDb): Promise<void> {
   const { entryId, from } = taking
-  await db.transaction('rw', [db.entries, db.exercises, db.sessions, db.weeks], async () => {
+  await db.transaction('rw', [db.entries, db.exercises, db.sessions, db.sets, db.weeks], async () => {
     const entry = await db.entries.get(entryId)
     if (entry?.status !== 'active') return
-    const cap = setsCap(await db.weeks.get(entry.weekId))
-    const accessories = [...entry.accessories]
+    const week = await db.weeks.get(entry.weekId)
+    const cap = setsCap(week)
+    let accessories = [...entry.accessories]
     for (const pick of taking.picks) {
-      if (accessories.some((a) => a.id === pick.id || a.exerciseId === pick.exerciseId)) continue
+      if (accessories.some((a) => a.id === pick.id || a.exerciseId === pick.exerciseId || knownAs(a) === pick.exerciseId)) continue
       if (!findExercise(pick.exerciseId)) await learn(from, pick.exerciseId, db)
       const { sets, reps } = (await rememberedPick(entry.profileId, pick.exerciseId, db)) ?? pick
       accessories.push({ id: pick.id, exerciseId: pick.exerciseId, sets: Math.min(sets, cap), reps: [reps[0], reps[1]] } satisfies AccessoryPick)
+    }
+    const resized = new Map(accessories.flatMap((a) => {
+      const size = newSize(a, taking.sizes, entry.sizesSince)
+      return size ? [[a.id, size] as const] : []
+    }))
+    if (resized.size > 0) {
+      const logged = (await db.sets.where('entryId').equals(entryId).toArray()).filter((s) => !s.warmup)
+      accessories = accessories.map((a) => {
+        const size = resized.get(a.id)
+        if (!size) return a
+        // Nothing they've done already may fall outside it. A plain deload does half the sets (planAccessory).
+        const last = Math.max(0, ...logged.filter((s) => s.slotId === a.id).map((s) => s.index + 1))
+        const did = week?.type === 'deload' && !week.deload ? last * 2 - 1 : last
+        const sameKind = (findExercise(a.exerciseId)?.unit === 'seconds') === (size.seconds ?? false)
+        return {
+          ...a,
+          sets: Math.max(did, Math.min(size.sets, cap)),
+          reps: sameKind ? [size.reps[0], size.reps[1]] : a.reps,
+          sized: { at: size.at, by: size.by },
+        } satisfies AccessoryPick
+      })
     }
     const supersets = [...(entry.supersets ?? [])]
     for (const theirs of from.flatMap((p) => p.supersets)) {
@@ -242,7 +283,7 @@ async function take(taking: Taking, db: WigwamDb): Promise<void> {
       if (fresh && whole && theirs.length > 1 && theirs.length <= MAX_SUPERSET) supersets.push(theirs)
     }
     await db.entries.update(entryId, {
-      ...(accessories.length > entry.accessories.length ? { accessories } : {}),
+      ...(accessories.length > entry.accessories.length || resized.size > 0 ? { accessories } : {}),
       ...(supersets.length > (entry.supersets?.length ?? 0) ? { supersets } : {}),
       taken: [...new Set([...(entry.taken ?? []), ...taking.seen])],
     })
@@ -260,7 +301,7 @@ async function learn(from: Source[], exerciseId: string, db: WigwamDb): Promise<
 /** Their answer to a pick that doesn't suit them. The one who picked it isn't told. */
 export async function answerOffer(offer: Offer, yes: boolean, db: WigwamDb = defaultDb): Promise<void> {
   const from = offer.exercise ? [{ exercises: [offer.exercise], supersets: [] }] : []
-  await take({ entryId: offer.entryId, picks: yes ? [offer.pick] : [], from, seen: [offer.pick.id] }, db)
+  await take({ entryId: offer.entryId, picks: yes ? [offer.pick] : [], from, seen: [offer.pick.id], sizes: [] }, db)
 }
 
 // ── Keeping it up to date ──────────────────────────────────────────────────
@@ -309,7 +350,7 @@ const ASK = 15_000
 /** The add-on goes quiet after three minutes without a touch, which is one long rest. */
 const TOUCH = 60_000
 
-/** Takes over what the others picked, and keeps the connection live while training together, for as long as the app is open. */
+/** Takes over what the others picked and changed, and keeps the connection live while training together, for as long as the app is open. */
 export function keepTogether(db: WigwamDb = defaultDb): void {
   if (!db.synced) return
   const watch = () => {

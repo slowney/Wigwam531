@@ -4,7 +4,8 @@ import { DELOAD_ACCESSORY_SETS, dayParts, foreverPicks, lighterPicks } from '../
 import { isExtraDay } from '../engine/extra.ts'
 import type { AccessoryPick } from '../engine/plan.ts'
 import type { AccessoryGroup, ProgramDay } from '../engine/program.ts'
-import { db as defaultDb, newId, type EntryRow, type WeekRow, type WigwamDb } from './db.ts'
+import { knownAs } from '../engine/together.ts'
+import { db as defaultDb, items, newId, type EntryRow, type WeekRow, type WigwamDb } from './db.ts'
 import { workingSetsLogged } from './logging.ts'
 import { loadWeeks } from './weeks.ts'
 
@@ -185,12 +186,17 @@ export async function rememberedPick(
   return latest?.pick
 }
 
-/** Today's sets × reps for an accessory. It's remembered for next time through `rememberedPick`. */
+/**
+ * Today's sets × reps for an accessory. It's remembered for next time through
+ * `rememberedPick`. Everyone training with this person on their own phone gets
+ * it too (together.ts), unless it's their `own`.
+ */
 export async function updateAccessory(
   entryId: string,
   pickId: string,
-  changes: { sets: number; reps: [number, number] },
+  changes: { sets: number; reps: [number, number]; own?: boolean },
   db: WigwamDb = defaultDb,
+  now = Date.now(),
 ): Promise<void> {
   if (!(changes.sets >= 1 && changes.reps[0] >= 1 && changes.reps[0] <= changes.reps[1])) {
     throw new Error('Sets and reps need to be at least 1, low end first.')
@@ -201,9 +207,50 @@ export async function updateAccessory(
     const entry = await db.entries.get(entryId)
     if (!entry) return
     await db.entries.update(entryId, {
-      accessories: entry.accessories.map((a) =>
-        a.id === pickId ? { ...a, sets: changes.sets, reps: [changes.reps[0], changes.reps[1]] } : a,
-      ),
+      accessories: entry.accessories.map((a) => {
+        if (a.id !== pickId) return a
+        const own = changes.own ?? a.sized?.own ?? false
+        // The latest change wins, and this is later than the one it replaces, whatever the two phones' clocks say.
+        const at = Math.max(now, (a.sized?.at ?? 0) + 1)
+        return { ...a, sets: changes.sets, reps: [changes.reps[0], changes.reps[1]], sized: { at, ...(own ? { own } : {}) } }
+      }),
+    })
+  })
+}
+
+/**
+ * Does another exercise for an accessory today, at the same sets and reps.
+ * It's still the same accessory, so changes to those keep reaching it, and
+ * the others keep doing theirs. Undefined goes back to what it was.
+ */
+export async function swapAccessory(
+  entryId: string,
+  pickId: string,
+  exerciseId: string | undefined,
+  db: WigwamDb = defaultDb,
+): Promise<void> {
+  await db.transaction('rw', [db.entries, db.sets], async () => {
+    if (await workingSetsLogged(entryId, pickId, db)) throw new Error('Sets are already logged for that one.')
+    const entry = await db.entries.get(entryId)
+    const pick = entry?.accessories.find((a) => a.id === pickId)
+    if (!entry || !pick) return
+    const first = knownAs(pick)
+    const to = findExercise(exerciseId ?? first)
+    if (!to) throw new Error(`Unknown exercise "${exerciseId ?? first}".`)
+    if (entry.accessories.some((a) => a.id !== pickId && a.exerciseId === to.id)) throw new Error("That one's already in today's workout.")
+    const { swappedFrom: _, ...rest } = pick
+    const sameKind = findExercise(pick.exerciseId)?.unit === to.unit
+    const swapped: AccessoryPick = {
+      ...rest,
+      exerciseId: to.id,
+      // Thirty seconds of one isn't thirty reps of another.
+      reps: sameKind ? pick.reps : [to.reps[0], to.reps[1]],
+      ...(to.id !== first ? { swappedFrom: first } : {}),
+    }
+    await db.entries.update(entryId, {
+      accessories: entry.accessories.map((a) => (a.id === pickId ? swapped : a)),
+      // A weight nudged for the other one means nothing here.
+      ...items('weights', { [pickId]: undefined }),
     })
   })
 }

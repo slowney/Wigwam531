@@ -20,7 +20,7 @@ import {
   type Invitation,
 } from '../../db/group.ts'
 import type { CardLift } from '../../engine/card.ts'
-import { BackLink, ConfirmButton, MenuItem, Segmented, TextInput } from '../components/forms.tsx'
+import { ConfirmButton, MenuItem, Segmented, TextInput } from '../components/forms.tsx'
 import { FollowSheet } from '../components/FollowSheet.tsx'
 import { ChallengeLink } from '../ChallengeSection.tsx'
 import { Sheet } from '../components/Sheet.tsx'
@@ -80,7 +80,6 @@ export function Group() {
   if (group) {
     return (
       <>
-        <BackLink to="/progress" label="Progress" />
         <h1>{group.name}</h1>
         {group.waiting && <p className="muted small">You're in as soon as the server has heard. That takes a connection.</p>}
         {group.people.length > 1 && <Numbers people={group.people} />}
@@ -96,7 +95,6 @@ export function Group() {
   }
   return (
     <>
-      <BackLink to="/settings" label="Settings" />
       <h1>Garage group</h1>
       {!data.connected ? (
         <section className="card">

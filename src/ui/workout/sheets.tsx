@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { exerciseName } from '../../data/exercises.ts'
-import { addAccessory, addToSuperset, leaveSuperset, removeAccessory, updateAccessory } from '../../db/accessories.ts'
+import { addAccessory, addToSuperset, leaveSuperset, removeAccessory, swapAccessory, updateAccessory } from '../../db/accessories.ts'
 import type { SetRow } from '../../db/db.ts'
 import { setMaxOut, skipSet, swapExercise, updateSet } from '../../db/logging.ts'
 import { makeSwapPermanent, saveAccessoryGroup } from '../../db/programs.ts'
@@ -9,13 +9,13 @@ import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
 import type { AccessoryGroup } from '../../engine/program.ts'
 import { supersetOf } from '../../engine/session.ts'
 import { restricts } from '../../engine/suggest.ts'
-import type { Gym } from '../../engine/types.ts'
+import { primaryMuscle, type Exercise, type Gym } from '../../engine/types.ts'
 import { AccessoryPicker } from '../components/AccessoryPicker.tsx'
 import { ExercisePicker } from '../components/ExercisePicker.tsx'
 import { MenuItem, Stepper } from '../components/forms.tsx'
 import { RepPicker, SetEditor, type SetValues } from '../components/SetEditor.tsx'
 import { Sheet } from '../components/Sheet.tsx'
-import { repRange } from '../format.ts'
+import { listed, repRange } from '../format.ts'
 import { exerciseOf, isBodyweight, sizeText, targetText, weightText } from './text.ts'
 import { TimeSheet } from './TimeSheet.tsx'
 import { hintsFor, lastTimeText, programSlotOf, readyWeight, setsOf, suggestBase, supersetPartners, swapDetail, type View } from './view.ts'
@@ -50,6 +50,8 @@ export function WorkoutSheet(props: {
   onError: (message: string) => void
   /** Accessory picks also go to this person's followers in the session. */
   share: boolean
+  /** Who's training along on their own phone, and gets this person's sets and reps. */
+  others: string[]
   onRate: (exerciseId: string) => void
   onQuickAdd: (name: string) => void
 }) {
@@ -114,26 +116,37 @@ export function WorkoutSheet(props: {
   const exercise = exerciseOf(slot.exerciseId)
 
   if (sheet.kind === 'menu') {
-    return <LiftMenu view={view} slot={slot} attempt={attempt} onClose={props.onClose} onSheet={props.onSheet} />
+    return <LiftMenu view={view} slot={slot} others={props.others} attempt={attempt} onClose={props.onClose} onSheet={props.onSheet} />
   }
 
   if (sheet.kind === 'swap') {
+    const pick = entry.accessories.find((a) => a.id === slot.slotId)
     return (
       <ExercisePicker
         title={`Swap ${exercise?.name ?? ''} for today`}
         hidden={hidden}
         exclude={inPlan}
-        first={{
-          label: 'Alternates',
-          ids: programSlotOf(view, slot.slotId)?.alternates ?? [],
-          detail: (id) => swapDetail(view, slot.slotId, id),
-        }}
+        {...(pick && exercise
+          ? {
+              muscle: primaryMuscle(exercise),
+              // It keeps its sets and reps, unless one of the two is held for time.
+              detail: (e: Exercise) => sizeText({ sets: pick.sets, reps: e.unit === exercise.unit ? pick.reps : e.reps }, e),
+            }
+          : {
+              first: {
+                label: 'Alternates',
+                ids: programSlotOf(view, slot.slotId)?.alternates ?? [],
+                detail: (id: string) => swapDetail(view, slot.slotId, id),
+              },
+            })}
         last={[
           { label: 'Covered by your restriction', has: (e) => view.restrictions.some((r) => restricts(r, e)) },
           { label: 'Needs other equipment', has: (e) => !e.equipment.every((item) => props.gym.equipment.includes(item)) },
         ]}
         onClose={props.onClose}
-        onPick={(exerciseId) => attempt(swapExercise(entry.id, slot.slotId, exerciseId))}
+        onPick={(exerciseId) =>
+          attempt(pick ? swapAccessory(entry.id, pick.id, exerciseId) : swapExercise(entry.id, slot.slotId, exerciseId))
+        }
       />
     )
   }
@@ -186,8 +199,12 @@ export function WorkoutSheet(props: {
         sets={pick.sets}
         reps={pick.reps}
         seconds={exercise?.unit === 'seconds'}
+        others={props.others}
+        share={props.share && !pick.sized?.own}
         onClose={props.onClose}
-        onSave={(sets, reps) => updateAccessory(entry.id, pick.id, { sets, reps }).then(props.onClose)}
+        onSave={(sets, reps, share) =>
+          updateAccessory(entry.id, pick.id, { sets, reps, ...(share === undefined ? {} : { own: !share }) }).then(props.onClose)
+        }
       />
     )
   }
@@ -243,6 +260,7 @@ export function WorkoutSheet(props: {
 function LiftMenu(props: {
   view: View
   slot: PlannedSlot
+  others: string[]
   /** Closes the sheet and does it. */
   attempt: (work: Promise<unknown>) => void
   onClose: () => void
@@ -265,6 +283,20 @@ function LiftMenu(props: {
             label="Change sets and reps"
             hint={`Now ${sizeText(pick, exerciseOf(slot.exerciseId))}`}
             onClick={() => go('resize')}
+          />
+        )}
+        {pick && !started && (
+          <MenuItem
+            label={pick.swappedFrom ? 'Swap for something else' : 'Swap for today'}
+            hint={props.others.length > 0 ? 'Just for you, at the same sets and reps' : 'Same sets and reps'}
+            onClick={() => go('swap')}
+          />
+        )}
+        {pick?.swappedFrom && !started && (
+          <MenuItem
+            label={`Back to ${exerciseName(pick.swappedFrom)}`}
+            hint="Undoes the swap"
+            onClick={() => attempt(swapAccessory(entry.id, slotId, undefined))}
           />
         )}
         {slot.role === 'main' && !started && (
@@ -357,9 +389,14 @@ function AccessorySizeSheet(props: {
   sets: number
   reps: [number, number]
   seconds: boolean
-  onSave: (sets: number, reps: [number, number]) => Promise<void>
+  /** Who's training along. They get it too, with `share` ticked. */
+  others: string[]
+  share: boolean
+  /** `share` is undefined when there's nobody to share it with. */
+  onSave: (sets: number, reps: [number, number], share: boolean | undefined) => Promise<void>
   onClose: () => void
 }) {
+  const [share, setShare] = useState(props.share)
   const [sets, setSets] = useState(props.sets)
   const [low, setLow] = useState(props.reps[0])
   const [high, setHigh] = useState(props.reps[1])
@@ -379,13 +416,24 @@ function AccessorySizeSheet(props: {
         />
         <Stepper label="to" value={high} min={low} onChange={setHigh} />
       </div>
+      {props.others.length > 0 && (
+        <label className="toggle">
+          <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />{' '}
+          <span className="stack">
+            <span>Also for {listed(props.others)}</span>
+            <span className="muted small">
+              {share ? 'Whichever exercise they do for it.' : 'This one stays yours: their changes leave it alone too.'}
+            </span>
+          </span>
+        </label>
+      )}
       <p className="muted small">Next time this accessory comes up, it starts at this too.</p>
       {error && <p className="error">{error}</p>}
       <div className="actions">
         <button
           type="button"
           className="btn grow"
-          onClick={() => props.onSave(sets, [low, high]).catch((e: unknown) => setError((e as Error).message))}
+          onClick={() => props.onSave(sets, [low, high], props.others.length > 0 ? share : undefined).catch((e: unknown) => setError((e as Error).message))}
         >
           Save
         </button>

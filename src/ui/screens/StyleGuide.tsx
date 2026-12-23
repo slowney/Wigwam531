@@ -7,7 +7,7 @@ import { ConfirmButton, Segmented, Stepper } from '../components/forms.tsx'
 
 const COLORS = ['--bg', '--surface', '--surface-2', '--surface-3', '--border', '--text', '--text-2', '--muted', '--accent', '--warning', '--ok', '--danger']
 const SIZES = ['--fs-caption', '--fs-subhead', '--fs-body', '--fs-title', '--fs-large', '--fs-display']
-const ICONS: IconName[] = ['home', 'chart', 'person', 'settings', 'check', 'plus', 'swap', 'skip', 'note', 'timer', 'star', 'warning', 'chevron', 'up', 'down', 'trash', 'barbell']
+const ICONS: IconName[] = ['home', 'chart', 'person', 'people', 'settings', 'check', 'plus', 'swap', 'skip', 'note', 'timer', 'star', 'warning', 'chevron', 'up', 'down', 'trash', 'barbell']
 
 export function StyleGuide() {
   return (

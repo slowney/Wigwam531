@@ -3,6 +3,7 @@
 // from their screen, and only ever writes that one row. So two phones can't
 // disagree about a set, and it doesn't matter whether they run the same
 // program, or the same version of the app.
+import type { AccessoryPick } from './plan.ts'
 import type { Exercise } from './types.ts'
 
 /** Goes up when older phones could no longer make sense of it. */
@@ -39,6 +40,19 @@ export interface NowPick {
   shared?: true
 }
 
+/** An accessory whose sets and reps someone changed today, for everyone training with them. */
+export interface NowSize {
+  /** The pick on their phone. */
+  id: string
+  /** What it was before they swapped it for something they'd rather do, if they did. */
+  exerciseId: string
+  sets: number
+  reps: [number, number]
+  /** The reps are seconds. */
+  seconds?: true
+  at: number
+}
+
 /** What someone is training right now, as the others see it. */
 export interface NowTraining {
   version: number
@@ -57,6 +71,8 @@ export interface NowTraining {
   extra?: true
   /** The accessories they chose today. The ones that come with the day aren't in it. */
   picks: NowPick[]
+  /** The ones whose sets and reps they changed, those that come with the day included. */
+  sizes?: NowSize[]
   supersets: string[][]
   /** Their own exercises, for phones that have never heard of them. */
   exercises: Exercise[]
@@ -96,6 +112,24 @@ export function trainingWith<T extends Linked>(mine: Linked, others: ReadonlyArr
 
 /** What to link to when joining someone: what they joined, so the chain holds when they leave. */
 export const workoutToJoin = (other: Linked): string => other.joined ?? other.workout
+
+/** What an accessory is to the people training along, whatever this person does for it. */
+export const knownAs = (pick: Pick<AccessoryPick, 'exerciseId' | 'swappedFrom'>): string => pick.swappedFrom ?? pick.exerciseId
+
+/**
+ * The latest change the others made to the sets and reps of one of someone's
+ * accessories, if it's news. It's the same accessory if one phone got it from
+ * the other, or if it started out as the same exercise: two people often have
+ * it from their program, or picked it themselves. What each does for it now
+ * makes no difference.
+ */
+export function newSize<T extends NowSize>(pick: AccessoryPick, sizes: ReadonlyArray<T>, since = 0): T | undefined {
+  if (pick.sized?.own) return undefined
+  const after = Math.max(since, pick.sized?.at ?? 0)
+  return sizes
+    .filter((s) => s.at > after && (s.id === pick.id || s.exerciseId === knownAs(pick)))
+    .reduce<T | undefined>((a, b) => (a && a.at >= b.at ? a : b), undefined)
+}
 
 /** In the order they started, which is the order they lift in. */
 const inOrder = <T extends Pick<NowTraining, 'startedAt' | 'workout'>>(people: ReadonlyArray<T>): T[] =>

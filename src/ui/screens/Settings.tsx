@@ -3,12 +3,10 @@ import { Link } from 'react-router'
 import { isPersisted } from '../../db/db.ts'
 import { loadDefaults } from '../../db/defaults.ts'
 import { loadGym } from '../../db/gyms.ts'
-import { loadOwner } from '../../db/owner.ts'
 import type { Equipment } from '../../engine/types.ts'
 import { maxLoad } from '../../engine/weights.ts'
 import { AccountSection } from '../AccountSection.tsx'
 import { BackupSection } from '../BackupSection.tsx'
-import { GroupLink } from '../GroupSection.tsx'
 import { OthersSection } from '../OthersSection.tsx'
 import { RepeatsSection } from '../RepeatsSection.tsx'
 import { SpreadsheetSection } from '../SpreadsheetSection.tsx'
@@ -99,14 +97,11 @@ export function Settings() {
     void isPersisted().then(setPersisted)
   }, [])
   const standalone = isStandalone()
-  // Settings is open to a phone that's nobody's yet, and a group isn't.
-  const me = useLive(() => loadOwner(), [])?.me
 
   return (
     <>
       <h1>Settings</h1>
       <AccountSection />
-      {me && <GroupLink profileId={me.id} always />}
       <BackupSection />
       <OthersSection />
       <RepeatsSection />

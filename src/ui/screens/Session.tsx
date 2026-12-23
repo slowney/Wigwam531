@@ -208,13 +208,13 @@ export function Session({ planId }: { planId?: string } = {}) {
   const followersOf = (v: View) =>
     // Someone on an extra day isn't doing the same workout, so picks stay apart.
     views.filter((x) => x.person.followsProfileId === v.person.profile.id && x.extra === v.extra)
-  /** Everyone else who gets this person's picks: here, and from the workout's owner to the others' phones. */
-  const picksGoTo = (v: View) => [
-    ...followersOf(v).map((f) => f.person.profile.name),
-    ...(v.person.profile.id === together?.me
+  /** The ones training along on their own phones, for this phone's owner. */
+  const onTheirPhones = (v: View) =>
+    v.person.profile.id === together?.me
       ? together.others.filter((p) => p.finishedAt === undefined && (p.extra ?? false) === v.extra).map((p) => p.name)
-      : []),
-  ]
+      : []
+  /** Everyone else who gets this person's picks: here, and from the workout's owner to the others' phones. */
+  const picksGoTo = (v: View) => [...followersOf(v).map((f) => f.person.profile.name), ...onTheirPhones(v)]
   const company = picksGoTo(active)
   const share = sharePicks && company.length > 0
   // Pinned accessories come with the day; only picks fill its open slots.
@@ -619,6 +619,7 @@ export function Session({ planId }: { planId?: string } = {}) {
           }}
           onError={setError}
           share={sharePicks && picksGoTo(sheetView).length > 0}
+          others={plan ? [] : onTheirPhones(sheetView)}
           onRate={(exerciseId) => setRateTarget({ profileId: sheetView.person.profile.id, exerciseId })}
           onQuickAdd={(name) => setQuickAdd({ profileId: sheetView.person.profile.id, name })}
         />

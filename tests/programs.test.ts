@@ -16,8 +16,8 @@ import {
   unfollow,
 } from '../src/db/programs.ts'
 import { deleteScheme, saveScheme } from '../src/db/schemes.ts'
-import { addAccessory, rememberedPick, updateAccessory } from '../src/db/accessories.ts'
-import { logSet, setFromPlan, swapExercise } from '../src/db/logging.ts'
+import { addAccessory, addToSuperset, rememberedPick, swapAccessory, updateAccessory } from '../src/db/accessories.ts'
+import { logSet, setFromPlan, setSlotWeight, swapExercise } from '../src/db/logging.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { loadWeekOverview, loadWeekReview } from '../src/db/weeks.ts'
 import type { Program } from '../src/engine/program.ts'
@@ -378,5 +378,38 @@ describe('accessory sets and reps', () => {
     const plan = (await planFor(db, lead, entry.id)).slots.find((s) => s.slotId === pickId)!
     for (const i of [0, 1]) await logSet(setFromPlan(entry, plan, i, plan.sets[i]!, { weight: 30, reps: 15 }), undefined, db)
     await expect(updateAccessory(entry.id, pickId, { sets: 1, reps: [12, 15] }, db)).rejects.toThrow('2 sets are already logged')
+  })
+
+  it('stay when it is swapped for another exercise today, and so does its superset', async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    const session = await startSession([{ profileId: lead, dayId: 'd1' }], 'home', db, 1_000)
+    const { id } = (await db.entries.where('sessionId').equals(session).first())!
+    const now = async () => (await db.entries.get(id))!
+    for (const e of ['db-lateral-raise', 'plank']) await addAccessory(id, e, { forFollowers: false }, db)
+    const [side, plank] = (await now()).accessories.map((a) => a.id) as [string, string]
+    await addToSuperset(id, side, plank, db)
+    await updateAccessory(id, side, { sets: 4, reps: [12, 15] }, db)
+    await setSlotWeight(id, side, 25, db)
+
+    await swapAccessory(id, side, 'cable-lateral-raise', db)
+    const swapped = await now()
+    expect(swapped.accessories[0]).toMatchObject({ id: side, exerciseId: 'cable-lateral-raise', swappedFrom: 'db-lateral-raise', sets: 4, reps: [12, 15] })
+    expect(swapped.supersets).toEqual([[side, plank]])
+    expect(swapped.weights?.[side]).toBeUndefined()
+    // It's what gets planned, and what's remembered for next time.
+    expect((await planFor(db, lead, id)).slots.find((s) => s.slotId === side)?.exerciseId).toBe('cable-lateral-raise')
+    expect(await rememberedPick(lead, 'cable-lateral-raise', db)).toMatchObject({ sets: 4 })
+
+    await expect(swapAccessory(id, side, 'plank', db)).rejects.toThrow('already in')
+    // Seconds don't turn into reps.
+    await swapAccessory(id, plank, 'hammer-curl', db)
+    expect((await now()).accessories[1]!.reps).toEqual(findExercise('hammer-curl')!.reps)
+    await swapAccessory(id, plank, undefined, db)
+    expect((await now()).accessories[1]).toEqual({ id: plank, exerciseId: 'plank', sets: findExercise('plank')!.sets, reps: findExercise('plank')!.reps })
+
+    const slot = (await planFor(db, lead, id)).slots.find((s) => s.slotId === side)!
+    await logSet(setFromPlan(await now(), slot, 0, slot.sets[0]!, { weight: 15, reps: 15 }), undefined, db)
+    await expect(swapAccessory(id, side, undefined, db)).rejects.toThrow('already logged')
   })
 })
