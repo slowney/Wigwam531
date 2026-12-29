@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addToRecords, checkAgainst, e1rm, noRecords, recordsBefore, repeatedSets, repsToBeat, type PrCheck } from '../src/engine/records.ts'
+import { addToRecords, checkAgainst, e1rm, noRecords, recordsBefore, repsToBeat, type PrCheck } from '../src/engine/records.ts'
 import { beatPrescription, prChecks, type HistorySet } from '../src/engine/session.ts'
 
 function checkPr(set: { weight: number; reps: number }, history: ReadonlyArray<{ weight: number; reps: number; warmup: boolean }>): PrCheck {
@@ -126,39 +126,6 @@ describe('checking a whole history', () => {
     expect(fast.size).toBe(slow.size)
     for (const [id, want] of slow) expect(fast.get(id), id).toMatchObject(want)
     expect([...fast.values()].filter((c) => c.e1rmPr || c.repPr || c.heaviest).length).toBeGreaterThan(5)
-  })
-})
-
-describe('copies left by double taps', () => {
-  const set = (id: string, at: number, more = {}) => ({
-    id,
-    entryId: 'e1',
-    slotId: 'a',
-    index: 2,
-    exerciseId: 'squat',
-    warmup: false,
-    weight: 185,
-    reps: 5,
-    at,
-    ...more,
-  })
-
-  it('finds the later copies and keeps the first', () => {
-    expect(repeatedSets([set('c', 1_900), set('a', 1_000), set('b', 1_400)])).toEqual(['b', 'c'])
-  })
-
-  it('leaves anything that differs, or came later', () => {
-    expect(
-      repeatedSets([
-        set('a', 1_000),
-        set('reps', 1_400, { reps: 6 }),
-        set('note', 1_500, { note: 'left knee' }),
-        set('next set', 1_600, { index: 3 }),
-        set('warm-up', 1_700, { warmup: true }),
-        set('other person', 1_800, { entryId: 'e2' }),
-        set('minutes on', 200_000),
-      ]),
-    ).toEqual([])
   })
 })
 

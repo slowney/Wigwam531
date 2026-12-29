@@ -12,7 +12,8 @@ longer list here.
 
 | | What | Plan |
 |---|---|---|
-| **Next** | Other ways to train: upper/lower, push/pull/legs, strength or size, running beside lifting, then a step that suggests a program | [SCHEMES.md](SCHEMES.md) |
+| **Next** | Following along: joining someone on another program and doing their workout at your own weights | "Next: following along" in [SYNC.md](SYNC.md) |
+| **Then** | Other ways to train, for whoever wants them: push/pull/legs, upper/lower, strength or size, running beside lifting, then a step that suggests a program | [SCHEMES.md](SCHEMES.md) |
 | **Later** | An iPhone app | [IPHONE.md](IPHONE.md) |
 
 ## Waiting on a real try
@@ -64,7 +65,7 @@ Built and tested, but nobody has used them for real yet.
   It hasn't been reported to Dexie yet.
 - **A fourth person** ends the free server plan (about €3 a month after that).
 - **Code for several people on one phone** (about 200 lines, and 500 of tests) can go once every phone
-  runs a current version. So can the "Repeated sets" clean-up in Settings, once no phone shows it.
+  runs a current version.
 
 ## Found in the December review, not built
 
@@ -97,6 +98,6 @@ Kept because they were wanted at some point:
 ## Turned down
 
 So they don't come back by accident: counting only hard sets per muscle (easy ones count the same, as
-now; [SCHEMES.md](SCHEMES.md) says when to ask again); any sound; notifications for rest being over or someone starting;
-a daily streak or reminders that nag; warnings for stuck accessories; Call your shot on your own;
-sending a program as a file; typing in old TMs.
+now; [SCHEMES.md](SCHEMES.md) says when to ask again); a plan with only running; any sound;
+notifications for rest being over or someone starting; a daily streak or reminders that nag; warnings
+for stuck accessories; Call your shot on your own; sending a program as a file; typing in old TMs.

@@ -113,37 +113,3 @@ export function repsToBeat(weight: number, prescribedReps: number, records: Reco
   }
   return out
 }
-
-/** Two taps this close together were one tap that got counted twice. */
-const REPEAT_MS = 10_000
-
-/**
- * Copies left by double taps, from before a set could only be saved once: the
- * same set of the same workout, with the same numbers, seconds after the first.
- * The first is kept. One that differs in anything was changed by hand, so it stays.
- */
-export function repeatedSets(
-  sets: ReadonlyArray<{
-    id: string
-    entryId: string
-    slotId: string
-    index: number
-    exerciseId: string
-    warmup: boolean
-    weight: number
-    reps: number
-    rpe?: number
-    note?: string
-    at: number
-  }>,
-): string[] {
-  const lastAt = new Map<string, number>()
-  const repeats: string[] = []
-  for (const s of [...sets].sort((a, b) => a.at - b.at)) {
-    const same = JSON.stringify([s.entryId, s.slotId, s.index, s.exerciseId, s.warmup, s.weight, s.reps, s.rpe, s.note])
-    const before = lastAt.get(same)
-    if (before !== undefined && s.at - before <= REPEAT_MS) repeats.push(s.id)
-    lastAt.set(same, s.at)
-  }
-  return repeats
-}

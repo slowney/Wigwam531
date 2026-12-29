@@ -6,13 +6,18 @@ after trying a push/pull/legs program in the app as it is.
 **Wanted:** push/pull/legs (PPL) and other splits, running plans, a choice between
 strength and size, and after those a step that suggests a program.
 
+**Who for:** whoever wants one. The user stays on nSuns, and the partners can run what they like on their
+own. So before any of this comes following along with someone on another program. Without it, a partner who
+switches can still join a workout, but only to do a day of their own ("Next: following along" in
+[SYNC.md](SYNC.md)).
+
 **In short:**
 
 - **PPL and size programs mostly run already,** because sets × a rep range is a full
   kind of scheme. What's missing is around them: nearly every screen takes "main
   lift" to mean "has a training max".
-- **Running needs its own track** beside the lifting, not a place in the program. Beside lifting, and
-  as the main thing with lifting to keep strength, are worth building. Only running isn't, for now.
+- **Running needs its own track** beside the lifting, not a place in the program. It's either beside the
+  lifting, or the main thing with lifting to keep strength.
 - **Suggesting a program comes last,** once there's something to choose between.
 
 ## What a PPL does in today's app
@@ -107,8 +112,8 @@ Progress, goals, the recap, the review and the group's card.
 - **Day focus** for Push, Pull and Legs.
 - **Starting weights,** at set-up and when switching.
 - **Goal estimates** from how the lift has actually gone.
-- **Programs:** full body (2–3 days), upper/lower (4), PPL with upper/lower (5), and PPL
-  twice (6). Each big lift comes round twice a week in all of them.
+- **Programs,** in this order: PPL twice (6 days), upper/lower (4), PPL with upper/lower (5), and full
+  body (2–3). Each big lift comes round twice a week in all of them.
 
 **Done when** someone can set one up, train four weeks, get stuck, deload and carry on,
 with every screen making sense.
@@ -128,14 +133,14 @@ Progress screens, and switching keeps all history.
 
 ### 4. Running
 
-Asked for in December 2026: three options, built on evidence, and an honest answer to whether
-each is worth it.
+Two options, each built on evidence. A plan with only running was turned down in December 2026: it's the
+biggest change, for what [Nike Run Club](https://the5krunner.com/2026/12/22/free-sports-apps/) does for free
+while measuring the run.
 
-| | Worth building? | Why |
+| | When | Why |
 |---|---|---|
-| **Lifting first,** runs beside it | **Yes, and first** | Small: it's the conditioning plan with distances in it. The app knows which days are heavy, which a plain running app doesn't |
-| **Running first,** lifting to keep strength | **Yes, once someone has a race** | Medium. None of the apps below says it works out the least lifting that holds your TMs, then gives you your program back |
-| **Only running** | **Not now** | The biggest change, for what [Nike Run Club](https://the5krunner.com/2026/12/22/free-sports-apps/) does for free while measuring the run |
+| **Lifting first,** runs beside it | First | Small: it's the conditioning plan with distances in it. The app knows which days are heavy, which a plain running app doesn't |
+| **Running first,** lifting to keep strength | Once someone has a race | Medium. None of the apps below says it works out the least lifting that holds your TMs, then gives you your program back |
 
 **What this app can't do is measure a run.** A web app gets no location once the phone is locked
 ([WebKit](https://bugs.webkit.org/show_bug.cgi?id=193946) has shelved it), and can't read Apple
@@ -189,15 +194,6 @@ The numbers in brackets below are effect sizes: 0.2 is small, 0.5 is medium.
   sets are lighter.
 - **Where it's thin:** how much a strong lifter needs. Most of these people were runners or cyclists.
 
-#### Only running
-
-Once "running first" is there, this is the same plan with no lifting days, so ask again then. It
-would be three days a week, running and walking to start with, in weeks that can be repeated. The rules
-would be guardrails, not a promise: building up slowly didn't lower injuries in beginners (20.8% against
-20.3%, [review](https://pmc.ncbi.nlm.nih.gov/articles/PMC9528699/)), how easy and hard running is split hardly
-changes race times ([Oliveira 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11329428/)), and 27% finished Couch to 5K
-in [one study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10487403/).
-
 #### In what order
 
 1. **Distance and kind** (easy, long, hard) on a conditioning session, both optional. Useful with no
@@ -241,14 +237,4 @@ new entries in `src/data/`, and none needs a step above.
 
 ## For the user to decide
 
-Before step 2:
-
-1. **Which new program would you train on next?** They're built one at a time. Suggested: upper/lower
-   over 4 days, which fits how the garage trains now, then PPL, as it was asked for.
-2. **Will your partners stay on your program,** or pick their own? That decides how soon the group has
-   to compare people on different programs.
-
-Before step 4:
-
-3. **Leave "only running" out for now?** Suggested: yes, for the reasons in step 4.
-4. **What does the group see of runs?** Nothing, finished or not, or distance too.
+Before step 4: **what does the group see of runs?** Nothing, finished or not, or distance too.

@@ -8,7 +8,6 @@ import { maxLoad } from '../../engine/weights.ts'
 import { AccountSection } from '../AccountSection.tsx'
 import { BackupSection } from '../BackupSection.tsx'
 import { OthersSection } from '../OthersSection.tsx'
-import { RepeatsSection } from '../RepeatsSection.tsx'
 import { SpreadsheetSection } from '../SpreadsheetSection.tsx'
 import { InstallSteps, isStandalone } from '../components/InstallSteps.tsx'
 import { restText } from '../format.ts'
@@ -96,7 +95,6 @@ export function Settings() {
       <AccountSection />
       <BackupSection />
       <OthersSection />
-      <RepeatsSection />
       <SpreadsheetSection />
       <GarageSection />
       <LibrarySection />

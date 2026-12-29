@@ -1,7 +1,7 @@
 import { liveQuery } from 'dexie'
 import { describe, expect, it, vi } from 'vitest'
 import { addAccessory, removeAccessory } from '../src/db/accessories.ts'
-import { deleteSets, findRepeats, logSet, removeRepeats, restoreSet, setFromPlan, setRest } from '../src/db/logging.ts'
+import { deleteSets, logSet, restoreSet, setFromPlan, setRest } from '../src/db/logging.ts'
 import { planDay } from '../src/db/plans.ts'
 import { deleteSession, rateEntry, startSession } from '../src/db/sessions.ts'
 import { loadPast, loadWorkout } from '../src/db/workout.ts'
@@ -125,23 +125,5 @@ describe('putting a deleted set back', () => {
     await removeAccessory(entry.id, curl.slotId, db)
     await expect(restoreSet(curlRow, db)).rejects.toThrow("isn't in the workout")
     expect(await db.sets.where('entryId').equals(entry.id).count()).toBe(1)
-  })
-})
-
-describe('clearing copies left by old double taps', () => {
-  it('removes only the copies, and leaves nothing to find', async () => {
-    const { db, before } = await twoLifters()
-    const rows = await db.sets.where('sessionId').equals(before).toArray()
-    const total = await db.sets.count()
-    expect(await findRepeats(db)).toEqual([])
-    // How an old double tap looks: the same row again, a moment later.
-    await db.sets.bulkAdd(rows.slice(0, 3).map((s, i) => ({ ...s, id: `copy-${i}`, at: s.at + 300 })))
-    await db.sets.add({ ...rows[3]!, id: 'edited', at: rows[3]!.at + 300, reps: rows[3]!.reps + 1 })
-
-    expect((await findRepeats(db)).sort()).toEqual(['copy-0', 'copy-1', 'copy-2'])
-    expect(await removeRepeats(db)).toBe(3)
-    expect(await db.sets.count()).toBe(total + 1)
-    expect(await db.sets.get('edited')).toBeDefined()
-    expect(await removeRepeats(db)).toBe(0)
   })
 })

@@ -67,6 +67,66 @@ minutes at a set a minute; the free plan slows down from 25.
 phone picks up, but that phone would have to be open to do it. The leader would also need that
 person's restrictions and history, which are private.
 
+### Next: following along
+
+**Status:** a plan, nothing built. Asked for in December 2026, and it comes before any new program:
+without it, a partner who picks a push/pull/legs program can't do your workout with you any more.
+
+**Wanted:** everyone runs whatever program they like on their own. Joining someone, they choose between
+their own workout and that person's, worked out at their own weights.
+
+**Today** joining always means one of your own days, so two people only lift the same things if they're
+on the same program.
+
+**What people see**
+
+1. **Join** offers the other person's day ("Do Ned's Day 1 at your weights") and your own days, as now.
+   Theirs comes first, unless a day of yours still to do has the same lifts.
+2. **What it's worked out from** is there before you start, lift by lift: "185, from your TM", or "from
+   95 × 8 on Dec 3". Each can be changed. A lift there's nothing on asks for a set you know.
+3. **Counts as** one of your days still to do, with the closest one picked, or comes on top of your week.
+4. After that it's a workout like any other, with swaps, skips, Go lighter and the same accessories.
+
+**The weights**
+
+- **Main lifts** take the other person's sets, reps, percentages and cycle week, off your own numbers:
+  your TM if your program uses it, or 90% of your best e1RM of the last 12 weeks (`bestRecentE1rm`),
+  or the set you typed in. A TM your program doesn't use may be months old, so it's left out. A lift
+  that hasn't been done for weeks loses what time off takes (`timeOff.ts`).
+- **Rep-range lifts and accessories** go by your own last time, as always.
+- **An easy week stays easy:** your own deload goes before their normal week.
+
+**Your own program**
+
+- **A day it counts as** is done. On top, it's an extra day.
+- **TMs only move the way your program moves them.** With the same kind of 1+ set in both, it counts.
+  Otherwise the lift was skipped that week, and its TM holds.
+- **Everything else counts:** e1RMs, PRs, goals, sets per muscle and milestones.
+
+**What the group sees more of:** the day itself, from the start of a workout. That's its lifts, sets, reps
+and percentages, and whose TM each uses. Not the TMs, which are on the group's page already.
+
+**For whoever builds it**
+
+- **The day goes in the row** (`NowTraining`) as an extra field, so `TOGETHER_VERSION` stays. Someone on an
+  older version doesn't send it, and Join then says their phone needs the update.
+- **The entry keeps all of it:** the day, its schemes, the week type and cycle week, whose it was, the
+  numbers worked out, and what it counts as. Then a reload, or a change to the other program, changes
+  nothing. The numbers have to be kept, because an e1RM moves with every set logged.
+- **It's an extra day with main lifts** (`extra.ts`). That already keeps it out of the week and away from
+  the program. `WeekRow.days` only ever gets the person's own days.
+- **Look at every `isExtraDay`.** `alike` in `together.ts` keeps an extra day's accessories apart, and here
+  they belong together. `planEntry` leaves percentage sets out of an extra day's history.
+  `finishSession` has to mark the day it counts as. Challenges leave extra days out.
+
+**Done when** someone on 5/3/1 has followed an nSuns day on the trial, as one of their days and on top of
+their week, with a lift they had no TM for and in a deload, and the Start Week after each makes sense.
+
+**For the user to decide**
+
+1. **Does it take the place of one of your own days?** Suggested: it asks, with the closest one picked.
+2. **May the group see the day's lifts, sets and percentages?** Following along can't work without.
+
 ## Shared exercises
 
 - **Picks go to everyone in the workout.** "Picks also go to…" marks them as shared in

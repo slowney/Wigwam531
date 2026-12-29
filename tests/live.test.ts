@@ -12,7 +12,6 @@ import { acceptInvitation, createGroup, invite, loadGroupState, loadLeader, load
 import { loadCalendar, loadPastWorkout, loadPastWorkouts } from '../src/db/history.ts'
 import { loadMilestones } from '../src/db/milestones.ts'
 import { exerciseUse } from '../src/db/library.ts'
-import { findRepeats } from '../src/db/logging.ts'
 import { loadHome, loadStart, loadWeekPage, loadWeekToStart } from '../src/db/overview.ts'
 import { exportPerson, loadOthers, loadOwner, markHandedOver } from '../src/db/owner.ts'
 import { loadProgram } from '../src/db/profiles.ts'
@@ -80,7 +79,6 @@ describe('what the screens load', () => {
       (db, { lead }) =>
         db.results.add({ id: 'r', profileId: lead, kind: 'duel', outcome: 'win', against: 'x', name: 'X', exerciseId: 'squat', mine: { aimed: 1 }, theirs: { aimed: 1 }, at: 1 }),
     ],
-    ['repeated sets', (db) => findRepeats(db), aSet],
     ['where an exercise is used', (db) => exerciseUse('squat', db), aSet],
     ['the defaults', (db) => loadDefaults(db), (db) => saveRestTimes({ main: 45 }, db)],
   ]

@@ -2,7 +2,6 @@ import { findScheme } from '../data/schemes.ts'
 import { findDay } from '../engine/deload.ts'
 import { drivesTm } from '../engine/maxout.ts'
 import type { PlannedSet, PlannedSlot } from '../engine/plan.ts'
-import { repeatedSets } from '../engine/records.ts'
 import type { Lighter } from '../engine/session.ts'
 import type { Trim } from '../engine/time.ts'
 import { db as defaultDb, items, newId, type EntryRow, type SetRow, type WigwamDb } from './db.ts'
@@ -249,20 +248,6 @@ export async function restoreSet(set: SetRow, db: WigwamDb = defaultDb): Promise
     }
     if ((await savedKeys(set.entryId, db)).has(setKey(set))) throw new Error('That set has been logged again since.')
     await db.sets.add(set)
-  })
-}
-
-/** Copies of sets that old double taps left behind (see `repeatedSets`). */
-export async function findRepeats(db: WigwamDb = defaultDb): Promise<string[]> {
-  return repeatedSets(await db.sets.toArray())
-}
-
-/** Removes them, looking again first, so only what's a copy right now goes. Returns how many went. */
-export async function removeRepeats(db: WigwamDb = defaultDb): Promise<number> {
-  return db.transaction('rw', db.sets, async () => {
-    const ids = await findRepeats(db)
-    await db.sets.bulkDelete(ids)
-    return ids.length
   })
 }
 
