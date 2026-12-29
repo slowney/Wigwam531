@@ -1,7 +1,7 @@
 import { Fragment, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { exerciseName, findExercise } from '../../data/exercises.ts'
-import { addAccessory, applyAccessoryGroup } from '../../db/accessories.ts'
+import { addAccessory, applyAccessoryGroup, fillAccessories } from '../../db/accessories.ts'
 import { loadShots } from '../../db/challenges.ts'
 import type { SetRow } from '../../db/db.ts'
 import { deleteSets, logSet, logWarmups, restoreSet, setFromPlan, setRest, undoSet } from '../../db/logging.ts'
@@ -16,7 +16,7 @@ import { progressOf, type NowTraining } from '../../engine/together.ts'
 import { fillSlots } from '../../engine/suggest.ts'
 import type { Gym, Muscle } from '../../engine/types.ts'
 import { gapText } from '../components/AccessoryPicker.tsx'
-import { BackLink, ConfirmButton, MenuItem } from '../components/forms.tsx'
+import { Back, BackLink, ConfirmButton, JUST_FINISHED, MenuItem } from '../components/forms.tsx'
 import { JoinSheet, whoText } from '../components/JoinSheet.tsx'
 import { QuickAddSheet } from '../components/QuickAddSheet.tsx'
 import { RatingSheet } from '../components/RatingSheet.tsx'
@@ -314,7 +314,8 @@ export function Session({ planId }: { planId?: string } = {}) {
       slots,
     )
     if (picks.length === 0) throw new Error("Nothing's behind this week, so there's nothing to fill. Pick one by hand.")
-    for (const e of picks) await addAccessory(v.person.entry.id, e.id, { forFollowers: share })
+    const { id, accessories } = v.person.entry
+    await fillAccessories(id, picks.map((e) => e.id), accessories.length, { forFollowers: share })
   }
 
   const allDone = views.every((v) => v.next === undefined) && views.some((v) => v.logged.some((s) => !s.warmup))
@@ -361,7 +362,7 @@ export function Session({ planId }: { planId?: string } = {}) {
   }
   return (
     <div className="session">
-      {plan && <BackLink to="/" label="Home" />}
+      {plan && <Back to="/" />}
       {top}
       {behind}
 
@@ -540,7 +541,7 @@ export function Session({ planId }: { planId?: string } = {}) {
               run(async () => {
                 await finishSession(session.id)
                 void tellBests(session.id).catch((e: unknown) => console.error('Telling the others failed', e))
-                navigate(`/sessions/${session.id}`, { replace: true })
+                navigate(`/sessions/${session.id}`, { replace: true, state: JUST_FINISHED })
               })
             }
           />

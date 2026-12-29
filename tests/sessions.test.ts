@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { openDb } from '../src/db/db.ts'
-import { addAccessory, removeAccessory } from '../src/db/accessories.ts'
+import { addAccessory, fillAccessories, removeAccessory } from '../src/db/accessories.ts'
 import {
   deleteSets,
   logSet,
@@ -154,6 +154,22 @@ describe('logging', () => {
       [115, true],
       [135, true],
     ])
+  })
+})
+
+describe('filling the open slots', () => {
+  it('adds each once, however often it is tapped', async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    const sessionId = await startSession([{ profileId: lead, dayId: 'd1' }], 'home', db)
+    const { id } = await entryOf(db, sessionId, lead)
+    const picked = async () => (await db.entries.get(id))!.accessories.map((a) => a.exerciseId)
+    await addAccessory(id, 'face-pull', { forFollowers: false }, db)
+    const fill = () => fillAccessories(id, ['db-row', 'hammer-curl'], 1, { forFollowers: false }, db)
+    await Promise.all([fill(), fill()])
+    expect(await picked()).toEqual(['face-pull', 'db-row', 'hammer-curl'])
+    await fill()
+    expect(await picked()).toHaveLength(3)
   })
 })
 

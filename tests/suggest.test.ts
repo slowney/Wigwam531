@@ -317,6 +317,24 @@ describe('a focus', () => {
   })
 })
 
+describe('someone who has rated and done nothing yet', () => {
+  it('starts on what can get heavier, then bands and bodyweight, and last on what is risky for shoulders', () => {
+    const lats = suggest(input({ only: 'lats' }))
+    const rank = lats.map(({ exercise: e }) => (e.tags?.includes('shoulderRisk') ? 2 : ['band', 'bodyweight'].includes(e.load) ? 1 : 0))
+    expect(new Set(rank).size).toBe(3)
+    // Only among ones that cover as much.
+    for (const [i, s] of lats.entries()) {
+      const next = lats[i + 1]
+      if (next?.coverage === s.coverage) expect(rank[i], `${s.exercise.id} before ${next.exercise.id}`).toBeLessThanOrEqual(rank[i + 1]!)
+    }
+    expect(rank[0]).toBe(0)
+    // A rating, or having gone longest without, still says more.
+    expect(ids(suggest(input({ only: 'lats', ratings: ratings({ 'pull-up': 4 }) })))[0]).toBe('pull-up')
+    const done = new Map(lats.filter((s) => s.exercise.load !== 'bodyweight').map((s) => [s.exercise.id, 5]))
+    expect(suggest(input({ only: 'lats', lastDone: done }))[0]!.exercise.load).toBe('bodyweight')
+  })
+})
+
 describe("the week's projected volume", () => {
   it('counts logged sets, what is left today, and the other pending days, warm-ups aside', () => {
     const [day1, ...rest] = planWeek(NSUNS_4DAY, ctx)

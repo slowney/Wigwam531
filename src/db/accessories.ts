@@ -13,6 +13,24 @@ import { loadWeeks } from './weeks.ts'
 // reps, and supersets.
 
 /**
+ * Fills the open slots, all in one save. `beside` is how many accessories there
+ * were when these were picked: a second tap finds more than that, and does
+ * nothing, where it would have added everything again.
+ */
+export async function fillAccessories(
+  entryId: string,
+  exerciseIds: ReadonlyArray<string>,
+  beside: number,
+  options: { forFollowers: boolean },
+  db: WigwamDb = defaultDb,
+): Promise<void> {
+  await db.transaction('rw', [db.entries, db.programs, db.sessions, db.weeks], async () => {
+    if ((await db.entries.get(entryId))?.accessories.length !== beside) return
+    for (const id of exerciseIds) await addAccessory(entryId, id, options, db)
+  })
+}
+
+/**
  * Adds an accessory for today. With `forFollowers`, everyone training with
  * this person gets it too, unless they already have it: on this phone the
  * ones who follow them, and on their own phones everyone else (together.ts).

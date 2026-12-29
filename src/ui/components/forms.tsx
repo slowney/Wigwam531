@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { MUSCLE_LABELS, MUSCLES, type Muscle } from '../../engine/types.ts'
 import { useTapGuard } from '../hooks.ts'
 
@@ -27,6 +27,27 @@ export function BackLink({ to, label }: { to: string; label: string }) {
     </Link>
   )
 }
+
+/** To wherever this was opened from. Opened by itself, say after a restart, it goes to `to`. */
+export function Back({ to }: { to: string }) {
+  const navigate = useNavigate()
+  return (
+    <button
+      type="button"
+      className="back"
+      onClick={() => {
+        // The router keeps count of the screens before this one here.
+        const before = (window.history.state as { idx?: number } | null)?.idx ?? 0
+        void (before > 0 ? navigate(-1) : navigate(to, { replace: true }))
+      }}
+    >
+      ‹ Back
+    </button>
+  )
+}
+
+/** Goes along to a workout's summary when it's shown for finishing it, not for looking back at it. */
+export const JUST_FINISHED = 'finished'
 
 export function TextInput(props: {
   label: string

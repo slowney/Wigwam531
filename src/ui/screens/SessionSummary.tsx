@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import type { EntryRow, SetRow } from '../../db/db.ts'
@@ -16,7 +16,7 @@ import { prChecks, prKind, type PrKind } from '../../engine/session.ts'
 import type { Rating, Stars } from '../../engine/types.ts'
 import { BackupReminder } from '../BackupPrompt.tsx'
 import { ConditioningNudge } from '../components/Conditioning.tsx'
-import { ConfirmButton } from '../components/forms.tsx'
+import { Back, ConfirmButton, JUST_FINISHED } from '../components/forms.tsx'
 import { milestoneDetail, milestoneTitle } from '../components/Milestones.tsx'
 import { StarPicker } from '../components/RatingSheet.tsx'
 import { formatDate } from '../format.ts'
@@ -107,6 +107,7 @@ function tmLine(set: SetRow, person: PastPerson): { set: string; means: string }
 
 export function SessionSummary() {
   const { id = '' } = useParams()
+  const finished = useLocation().state === JUST_FINISHED
   const data = useLive(() => loadPastWorkout(id), [id])
   const gym = useLive(() => loadGym(), [])
   if (!data || !gym) return null
@@ -115,6 +116,7 @@ export function SessionSummary() {
 
   return (
     <>
+      {!finished && <Back to="/progress?w=1" />}
       <h1>Workout done</h1>
       <p className="muted">
         {formatDate(session.startedAt)}
@@ -225,9 +227,11 @@ export function SessionSummary() {
         <ConditioningNudge entry={data.people[0]!.entry} session={session} />
       )}
 
-      <Link to="/" className="btn btn-big">
-        Done
-      </Link>
+      {finished && (
+        <Link to="/" className="btn btn-big">
+          Done
+        </Link>
+      )}
 
       {session.status === 'done' && <FixWorkout sessionId={session.id} />}
     </>

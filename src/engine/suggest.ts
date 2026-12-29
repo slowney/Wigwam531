@@ -171,13 +171,24 @@ function byDay(a: Suggestion, b: Suggestion): number {
   return Number(b.fitsDay) - Number(a.fitsDay) || Number(a.backHeavy) - Number(b.backHeavy)
 }
 
-/** Rating first; then whichever covers more; then whichever was done longest ago. */
+/** Which to start on, all else being equal: what can get heavier, then bands and bodyweight, then what's risky for shoulders. */
+function startRank({ exercise }: Suggestion): number {
+  if (exercise.tags?.includes('shoulderRisk')) return 2
+  return exercise.load === 'band' || exercise.load === 'bodyweight' ? 1 : 0
+}
+
+/**
+ * Rating first; then whichever covers more; then whichever was done longest
+ * ago. For someone who has rated and done nothing yet that says nothing, and
+ * it would go by the alphabet.
+ */
 function byRating(a: Suggestion, b: Suggestion): number {
   return (
     byDay(a, b) ||
     b.stars - a.stars ||
     b.coverage - a.coverage ||
     (a.lastDone ?? 0) - (b.lastDone ?? 0) ||
+    startRank(a) - startRank(b) ||
     a.exercise.name.localeCompare(b.exercise.name)
   )
 }
