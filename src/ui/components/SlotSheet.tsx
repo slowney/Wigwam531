@@ -3,7 +3,7 @@ import { exerciseName } from '../../data/exercises.ts'
 import { findScheme } from '../../data/schemes.ts'
 import type { Tier } from '../../engine/program.ts'
 import { changeExercise, type SlotFields } from '../../engine/programEdit.ts'
-import type { Scheme } from '../../engine/schemes.ts'
+import { beatableRange, type Scheme } from '../../engine/schemes.ts'
 import { schemeSummary } from '../format.ts'
 import { ExercisePicker } from './ExercisePicker.tsx'
 import { ConfirmButton, Segmented } from './forms.tsx'
@@ -33,6 +33,10 @@ function progressionText(scheme: Scheme | undefined, tmName: string): string {
   if (scheme.build?.length) {
     const steps = scheme.build.map((sets) => `${sets[0]?.pct ?? 0}%`).join(', then ')
     return `Steps up a cycle (3 normal weeks) at a time: ${steps} of the ${tmName} TM, following the TM as it moves.`
+  }
+  const range = beatableRange(scheme)
+  if (range) {
+    return `Goes up 5 lb (upper body) or 10 (lower) once every set reaches ${range.reps[1]} reps, and never drops under ${scheme.sets[0]!.pct}% of the ${tmName} TM.`
   }
   const star = scheme.sets.find((s) => s.progression)
   return star

@@ -11,7 +11,7 @@ import {
 import { logSet, setFromPlan } from '../src/db/logging.ts'
 import { finishSession, startSession } from '../src/db/sessions.ts'
 import { currentWeek } from '../src/db/weeks.ts'
-import { addLeader, doWorkout, freshDb, lifts, planFor } from './helpers.ts'
+import { addLeader, doWorkout, freshDb, lifts, planFor, THEN } from './helpers.ts'
 
 describe('weeks', () => {
   it("start a new profile's Week 1 once, on its own", async () => {
@@ -66,7 +66,7 @@ describe('a week with a workout going', () => {
     await logSet(setFromPlan(entry, bench, star, bench.sets[star]!, { weight: 215, reps: 6 }), undefined, db, 1_001)
     await finishSession(session, db, 2_000)
     await endWeek(week.id, db, 3_000)
-    expect((await loadWeekReview(id, db))!.proposals.find((p) => p.exerciseId === 'bench-press')!.proposed).toBe(235)
+    expect((await loadWeekReview(id, db, THEN))!.proposals.find((p) => p.exerciseId === 'bench-press')!.proposed).toBe(235)
   })
 
   it('starts the next one once, however often the button is tapped', async () => {
@@ -112,7 +112,7 @@ describe('Start Week', () => {
     await doWorkout(db, [{ profileId: id, dayId: 'd1', star: 4, startWeight: 135 }], 1000)
     await doWorkout(db, [{ profileId: id, dayId: 'd2', star: 6 }], 2000)
 
-    const review = await loadWeekReview(id, db)
+    const review = await loadWeekReview(id, db, THEN)
     const byLift = Object.fromEntries(review!.proposals.map((p) => [p.exerciseId, p]))
     expect(byLift['bench-press']).toMatchObject({ proposed: 230, reason: 'progression', reps: 4 })
     expect(byLift['squat']).toMatchObject({ proposed: 290, reason: 'progression', reps: 6 })
@@ -124,14 +124,14 @@ describe('Start Week', () => {
     const db = freshDb()
     const id = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
     await doWorkout(db, [{ profileId: id, dayId: 'd3', star: 1 }], 1000)
-    const first = await loadWeekReview(id, db)
+    const first = await loadWeekReview(id, db, THEN)
     await startWeeks(
       [{ profileId: id, type: 'normal', tms: first!.proposals.map((p) => ({ exerciseId: p.exerciseId, lb: p.proposed, reason: 'progression' })) }],
       db,
       1500,
     )
     await doWorkout(db, [{ profileId: id, dayId: 'd3', star: 0 }], 2000)
-    const ohp = (await loadWeekReview(id, db))!.proposals.find((p) => p.exerciseId === 'overhead-press')
+    const ohp = (await loadWeekReview(id, db, THEN))!.proposals.find((p) => p.exerciseId === 'overhead-press')
     expect(ohp).toMatchObject({ reason: 'stall', proposed: 135, resetTo: 120 })
   })
 

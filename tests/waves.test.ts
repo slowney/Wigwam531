@@ -7,7 +7,7 @@ import { setCycleStep } from '../src/db/programs.ts'
 import { loadWeekReview, startWeeks } from '../src/db/weeks.ts'
 import { planSlot, waveIndex, type PlanContext } from '../src/engine/plan.ts'
 import { cycleResults, cycleStep, proposeTmChanges, UPPER_TABLE, type CycleSet } from '../src/engine/progression.ts'
-import { doWorkout, freshDb } from './helpers.ts'
+import { doWorkout, freshDb, THEN } from './helpers.ts'
 
 const TMS = { 'bench-press': 200, squat: 300, 'overhead-press': 100, deadlift: 400 }
 const ctx = (waveIndex: number, weekType: PlanContext['weekType'] = 'normal'): PlanContext => ({
@@ -146,7 +146,7 @@ describe('5/3/1 progression', () => {
     let clock = 1_000
     for (let n = 1; n <= 6; n++) {
       for (const dayId of ['d3', 'd4']) await doWorkout(db, [{ profileId: id, dayId, top: 0 }], (clock += 1_000))
-      const review = (await loadWeekReview(id, db))!
+      const review = (await loadWeekReview(id, db, THEN))!
       const reasons = Object.fromEntries(review.proposals.map((p) => [p.exerciseId, p.reason]))
       if (n === 3) expect(reasons).toMatchObject({ 'bench-press': 'cycleMissed', squat: 'cycleMissed', deadlift: 'skipped' })
       if (n === 6) {
@@ -171,7 +171,7 @@ describe('5/3/1 progression', () => {
       for (const dayId of ['d3', 'd4']) await doWorkout(db, [{ profileId: id, dayId }], (clock += 1_000))
       if (n < 3) await startWeeks([{ profileId: id, type: 'normal', tms: [] }], db, (clock += 1_000))
     }
-    const review = (await loadWeekReview(id, db))!
+    const review = (await loadWeekReview(id, db, THEN))!
     expect(Object.fromEntries(review.proposals.map((p) => [p.exerciseId, p.proposed]))).toMatchObject({ 'bench-press': 202.5, squat: 310 })
   })
 
@@ -184,7 +184,7 @@ describe('5/3/1 progression', () => {
     let clock = 1_000
     for (let week = 1; week <= 3; week++) {
       for (const dayId of ['d1', 'd2', 'd3', 'd4']) await doWorkout(db, [{ profileId: id, dayId }], (clock += 1_000))
-      const review = (await loadWeekReview(id, db))!
+      const review = (await loadWeekReview(id, db, THEN))!
       const bench = review.proposals.find((p) => p.exerciseId === 'bench-press')!
       if (week < 3) {
         expect(bench.reason).toBe('midCycle')

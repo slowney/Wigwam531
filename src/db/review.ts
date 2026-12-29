@@ -29,7 +29,7 @@ interface ReviewPage {
   pending: boolean
 }
 
-export async function loadReview(profileId: string, back = 0, db: WigwamDb = defaultDb): Promise<ReviewPage | undefined> {
+export async function loadReview(profileId: string, back = 0, db: WigwamDb = defaultDb, now = Date.now()): Promise<ReviewPage | undefined> {
   const program = await loadProgram(profileId, db)
   const blocks = await loadReviewBlocks(profileId, db)
   const at = blocks.length - 1 - back
@@ -42,7 +42,7 @@ export async function loadReview(profileId: string, back = 0, db: WigwamDb = def
   const ids = new Set(block.map((w) => w.id))
   const checks = prChecks(all, deloadWeekIds(await db.weeks.where('profileId').equals(profileId).toArray()))
   const conditioning = (await db.conditioning.where('profileId').equals(profileId).toArray()).filter((c) => ids.has(c.weekId))
-  const suggested = next ? undefined : (await loadWeekReview(profileId, db))?.proposals
+  const suggested = next ? undefined : (await loadWeekReview(profileId, db, now))?.proposals
   const cycle = cycleWeeks(program, findScheme).length > 0
   return {
     review: reviewCycle({

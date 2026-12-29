@@ -53,7 +53,7 @@ export interface PlannedSlot {
   missingTm: boolean
   warmups: PlannedSet[]
   sets: PlannedSet[]
-  /** Rep-range work: how today's weight came from last time's. Set by `planEntry`. */
+  /** How today's weight came from last time's: rep-range work, or a T2 past its share of the TM. Set by `planEntry`. */
   carried?: DoubleProgression
   /** A wave scheme's week, as in "3s week". */
   wave?: string

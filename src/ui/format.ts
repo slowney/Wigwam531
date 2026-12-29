@@ -2,7 +2,7 @@ import { openSlots } from '../engine/deload.ts'
 import type { WeekType } from '../engine/plan.ts'
 import type { ProgramDay } from '../engine/program.ts'
 import type { ProgramChange } from '../engine/programDiff.ts'
-import type { PercentSet, Scheme } from '../engine/schemes.ts'
+import { schemeShape, type PercentSet, type Scheme } from '../engine/schemes.ts'
 import type { ExerciseLookup } from '../engine/types.ts'
 
 /** "Planned: DB row, Face pull, Curls" for a day planned ahead. */
@@ -69,6 +69,10 @@ export function changeText(change: ProgramChange, nameOf: (exerciseId: string) =
       return `${change.day}: ${nameOf(change.exerciseId)} taken out`
     case 'liftSwapped':
       return `${change.day}: ${nameOf(change.exerciseId)} instead of ${nameOf(change.from)}`
+    case 'liftMoved': {
+      const sets = shapeText(schemeOf(change.schemeId))
+      return `${nameOf(change.exerciseId)}${sets ? ` ${sets}` : ''} is on ${change.day} now, not ${change.from}`
+    }
     case 'pinned':
       return `${change.day}: ${nameOf(change.exerciseId)} added, every time`
     case 'unpinned':
@@ -93,6 +97,12 @@ export function agoText(ms: number, now: number): string {
 /** "8–12", or just "5" when there's no range. */
 export function repRange(reps: readonly [number, number]): string {
   return reps[0] === reps[1] ? `${reps[0]}` : `${reps[0]}–${reps[1]}`
+}
+
+/** "5 × 10" or "3 × 6–8", for sets that are all alike. */
+export function shapeText(scheme: Scheme | undefined): string | undefined {
+  const shape = scheme && schemeShape(scheme)
+  return shape && `${shape.sets} × ${repRange(shape.reps)}`
 }
 
 /** A scheme in a few words: "9 sets, 65–95% · ★ 95%", or "4 × 6–8". */

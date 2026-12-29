@@ -10,7 +10,7 @@ import { planDay } from '../src/db/plans.ts'
 import { editProgram } from '../src/db/programs.ts'
 import { addRestriction } from '../src/db/restrictions.ts'
 import { activeSession, discardSession, finishSession, reopenSession, skipEntry, startSession } from '../src/db/sessions.ts'
-import { answerOffer, joinWorkout, loadTogether, trainTogether } from '../src/db/together.ts'
+import { answerOffer, joinWorkout, loadTogether, setShowsTraining, trainTogether } from '../src/db/together.ts'
 import { addPinned } from '../src/engine/programEdit.ts'
 import { progressOf, STALE_MS, trainingWith, whoseTurn, workoutToJoin, type NowTraining } from '../src/engine/together.ts'
 import { Garage, type GaragePhone } from './garage.ts'
@@ -277,6 +277,42 @@ describe('training together', () => {
     await reopenSession(again, ann.db, ++clock)
     await meet()
     expect((await together(bo)).joinable.map(names)).toEqual([['Ann']])
+  })
+
+  it('keeps someone out of sight who asked for it, until they join someone', async () => {
+    await setShowsTraining(bo.me, false, bo.db)
+    await start(bo)
+    await log(bo)
+    await start(ann)
+    await meet()
+    expect(garage.rows('nowTraining')).toMatchObject([{ name: 'Ann' }])
+    expect(await together(bo)).toMatchObject({ shows: false, joinable: [[{ name: 'Ann' }]] })
+    expect((await together(ann)).joinable).toEqual([])
+
+    // Training together takes two who can see each other.
+    await trainTogether((await sessionOf(bo)).id, bo.me, (await together(bo)).joinable[0]!, false, bo.db)
+    await meet()
+    const { others } = await together(ann)
+    expect(names(others)).toEqual(['Bo'])
+    expect(progressOf(others[0]!).done).toBe(1)
+  })
+
+  it('takes a workout down when that is turned off halfway, unless someone is in it', async () => {
+    await start(ann)
+    await meet()
+    await setShowsTraining(ann.me, false, ann.db)
+    await meet()
+    expect(garage.rows('nowTraining')).toEqual([])
+    await setShowsTraining(ann.me, true, ann.db)
+    await meet()
+    expect((await together(bo)).joinable.map(names)).toEqual([['Ann']])
+
+    await join(bo)
+    await meet()
+    await setShowsTraining(ann.me, false, ann.db)
+    await log(ann)
+    await meet()
+    expect(progressOf((await together(bo)).others[0]!).done).toBe(1)
   })
 
   it('loses nothing without a connection, and catches up after', async () => {

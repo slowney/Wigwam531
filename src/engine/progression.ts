@@ -65,6 +65,8 @@ type TmReason =
   | 'maxTestLowered'
   /** A 1RM day's best single backs the TM up. Raises are the program's job, so it holds. */
   | 'maxTestHeld'
+  /** Coming back after weeks without lifting. */
+  | 'timeOff'
 
 export interface TmProposal {
   exerciseId: string
@@ -100,6 +102,11 @@ export interface ProposalInput {
   cycleStep?: (exerciseId: string) => number
   /** The best single made on a 1RM day this week, by TM (see `maxResults`). */
   maxes?: Readonly<Record<string, number>>
+  /**
+   * Coming back after weeks without lifting: how much comes off each TM, in
+   * percent. 0 for one that was changed by hand since.
+   */
+  timeOff?: (exerciseId: string) => number
 }
 
 /** Classic 5/3/1: +5 lb a cycle on upper-body lifts, +10 on lower. */
@@ -113,17 +120,26 @@ const STALL_REPS = 1
 export function proposeTmChanges(input: ProposalInput): TmProposal[] {
   const rounding = input.rounding ?? DEFAULT_ROUNDING
   return Object.entries(input.tms).map(([exerciseId, current]): TmProposal => {
-    const proposal = programProposal(input, exerciseId, current, rounding)
-    const max = input.maxes?.[exerciseId]
-    if (max === undefined) return proposal
-    // A 1RM day only ever brings the TM down: rounded down, so the TM
-    // never lands above 90% of a single actually made.
-    const fromMax = percentOf(max, 90, { step: rounding.step, mode: 'down' })
-    if (fromMax < Math.min(current, proposal.proposed)) {
-      return { exerciseId, current, proposed: fromMax, reason: 'maxTestLowered', max }
-    }
-    return proposal.reason === 'skipped' ? { ...proposal, reason: 'maxTestHeld', max } : { ...proposal, max }
+    const proposal = weekProposal(input, exerciseId, current, rounding)
+    if (!input.timeOff) return proposal
+    // A raise earned before the break is gone with it. A test that came out lower still stands.
+    const lighter = percentOf(current, 100 - input.timeOff(exerciseId), rounding)
+    return proposal.proposed < lighter ? proposal : { exerciseId, current, proposed: lighter, reason: 'timeOff' }
   })
+}
+
+/** What the week that's ending says about one TM: its program, and a 1RM day if there was one. */
+function weekProposal(input: ProposalInput, exerciseId: string, current: number, rounding: Rounding): TmProposal {
+  const proposal = programProposal(input, exerciseId, current, rounding)
+  const max = input.maxes?.[exerciseId]
+  if (max === undefined) return proposal
+  // A 1RM day only ever brings the TM down: rounded down, so the TM
+  // never lands above 90% of a single actually made.
+  const fromMax = percentOf(max, 90, { step: rounding.step, mode: 'down' })
+  if (fromMax < Math.min(current, proposal.proposed)) {
+    return { exerciseId, current, proposed: fromMax, reason: 'maxTestLowered', max }
+  }
+  return proposal.reason === 'skipped' ? { ...proposal, reason: 'maxTestHeld', max } : { ...proposal, max }
 }
 
 function programProposal(input: ProposalInput, exerciseId: string, current: number, rounding: Rounding): TmProposal {
@@ -246,12 +262,14 @@ export function stalledLifts(proposals: ReadonlyArray<TmProposal>): number {
  * stalling (see `stalledLifts`) calls for a deload, and so do two or more
  * signs of fatigue (`fatigueReason`). Otherwise, after six normal weeks, a deload or a TM test comes
  * up, taking turns: a TM test if the last one was a deload, a deload if it
- * was a TM test. `weeks` is every week so far, the ending one included.
+ * was a TM test. `weeks` is every week so far, the ending one included, or
+ * only the ones since `timeOff`, which counts as a deload.
  */
 export function suggestWeekType(
   weeks: ReadonlyArray<{ number: number; type: WeekType }>,
   stalled: number,
   fatigue?: string,
+  timeOff = false,
 ): WeekTypeSuggestion | undefined {
   if (stalled >= 2) {
     return { type: 'deload', reason: `${stalled} lifts have stalled.` }
@@ -267,10 +285,10 @@ export function suggestWeekType(
     normal++
   }
   if (normal < WEEKS_BETWEEN_RESETS) return undefined
-  const since = last === 'deload' ? 'deload' : last === 'tmTest' ? 'TM test' : undefined
+  const since = last === 'deload' ? 'the last deload' : last === 'tmTest' ? 'the last TM test' : timeOff ? 'your time off' : undefined
   return {
-    type: last === 'deload' ? 'tmTest' : 'deload',
-    reason: since ? `${normal} normal weeks since the last ${since}.` : `${normal} normal weeks so far, with no deload yet.`,
+    type: last === 'deload' || (!last && timeOff) ? 'tmTest' : 'deload',
+    reason: since ? `${normal} normal weeks since ${since}.` : `${normal} normal weeks so far, with no deload yet.`,
   }
 }
 

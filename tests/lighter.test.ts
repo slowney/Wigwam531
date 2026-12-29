@@ -6,7 +6,7 @@ import { planDay } from '../src/db/plans.ts'
 import { loadWeekReview } from '../src/db/weeks.ts'
 import type { WigwamDb } from '../src/db/db.ts'
 import { offerLighter } from '../src/engine/session.ts'
-import { addLeader, freshDb, lifts, planFor } from './helpers.ts'
+import { addLeader, freshDb, lifts, planFor, THEN } from './helpers.ts'
 
 async function started(presetId = 'nsuns-4day-row') {
   const db = freshDb()
@@ -59,7 +59,7 @@ describe('after a missed set', () => {
     await setLighter((await entry()).id, (await main()).slotId, { from: 2, pct: 90 }, db)
     await log(2, 8)
     await finishSession(sessionId, db, 9_000)
-    const review = (await loadWeekReview(id, db))!
+    const review = (await loadWeekReview(id, db, THEN))!
     expect(review.proposals.find((p) => p.exerciseId === 'bench-press')).toMatchObject({ reason: 'skipped', proposed: 200 })
   })
 
@@ -72,7 +72,7 @@ describe('after a missed set', () => {
     await log(2, 5)
     await finishSession(sessionId, db, 9_000)
     const lift = (await main()).exerciseId
-    expect((await loadWeekReview(id, db))!.proposals.find((p) => p.exerciseId === lift)!.missed).toBeUndefined()
+    expect((await loadWeekReview(id, db, THEN))!.proposals.find((p) => p.exerciseId === lift)!.missed).toBeUndefined()
   })
 
   it('says nothing about rep ranges, or a last set', async () => {

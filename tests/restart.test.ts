@@ -17,7 +17,7 @@ import {
 } from '../src/db/weeks.ts'
 import { cycleWeeks, waveIndex } from '../src/engine/plan.ts'
 import type { WigwamDb } from '../src/db/db.ts'
-import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
+import { addLeader, doWorkout, freshDb, lifts, THEN } from './helpers.ts'
 
 const DAY = 86_400_000
 
@@ -71,7 +71,7 @@ describe('restarting a week', () => {
     // Its workout stays in history...
     expect(await db.sets.where('weekId').equals(two.id).count()).toBeGreaterThan(0)
     // ...but Start Week reviews Week 1 as it was: 4 on the 1+ set, not the restarted week's 0.
-    const review = (await loadWeekReview(lead, db))!
+    const review = (await loadWeekReview(lead, db, THEN))!
     expect(review.proposals.find((p) => p.exerciseId === 'bench-press')).toMatchObject({ current: 200, proposed: 205 })
 
     await startWeeks([{ profileId: lead, type: 'deload', tms: [] }], db, 6 * DAY)

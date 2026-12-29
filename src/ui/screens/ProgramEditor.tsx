@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { exerciseName, findExercise, shortName } from '../../data/exercises.ts'
+import { findScheme } from '../../data/schemes.ts'
 import { newId, type ProfileRow } from '../../db/db.ts'
 import { loadFollowed } from '../../db/following.ts'
 import { loadGroupState } from '../../db/group.ts'
 import { loadHidden } from '../../db/library.ts'
 import { loadProgram, loadTms } from '../../db/profiles.ts'
 import { editProgram } from '../../db/programs.ts'
+import { loadWeekOverview } from '../../db/weeks.ts'
 import {
   DAY_FOCUS_LABELS,
   dayFocus,
@@ -23,6 +25,7 @@ import {
   MAX_MAINS,
   moveDay,
   moveMainSlot,
+  moveSupplemental,
   newMainSlot,
   removeAccessorySlot,
   removeDay,
@@ -32,6 +35,7 @@ import {
   renameProgram,
   setDayFocus,
   setFlexSlots,
+  supplementalWork,
   updateMainSlot,
 } from '../../engine/programEdit.ts'
 import { ExercisePicker } from '../components/ExercisePicker.tsx'
@@ -39,7 +43,7 @@ import { BackLink, ConfirmButton, Segmented, Stepper } from '../components/forms
 import { SaveTemplateSheet, SlotMeta, useNotice, type Tms } from '../components/programParts.tsx'
 import { SlotSheet } from '../components/SlotSheet.tsx'
 import { SwitchProgramSheet } from '../components/SwitchProgramSheet.tsx'
-import { accessoryText, listed } from '../format.ts'
+import { accessoryText, listed, shapeText } from '../format.ts'
 import { Chev, Fold, Icon } from '../icons.tsx'
 import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
@@ -97,11 +101,12 @@ export function ProgramEditor() {
       hidden: await loadHidden(me.id),
       followed: await loadFollowed(me.id),
       group: (await loadGroupState(me.id)).group,
+      week: await loadWeekOverview(me.id),
     }),
     [me.id],
   )
   if (!data) return null
-  const { program, tms, hidden, followed, group } = data
+  const { program, tms, hidden, followed, group, week } = data
   if (!program) {
     return (
       <>
@@ -112,10 +117,20 @@ export function ProgramEditor() {
   }
   if (followed) return <FollowedProgram profile={me} program={program} followed={followed} leader={group?.leader ?? 'Your group'} tms={tms} hidden={hidden} />
   const followers = group?.leads ? group.people.filter((p) => p.follows).map((p) => p.name) : []
-  return <Editor profile={me} program={program} tms={tms} hidden={hidden} followers={followers} />
+  // Other weeks leave the 5 × 10 out, so moving it changes nothing in them.
+  const underway = week.week?.type === 'normal' && !week.complete && week.pending.length < program.days.length
+  return <Editor profile={me} program={program} tms={tms} hidden={hidden} followers={followers} underway={underway} />
 }
 
-function Editor(props: { profile: ProfileRow; program: Program; tms: Tms; hidden: ReadonlySet<string>; followers: string[] }) {
+function Editor(props: {
+  profile: ProfileRow
+  program: Program
+  tms: Tms
+  hidden: ReadonlySet<string>
+  followers: string[]
+  /** Some of this week is done, and some isn't. */
+  underway: boolean
+}) {
   const { profile, program, tms, followers } = props
   const [sheet, setSheet] = useState<SheetState>()
   const [notice, setNotice] = useNotice()
@@ -207,6 +222,8 @@ function Editor(props: { profile: ProfileRow; program: Program; tms: Tms; hidden
       >
         + Add a day
       </button>
+
+      <Supplemental program={program} underway={props.underway} onEdit={edit} />
 
       <section className="card">
         <h2>Whole program</h2>
@@ -307,6 +324,39 @@ function Editor(props: { profile: ProfileRow; program: Program; tms: Tms; hidden
 
       {notice}
     </>
+  )
+}
+
+/** For 5/3/1: whether a lift's 5 × 10 or 10 × 5 comes after its main sets or on another day. */
+function Supplemental(props: { program: Program; underway: boolean; onEdit: (fn: (p: Program) => Program) => void }) {
+  const { program, underway, onEdit } = props
+  const work = supplementalWork(program, findExercise, findScheme)
+  if (!work) return null
+  const shapes = new Set(work.slots.map((s) => shapeText(findScheme(s.schemeId))))
+  const sets = (shapes.size === 1 && [...shapes][0]) || 'second part'
+  return (
+    <section className="card">
+      <h2>Each lift's {sets}</h2>
+      <Segmented
+        label={`When to do each lift's ${sets}`}
+        value={work.day}
+        onChange={(day) => day !== 'mixed' && onEdit((p) => moveSupplemental(p, day, findExercise, findScheme))}
+        options={[
+          { value: 'same', label: 'Same day' },
+          { value: 'other', label: 'Another day' },
+        ]}
+      />
+      <p className="muted small no-margin">
+        {work.day === 'same'
+          ? 'Straight after its main sets. On another day, every lift comes up twice a week, which tends to build strength a little faster.'
+          : 'On the other upper or lower day, so every lift comes up twice a week. That tends to build strength a little faster.'}
+      </p>
+      {underway && (
+        <p className="small warn-text">
+          This week is partway. Changed now, some lifts get theirs twice this week and others not at all, so it's best done between weeks.
+        </p>
+      )}
+    </section>
   )
 }
 

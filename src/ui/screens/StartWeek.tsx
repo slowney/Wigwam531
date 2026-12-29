@@ -5,11 +5,12 @@ import { findScheme } from '../../data/schemes.ts'
 import type { Conditioning } from '../../db/conditioning.ts'
 import type { TmChangeReason } from '../../db/db.ts'
 import { loadWeekToStart, type WeekToStart } from '../../db/overview.ts'
-import { expectedWave, startWeeks } from '../../db/weeks.ts'
+import { startWeeks } from '../../db/weeks.ts'
 import { defaultDeload, isFiveThreeOne, type DeloadChoice } from '../../engine/deload.ts'
 import { cycleWeeks, type WeekType } from '../../engine/plan.ts'
 import { dayLabel } from '../../engine/program.ts'
 import type { TmProposal } from '../../engine/progression.ts'
+import type { TimeOff } from '../../engine/timeOff.ts'
 import { change, type WeekRecap } from '../../engine/metrics.ts'
 import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, Segmented } from '../components/forms.tsx'
@@ -80,25 +81,28 @@ interface Choice {
   wave?: number
 }
 
+/** What a TM change is saved as, when it isn't the program's own progression. */
+const SAVED_AS: Partial<Record<TmProposal['reason'], TmChangeReason>> = { tmTestFailed: 'tmTest', maxTestLowered: 'maxTest', timeOff: 'reset' }
+
+const asProposed = (proposals: ReadonlyArray<TmProposal>): Choice['tms'] =>
+  Object.fromEntries(proposals.map((p) => [p.exerciseId, { lb: p.proposed, reason: SAVED_AS[p.reason] ?? 'progression' }]))
+
+const asTheyWere = (proposals: ReadonlyArray<TmProposal>): Choice['tms'] =>
+  Object.fromEntries(proposals.map((p) => [p.exerciseId, { lb: p.current, reason: 'manual' }]))
+
 function initialChoice(item: WeekToStart): Choice {
-  const tms: Choice['tms'] = {}
-  for (const p of item.review.proposals) {
-    const reason: TmChangeReason =
-      p.reason === 'tmTestFailed' ? 'tmTest' : p.reason === 'maxTestLowered' ? 'maxTest' : 'progression'
-    tms[p.exerciseId] = { lb: p.proposed, reason }
-  }
   // A due deload or TM test comes preselected; it's still one tap to change.
   const deload = item.program && isFiveThreeOne(item.program, findScheme) ? defaultDeload(item.program) : undefined
-  const wave = item.program ? expectedWave(item.weeks, item.program) : undefined
   return {
     type: item.review.suggestion?.type ?? 'normal',
-    tms,
+    tms: asProposed(item.review.proposals),
     ...(deload ? { deload } : {}),
-    ...(wave !== undefined ? { wave } : {}),
+    ...(item.wave !== undefined ? { wave: item.wave } : {}),
   }
 }
 
-function why(p: TmProposal): string {
+/** Why a TM is offered as it is. `lb` is where it stands now, after any changes by hand. */
+function why(p: TmProposal, lb: number): string {
   const bump = p.proposed - p.current
   switch (p.reason) {
     case 'progression':
@@ -127,12 +131,35 @@ function why(p: TmProposal): string {
       return `${missedText(p)}. It holds unless you raise it`
     case 'cycleStall':
       return `${missedText(p)}, and the cycle before fell short too. The TM is probably too high`
+    case 'timeOff':
+      return lb === p.current ? 'Stays as it was' : `${Math.abs(lb - p.current)} ${lb < p.current ? 'lighter' : 'heavier'} after the time off`
   }
 }
 
 /** "3s week: 205 × 2 of 3, 5/3/1 week: 215 × 0 of 1". */
 const missedText = (p: TmProposal) =>
   (p.missed ?? []).map((m) => `${m.week}: ${m.weight} × ${m.reps} of ${m.needed}`).join(', ')
+
+/** What time off did to the TMs, with one tap to put them back or take the lighter ones after all. */
+function AfterTimeOff(props: { timeOff: TimeOff; proposals: ReadonlyArray<TmProposal>; tms: Choice['tms']; onChange: (tms: Choice['tms']) => void }) {
+  const { timeOff, proposals, tms, onChange } = props
+  const offered = proposals.some((p) => p.proposed < p.current)
+  const kept = proposals.every((p) => tms[p.exerciseId]!.lb >= p.current)
+  const easy = 'Take the first week easy: fewer sets, lighter accessories, and stop the + sets early.'
+  return (
+    <>
+      <p className="small">
+        {timeOff.weeks} weeks without lifting
+        {!offered ? `. ${easy}` : kept ? `. About ${timeOff.pct}% lighter is the safer start. ${easy}` : `, so these start about ${timeOff.pct}% lighter. ${easy} If it all feels light, raise them again next week.`}
+      </p>
+      {offered && (
+        <button type="button" className="btn btn-quiet btn-small as-before" onClick={() => onChange(kept ? asProposed(proposals) : asTheyWere(proposals))}>
+          {kept ? 'Start lighter' : 'Keep them as they were'}
+        </button>
+      )}
+    </>
+  )
+}
 
 /** Worth a second look before starting the week. */
 const NEEDS_A_LOOK: ReadonlySet<TmProposal['reason']> = new Set(['stall', 'tmTestBorderline', 'cycleMissed', 'cycleStall'])
@@ -233,6 +260,7 @@ function Review({ profileId, item }: { profileId: string; item: WeekToStart }) {
       {review.proposals.length > 0 && (
         <section className="card">
           <h2>Training maxes</h2>
+          {review.timeOff && <AfterTimeOff timeOff={review.timeOff} proposals={review.proposals} tms={choice.tms} onChange={(tms) => update({ tms })} />}
           {review.proposals.map((p) => {
             const t = choice.tms[p.exerciseId]!
             return (
@@ -240,7 +268,8 @@ function Review({ profileId, item }: { profileId: string; item: WeekToStart }) {
                 <div className="grow stack">
                   <strong>{exerciseName(p.exerciseId)}</strong>
                   <span className={NEEDS_A_LOOK.has(p.reason) ? 'small warn-text' : 'muted small'}>
-                    {why(p)} · was {p.current}
+                    {why(p, t.lb)}
+                    {(p.reason !== 'timeOff' || t.lb !== p.current) && ` · was ${p.current}`}
                   </span>
                   {p.resetTo !== undefined && t.lb !== p.resetTo && (
                     <button

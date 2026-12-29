@@ -23,7 +23,7 @@ import { activeSession, linkOf, type Participant, startSession } from './session
 export interface Together {
   /** Whose phone this is. */
   me?: string
-  /** They're in a group that can see what they're training. */
+  /** The group sees what they're training. */
   shows: boolean
   /** Everyone in the workout they're in, themselves left out. */
   others: NowTraining[]
@@ -62,7 +62,8 @@ interface Around {
 
 async function lookAround(db: WigwamDb, now: number): Promise<Around> {
   const place = await placeToShow(db)
-  const me = (await loadOwner(db)).me?.id
+  const owner = (await loadOwner(db)).me
+  const me = owner?.id
   if (!place || !me) return { me, shows: false, with: [], without: [], newer: [] }
   const rows = (await db.nowTraining.toArray()).filter(
     (r) => r.realmId === place.realmId && r.id !== place.id && now - Math.max(r.at, r.startedAt) < STALE_MS,
@@ -73,7 +74,8 @@ async function lookAround(db: WigwamDb, now: number): Promise<Around> {
   const others = theirs ? trainingWith(linkOf(theirs), readable) : []
   return {
     me,
-    shows: true,
+    // Someone who keeps it to themselves still has to be seen by whoever they train with.
+    shows: !owner.quietTraining || theirs?.joined !== undefined || others.length > 0,
     session: theirs,
     with: others.sort((a, b) => a.startedAt - b.startedAt),
     without: readable.filter((r) => !others.includes(r)),
@@ -108,9 +110,14 @@ export async function showTraining(training: NowTraining, db: WigwamDb = default
   const shown = await db.nowTraining.get(place.id)
   // Another phone of theirs may have a newer version of the app.
   if (shown && (shown.version > training.version || same(plain(shown), training))) return
-  // Finished since the screen last looked.
-  if ((await db.sessions.get(training.workout))?.status !== 'active') return
+  // Finished, or kept to themselves, since the screen last looked.
+  if ((await db.sessions.get(training.workout))?.status !== 'active' || !(await lookAround(db, now)).shows) return
   await db.nowTraining.put({ ...training, id: place.id, realmId: place.realmId, at: now })
+}
+
+/** Whether the group sees when they're training. Turned off, a workout that's showing goes too (`togetherWork`). */
+export const setShowsTraining = async (profileId: string, shows: boolean, db: WigwamDb = defaultDb): Promise<void> => {
+  await db.profiles.update(profileId, { quietTraining: shows ? undefined : true })
 }
 
 // ── Joining ────────────────────────────────────────────────────────────────
@@ -306,7 +313,7 @@ export async function answerOffer(offer: Offer, yes: boolean, db: WigwamDb = def
 // ── Keeping it up to date ──────────────────────────────────────────────────
 
 interface TogetherWork {
-  /** Their own workout is over: take it down, or say so while the others go on. */
+  /** Their own workout is over, or theirs alone to see: take it down, or say so while the others go on. */
   over?: { id: string; finishedAt?: number }
   take?: Taking
 }
@@ -315,6 +322,7 @@ export async function togetherWork(db: WigwamDb = defaultDb, now = Date.now()): 
   const place = await placeToShow(db)
   if (!place) return {}
   const work: TogetherWork = {}
+  const around = await lookAround(db, now)
   const shown = await db.nowTraining.get(place.id)
   if (shown) {
     const session = await db.sessions.get(shown.workout)
@@ -325,9 +333,9 @@ export async function togetherWork(db: WigwamDb = defaultDb, now = Date.now()): 
       const goesOn = session?.endedAt !== undefined && trainingWith(shown, others).length > 0
       if (!goesOn) work.over = { id: shown.id }
       else if (shown.finishedAt === undefined) work.over = { id: shown.id, finishedAt: session.endedAt }
-    }
+    } else if (!around.shows) work.over = { id: shown.id }
   }
-  const taking = (await picksFor(await lookAround(db, now), db, now))?.take
+  const taking = (await picksFor(around, db, now))?.take
   if (taking) work.take = taking
   return work
 }

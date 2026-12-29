@@ -51,6 +51,8 @@ export interface ProfileRow {
   conditioning?: ConditioningPrefs
   /** Their group isn't sent notifications about their new bests. */
   quietBests?: true
+  /** Their group doesn't see that they're training, unless they train together (see together.ts). */
+  quietTraining?: true
 }
 
 export interface ProgramRow {

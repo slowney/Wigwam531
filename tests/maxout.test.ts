@@ -5,7 +5,7 @@ import { finishSession, startSession } from '../src/db/sessions.ts'
 import { currentWeek, endWeek, loadWeekReview, startWeeks } from '../src/db/weeks.ts'
 import { bestRecentE1rm, drivesTm, maxOutSets, maxResults, maxTarget } from '../src/engine/maxout.ts'
 import { beatPrescription } from '../src/engine/session.ts'
-import { addLeader, doWorkout, freshDb, lifts, planFor } from './helpers.ts'
+import { addLeader, doWorkout, freshDb, lifts, planFor, THEN } from './helpers.ts'
 
 const DAY = 86_400_000
 
@@ -134,7 +134,7 @@ describe('making a day a 1RM day', () => {
     }
     await finishSession(sessionId, db, ++at)
     await endWeek((await currentWeek(lead, db))!.id, db, 3 * DAY)
-    const review = (await loadWeekReview(lead, db))!
+    const review = (await loadWeekReview(lead, db, THEN))!
     // 90% of 200.
     expect(review.proposals.find((p) => p.exerciseId === 'bench-press')).toMatchObject({
       current: 200,

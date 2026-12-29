@@ -15,6 +15,12 @@ import { programFor } from '../src/db/weeks.ts'
 
 export const freshDb = (): WigwamDb => openDb(`test-${crypto.randomUUID()}`)
 
+/**
+ * When most tests' workouts happen: 1970. Start Week has to be told, or it
+ * takes everything between then and today for time off.
+ */
+export const THEN = 0
+
 export type Tms = Record<string, number>
 
 export const lifts = (bench: number, squat: number, ohp: number, deadlift: number): Tms => ({

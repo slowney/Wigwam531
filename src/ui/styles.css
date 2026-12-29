@@ -741,6 +741,10 @@ h2 {
   margin-top: 6px;
 }
 
+.as-before {
+  margin-bottom: var(--s3);
+}
+
 /* Week view */
 
 .status {

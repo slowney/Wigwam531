@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { findExercise } from '../src/data/exercises.ts'
 import { HOME_GYM } from '../src/data/gym.ts'
 import type { PlannedSet } from '../src/engine/plan.ts'
+import { startSession } from '../src/db/sessions.ts'
+import { startWeeks } from '../src/db/weeks.ts'
+import { loadPast, loadWorkout } from '../src/db/workout.ts'
+import type { WeekType } from '../src/engine/plan.ts'
 import { scrollFor } from '../src/ui/workout/keepInPlace.ts'
 import { plannedLineOf, plannedSummary, platesText, quickAmounts, restLeft, shiftRest } from '../src/ui/workout/text.ts'
+import { hintsFor, personOf, viewOf } from '../src/ui/workout/view.ts'
+import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
 
 describe('keeping the next set in place', () => {
   // What the screen would show after scrolling: where the set's top ends up.
@@ -108,5 +114,41 @@ describe('a rest made longer', () => {
   it('keeps its length when there was time to spare, or when it is made shorter', () => {
     expect(shiftRest(rest, 30, 70_000)).toEqual({ endsAt: 130_000, seconds: 90 })
     expect(shiftRest(rest, -30, 10_000)).toEqual({ endsAt: 70_000, seconds: 90 })
+  })
+})
+
+describe('what to know before a set', () => {
+  /** Every set of the T1, with what's said before it, after a first week with 3 reps on the 1+ set. */
+  async function hints({ type = 'normal', presetId = 'nsuns-4day', maxOut }: { type?: WeekType; presetId?: string; maxOut?: true } = {}) {
+    const db = freshDb()
+    const id = await addLeader(db, 'Lead', lifts(225, 275, 135, 315), 1, presetId)
+    const dayId = 'd1'
+    await doWorkout(db, [{ profileId: id, dayId, star: 3, top: 6 }], 1_000)
+    await startWeeks([{ profileId: id, type, tms: [] }], db, 2_000)
+    const session = await startSession([{ profileId: id, dayId }], 'home', db, 3_000)
+    if (maxOut) await db.entries.where('sessionId').equals(session).modify({ maxOut: { [`${dayId}-t1`]: {} } })
+    const { people, gym } = await loadWorkout(undefined, db)
+    const view = viewOf(personOf(people[0]!, await loadPast(session, db)), gym, 3_000)
+    const slot = view.slots[0]!
+    return slot.sets.map((set, i) => ({ plus: set.amrap, says: hintsFor(view, slot, i, set.weight) }))
+  }
+  const STOP = 'Stop with a rep or two left'
+
+  it('says to stop short of failure first, before the reps that would be a PR', async () => {
+    for (const presetId of ['nsuns-4day', '531-bbb-4day']) {
+      const sets = await hints({ presetId })
+      expect(sets.filter((s) => s.plus).length, presetId).toBeGreaterThan(0)
+      for (const { plus, says } of sets) expect(says.indexOf(STOP), presetId).toBe(plus ? 0 : -1)
+    }
+    const star = (await hints()).find((s) => s.plus)!
+    expect(star.says[1]).toMatch(/^4 reps beats your best/)
+  })
+
+  it('leaves out what is meant to go all the way, and what is light on purpose', async () => {
+    for (const how of [{ type: 'tmTest' }, { type: 'deload' }, { maxOut: true }] as const) {
+      const sets = await hints(how)
+      expect(sets.length).toBeGreaterThan(0)
+      expect(sets.flatMap((s) => s.says)).not.toContain(STOP)
+    }
   })
 })

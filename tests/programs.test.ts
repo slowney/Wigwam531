@@ -22,7 +22,7 @@ import { startSession } from '../src/db/sessions.ts'
 import { loadWeekOverview, loadWeekReview } from '../src/db/weeks.ts'
 import type { Program } from '../src/engine/program.ts'
 import { addMainSlot, addPinned, removeDay, removeMainSlot, updateMainSlot } from '../src/engine/programEdit.ts'
-import { addFollower, addLeader, doWorkout, freshDb, lifts, planFor } from './helpers.ts'
+import { addFollower, addLeader, doWorkout, freshDb, lifts, planFor, THEN } from './helpers.ts'
 
 afterEach(() => setCustomSchemes([]))
 
@@ -56,7 +56,7 @@ describe('editing a program mid-week', () => {
     const week = (await loadWeekOverview(lead, db)).week!
     expect(week.days).toMatchObject({ d1: 'done', d2: 'done' })
     // Day 1's 1+ bench result still counts at Start Week.
-    const review = await loadWeekReview(lead, db)
+    const review = await loadWeekReview(lead, db, THEN)
     expect(review!.proposals.find((p) => p.exerciseId === 'bench-press')).toMatchObject({ reps: 4, proposed: 230 })
   })
 
@@ -320,7 +320,7 @@ describe('progression tables', () => {
       { minReps: 4, increase: 2.5 },
     ]
     await setProgressionTable(lead, 'bench-press', slow, db)
-    const bench = (await loadWeekReview(lead, db))!.proposals.find((p) => p.exerciseId === 'bench-press')
+    const bench = (await loadWeekReview(lead, db, THEN))!.proposals.find((p) => p.exerciseId === 'bench-press')
     expect(bench?.proposed).toBe(227.5)
     await setProgressionTable(lead, 'bench-press', undefined, db)
     expect((await db.profiles.get(lead))?.progressionTables).toEqual({})

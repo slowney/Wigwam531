@@ -6,7 +6,7 @@ import { loadWeekToStart } from '../src/db/overview.ts'
 import { loadReview, loadReviewBlocks } from '../src/db/review.ts'
 import { startWeeks } from '../src/db/weeks.ts'
 import { reviewBlocks, reviewCycle, type ReviewSet, type ReviewWeek } from '../src/engine/review.ts'
-import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
+import { addLeader, doWorkout, freshDb, lifts, THEN } from './helpers.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 const week = (number: number, extra: Partial<ReviewWeek> = {}): ReviewWeek => ({
@@ -145,14 +145,14 @@ describe('reading it from the phone', () => {
     const lead = await addLeader(db, 'Lead', lifts(200, 300, 120, 400), 1, '531-bbb-4day')
     for (let w = 0; w < 3; w++) {
       if (w) await startWeeks([{ profileId: lead, type: 'normal', tms: [] }], db, w * 7 * DAY)
-      expect(await loadReview(lead, 0, db)).toBeUndefined()
-      expect((await loadWeekToStart(lead, db))?.reviewReady ?? false).toBe(false)
+      expect(await loadReview(lead, 0, db, THEN)).toBeUndefined()
+      expect((await loadWeekToStart(lead, db, THEN))?.reviewReady ?? false).toBe(false)
       for (const [i, dayId] of ['d1', 'd2', 'd3', 'd4'].entries()) {
         await doWorkout(db, [{ profileId: lead, dayId, top: 6 }], (w * 7 + i + 0.5) * DAY)
       }
     }
-    expect((await loadWeekToStart(lead, db))!.reviewReady).toBe(true)
-    const page = (await loadReview(lead, 0, db))!
+    expect((await loadWeekToStart(lead, db, THEN))!.reviewReady).toBe(true)
+    const page = (await loadReview(lead, 0, db, THEN))!
     expect(page).toMatchObject({ cycle: true, pending: true, count: 1, review: { daysDone: 12, daysPlanned: 12, weeks: { from: 1, to: 3 } } })
     expect(page.review.lifts.map((l) => [l.exerciseId, l.tmFrom, l.tmTo]).sort()).toEqual([
       ['bench-press', 200, 205],
@@ -162,7 +162,7 @@ describe('reading it from the phone', () => {
     ])
     // Once the next week starts, it's the TM that was actually set.
     await startWeeks([{ profileId: lead, type: 'normal', tms: [{ exerciseId: 'squat', lb: 305, reason: 'manual' }] }], db, 30 * DAY)
-    const after = (await loadReview(lead, 0, db))!
+    const after = (await loadReview(lead, 0, db, THEN))!
     expect(after.pending).toBe(false)
     expect(after.review.lifts.find((l) => l.exerciseId === 'squat')).toMatchObject({ tmFrom: 300, tmTo: 305 })
     expect(after.review.lifts.find((l) => l.exerciseId === 'deadlift')).toMatchObject({ tmFrom: 400, tmTo: 400 })
@@ -172,10 +172,10 @@ describe('reading it from the phone', () => {
     const db = freshDb()
     const id = await loadDemo(db, Date.UTC(2026, 9, 24))
     expect((await loadReviewBlocks(id, db)).map((b) => b.length)).toEqual([4, 4, 4, 4, 4, 4])
-    const latest = (await loadReview(id, 0, db))!
+    const latest = (await loadReview(id, 0, db, THEN))!
     expect(latest).toMatchObject({ count: 6, cycle: false, pending: false, review: { weeks: { from: 21, to: 24 }, daysDone: 16 } })
     expect(latest.conditioning.sessions).toBeGreaterThan(0)
-    expect((await loadReview(id, 5, db))!.review.weeks).toMatchObject({ from: 1, to: 4 })
-    expect(await loadReview(id, 6, db)).toBeUndefined()
+    expect((await loadReview(id, 5, db, THEN))!.review.weeks).toMatchObject({ from: 1, to: 4 })
+    expect(await loadReview(id, 6, db, THEN)).toBeUndefined()
   })
 })

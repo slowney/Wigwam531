@@ -224,7 +224,7 @@ receiving app closed: 0.3 to 0.5 seconds. An iPhone hasn't been tried yet.
 |---|---|
 | Name, colour, program, finished weeks | Your group |
 | e1RMs, TMs and PRs | Your group |
-| While you train: the day, the accessories you picked, and the ones whose sets and reps you changed | Your group |
+| While you train: the day, the accessories you picked, and the ones whose sets and reps you changed | Your group, unless you turn that off on its page. Whoever trains with you always sees it |
 | Your sets, while someone trains with you | Your group. The app only shows them to whoever is in it |
 | In a challenge: your goal, where you started and how you're doing; workouts done and planned in a group week; what you called and got | Your group. The app says so before anyone says yes |
 | The address your phone gets notifications at, and which it wants, once you turn them on | Your group, though the app doesn't show it |
@@ -250,7 +250,8 @@ anyone can follow the leader's program.
   their account. It goes out a few seconds after a change, but not during a workout.
 - **The leader's program** (`sharedPrograms`), with the custom exercises and
   schemes it uses.
-- **What they're training right now** (`nowTraining`), while they do. See "Joining a
+- **What they're training right now** (`nowTraining`), while they do. "Show when I'm training" turns
+  it off (`quietTraining` on the profile), except with whoever they train with. See "Joining a
   workout".
 - **Their parts of challenges** (`challenges`). See "What's built" under "Friendly competition".
 - **Their phones** (`phones`), for those who want notifications. See "Notifications".

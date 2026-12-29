@@ -8,7 +8,7 @@ import { addBodyweight, loadTms } from '../src/db/profiles.ts'
 import { applyProgram, editProgram, followProfile } from '../src/db/programs.ts'
 import { loadWeekReview, startWeeks } from '../src/db/weeks.ts'
 import { moveDay, removeDay, renameDay } from '../src/engine/programEdit.ts'
-import { addFollower, addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
+import { addFollower, addLeader, doWorkout, freshDb, lifts, THEN } from './helpers.ts'
 
 const DAY = 86_400_000
 const TMS = lifts(200, 300, 120, 400)
@@ -60,7 +60,7 @@ describe('putting a past set right', () => {
     const db = freshDb()
     const lead = await addLeader(db, 'Lead', TMS)
     const id = await doWorkout(db, [{ profileId: lead, dayId: 'd1', star: 4 }], DAY)
-    const review = (await loadWeekReview(lead, db))!
+    const review = (await loadWeekReview(lead, db, THEN))!
     const bench = review.proposals.find((p) => p.exerciseId === 'bench-press')!
     await startWeeks([{ profileId: lead, type: 'normal', tms: [{ exerciseId: 'bench-press', lb: bench.proposed, reason: 'progression' }] }], db, 2 * DAY)
 
@@ -117,7 +117,7 @@ describe('a finished workout’s numbers', () => {
     const day1 = (at: number) => doWorkout(db, [{ profileId: id, dayId: 'd1', star: 3, startWeight: 100 }], at)
     const next = (type: 'normal' | 'deload', at: number) => startWeeks([{ profileId: id, type, tms: [] }], db, at)
     const stats = async (session: string) => (await loadPastWorkout(session, db)).people[0]!.stats
-    const recap = async () => (await loadWeekReview(id, db))!.recap
+    const recap = async () => (await loadWeekReview(id, db, THEN))!.recap
 
     const first = await stats(await day1(DAY))
     expect(first.lastTime).toBeUndefined()

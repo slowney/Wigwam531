@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadTms } from '../src/db/profiles.ts'
 import { endWeek, loadWeekOverview, loadWeekReview, startWeeks } from '../src/db/weeks.ts'
-import { addFollower, addLeader, doWorkout, freshDb, lifts, planFor } from './helpers.ts'
+import { addFollower, addLeader, doWorkout, freshDb, lifts, planFor, THEN } from './helpers.ts'
 import { startSession } from '../src/db/sessions.ts'
 
 // A full week for a garage of three, start to finish, through the same code
@@ -64,7 +64,7 @@ describe('a mock week for three', () => {
 
     const starts = []
     for (const profileId of [lead, a, b]) {
-      const review = (await loadWeekReview(profileId, db))!
+      const review = (await loadWeekReview(profileId, db, THEN))!
       starts.push({
         profileId,
         type: 'normal' as const,

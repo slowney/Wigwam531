@@ -102,9 +102,18 @@ app; the tests pin every weight of a full week. The T2s are the
 app's own (October 2026): eight sets after nine heavy ones was a lot, and the
 3s and 4s were junk volume. They keep nSuns's top weight, do three sets of
 6–8 there, and turn the two climbing sets into a warm-up ramp (dropped if
-within 10 lb of the working weight). The weight still comes from the TM, so
-it rises with the T1. The original eight-set T2s are still built in as
-"nSuns T2 … (classic)".
+within 10 lb of the working weight). The original eight-set T2s are still
+built in as "nSuns T2 … (classic)".
+
+**T2s go up by themselves.** The weight starts at its share of the TM and is
+never under it. Once every set reaches 8, the next one is 5 lb heavier (upper
+body) or 10 (lower), and the workout says so. Their share alone is easy: 70%
+of a TM is 63% of a max, and people average 14 reps with 70% of one on the
+bench ([Nuzzo 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10933212)). One
+heavier set, tried or mistyped, doesn't move it, but doing all three heavier
+does if the reps were in the range. A TM that comes down takes its T2 down with
+it. Any percent sets that are all alike and leave the reps open work the same
+way.
 
 A TM is 90% of a 1RM. Setup asks for 1RMs by default, because typing a 1RM
 into a TM box was the easy mistake; TMs from the nSuns app can be entered as
@@ -135,6 +144,25 @@ nothing changes until you tap to apply it.
 - When every day is done or skipped, Home offers **Start Week N+1**. "End week" is available at any time to skip whatever is left.
 - Everyone's week is their own, so partners can be on different days. Joining a workout offers the other person's day if it's still to do, and yours is there to pick instead. Line up (below) puts two people back on the same day.
 
+### Time off
+
+After three weeks without lifting, Start Week offers every TM lighter. In a
+week that was left unfinished, Home says so and leads there.
+
+| Weeks away | Off every TM |
+|---|---|
+| 3–5 | 5% |
+| 6–11 | 10% |
+| 12–25 | 15% |
+| 26 or more | 20% |
+
+- **Why:** strength holds for about three weeks, then drops by more the longer it goes on ([McMaster 2013](https://pubmed.ncbi.nlm.nih.gov/23529287/), [Bosquet 2013](https://pubmed.ncbi.nlm.nih.gov/23347054/)): 6 to 9% after four weeks in one study ([Izquierdo 2007](https://pubmed.ncbi.nlm.nih.gov/17685721/)), and 14.5% on average over breaks of about seven in rugby and football players (McMaster). It also comes back faster than it was built ([Halonen 2024](https://www.jyu.fi/en/news/breaks-in-resistance-training-do-not-impair-long-term-development-in-strength-and-muscle-size)).
+- **Where it's thin:** nobody has tested a rule for how much to take off, and past five weeks there's little to go on. The cuts sit at or under the losses measured, because a TM has about 10% in hand already.
+- **What counts as away** is the time since the last logged set, or since the week was started if that's later. So the same weeks never come off twice, unless that week is restarted, which puts the old TMs back. A TM changed by hand since is left alone. Conditioning isn't lifting.
+- **What it takes the place of:** the raises the last week earned, and a deload or TM test that was due. A TM test or 1RM day that came out lower still stands. A 5/3/1 cycle starts again at its 5s week.
+- **It counts as a deload.** Nothing from before it asks for another one, or makes a stall. After six normal weeks a TM test comes up.
+- **Nothing changes by itself.** One button puts every TM back to what it was, and another takes the lighter ones after all.
+
 ### 5/3/1 waves
 
 A percent scheme can change by week of a cycle. The built-in 5/3/1
@@ -163,6 +191,18 @@ over by double progression. That's Wendler's "don't program dumbbell work,
 pick heavier or lighter dumbbells". When the 55s are beaten on every set,
 the slot says so and offers the barbell lift back. Make permanent keeps the
 replaced lift as an alternate.
+
+**On another day.** A switch in the program editor moves every 5 x 10 (or
+10 x 5) to the other upper or lower day: bench's onto OHP day, squat's onto
+deadlift day, and the other way round. Each lift then comes up twice a week,
+which tends to build strength a little faster
+([ACSM 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/),
+[Pelland 2026](https://doi.org/10.1007/s40279-025-02344-w)). It's off unless
+turned on. The slots themselves move, so their history, the build-up and what
+a follower changed about them come along. The 10 x 5 gets warm-up sets there;
+the 5 x 10 is light enough without. Partway through a week some lifts would get
+theirs twice and others not at all, so the switch says it's best done between
+weeks.
 
 **BBB build-up**, his advice for anyone new to BBB: 5 x 10 at 30% for a
 cycle, 45% for a cycle, then 60% for good. A cycle is three normal weeks
@@ -396,8 +436,8 @@ up, and the workout says so ("+5 from last time"):
 of 40% or more waits for a set of 20, and the set says so ("15 lb after a set of 20").
 
 One set is enough because accessories rarely get every set to the top
-before fatigue does. The heavy row keeps the stricter rule (every set at
-the top), since the range is what keeps a heavy barbell row honest. A
+before fatigue does. The heavy row and the T2s keep the stricter rule (every
+set at the top), since the range is what keeps a heavy barbell lift honest. A
 failed set (no reps) doesn't count toward the working weight.
 
 ## Progress tracking
@@ -424,7 +464,7 @@ failed set (no reps) doesn't count toward the working weight.
 ## Screens
 
 - **Set up** (a new phone): a name, a program, your 1RMs and the conditioning you'd do, or restore a backup.
-- **Home:** today's day with one tap to start it, or Start Week when the week is done. Then the next conditioning session, the week so far, and a backup reminder when one's due. In a group, also who's training right now with **Join**, challenges waiting on you, the group week, and what the leader changed.
+- **Home:** today's day with one tap to start it, or Start Week when the week is done or it's been three weeks. Then the next conditioning session, the week so far, and a backup reminder when one's due. In a group, also who's training right now with **Join**, challenges waiting on you, the group week, and what the leader changed.
 - **Start workout** ("Do a different day"): any other day of the week, a planned or saved extra day, or an empty one.
 - **Session:**
   - **Header:** the day, how far through it you are, and the rest countdown. While training together there's a tab for each person instead.
@@ -432,7 +472,7 @@ failed set (no reps) doesn't count toward the working weight.
   - **Logging:** tap ✓ to log a set as prescribed, or "Missed" to pick the reps you got, down to 0. Rep ranges get a button per rep count. AMRAP sets get a big rep picker. Tapping the set itself opens the editor for weight, reps, RPE and a note.
   - **Last time's note:** a note left on an exercise last time shows on it this time.
   - **Nudging a weight:** rep-range sets have − / + beside the weight, one gym-aware step (the next dumbbell, the next pin, 5 lb on a bar), for grabbing a different weight before the next set.
-  - **What a + set is worth:** before it's lifted, the fewest reps that would beat the best e1RM, or the best reps at that weight. Only reps past the prescription count, as with every PR, and there's nothing to beat on a deload.
+  - **What a + set is worth:** before it's lifted, the fewest reps that would beat the best e1RM, or the best reps at that weight. Only reps past the prescription count, as with every PR, and there's nothing to beat on a deload. Above it: "Stop with a rep or two left", since stopping short of failure builds strength at least as well ([Wu 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC13377779/)). A TM test and a 1RM day don't say it.
   - **Ghost:** under each main-lift set, the same set last cycle (the same week of the 5/3/1 cycle, or the last normal week on other programs), with the reps that beat it on a + set. The line under the header counts sets ahead or behind, and the summary gives the result. A set only one of you did isn't raced, so cutting a workout short costs nothing.
   - **After a missed set:** "Go lighter" takes 10% off the rest of that lift today, and another 10% after a second miss. A 1+ set that comes down is logged as a plain set, so its TM holds and a 5/3/1 cycle isn't called made.
   - **Short on time:** "≈ 49 min" beside the week is what's left at your own pace, from the middle gap between your sets in the last 12 workouts (the usual rests until there are enough). Tap it, say how long you have, and it lists what it would change. In order: superset accessories that work different muscles, trim them to two sets, drop them from the end (pinned ones last), then backoff and T2 / BBB sets from the end. It never cuts a set up to the 1+ set, a 5/3/1 main lift, a deload's main lifts or a 1RM day. "Put it all back" undoes only what it did.
@@ -447,17 +487,18 @@ failed set (no reps) doesn't count toward the working weight.
   - **Exercises fold.** Tap a header to fold an exercise to one line. Finished ones fold themselves unless opened by hand, and the choice is saved with the workout.
   - **Finish:** a summary with PRs, any milestone reached, next week's bumps (or what a 5/3/1 lift's + set means for the cycle), "See or fix the sets", a 1–5 "How was it?" rating, and ratings for any new exercises.
 - **Day names** carry their main lifts everywhere: "Day 2: Squat/Sumo".
-- **Start Week:** a recap of the week (PRs, weight moved, muscles on target, e1RMs), the last 1+ results, suggested bumps (editable), stall warnings and the week type, with a deload or TM test preselected when one is due. When a cycle has just ended, it links to its review.
+- **Start Week:** a recap of the week (PRs, weight moved, muscles on target, e1RMs), the last 1+ results, suggested bumps (editable), stall warnings and the week type, with a deload or TM test preselected when one is due, or lighter TMs after time off. When a cycle has just ended, it links to its review.
 - **Week:** all the week's days with weights and done/skipped status, and its conditioning.
 - **Program editor** (from Profile):
   - **Days:** add, rename, duplicate, remove and reorder with ↑/↓. Days named "Day N" renumber when moved; renamed ones keep their name.
   - **Main lifts:** up to 3 a day, each with its exercise, tier, sets and reps (any rep range, or a percent scheme), whose TM the percentages use, and warm-ups. Progression follows the scheme: a ★ set moves its TM, a rep range uses double progression.
   - **Accessories:** pinned exercises and the number of open slots, per day.
   - **When changes apply:** straight away, to the days still to do this week. History keeps what was prescribed. An edit that would pull a day or a lift out from under today's workout waits until it's finished.
+  - **Each lift's 5 × 10** (5/3/1 programs): the same day as its main sets, or another.
   - **Whole program:** switch to a preset, one of My programs, or empty days to build from scratch. Save the current one to My programs.
 - **TM increases:** per lift, how much the TM goes up for 0–1 / 2–3 / 4–5 / 6+ reps on the ★ set, or for a finished cycle on a 5/3/1 lift.
 - **Progress:** Charts shows a small chart per main lift (tap for the full one), the PR board, milestones, sets per muscle against target, bodyweight and advanced metrics, and links to the cycle review. Workouts has a calendar (a bar for lifting, a star with a PR, a ring for conditioning; tap a day to see what was done), then every finished one, newest first, each opening its summary.
-- **Group:** who's in it and their numbers side by side with yours, the leader's program and following it, inviting people, notifications, and **Challenges** (duels, the group week, called shots, your record).
+- **Group:** who's in it and their numbers side by side with yours, the leader's program and following it, inviting people, notifications, whether they see you training, and **Challenges** (duels, the group week, called shots, your record).
 - **Profile:** TMs, bodyweight, ratings, muscle targets, injuries, goals, conditioning, and the advanced-metrics toggle.
 - **Automatic backup** (from Settings): signing in, whether everything is sent, days left on the server's trial, and turning it off.
 - **Settings:** the garage's equipment (plates, dumbbells, kettlebell, cable steps, what's there), rest times and warm-ups, the library (exercises, set schemes, My programs), backup and restore, and every set as a spreadsheet (CSV). "Also on this phone" is there while other people's training still is. Other gyms come later. Exercises and schemes made in the app can be changed or deleted while nothing uses them; built-in ones can be looked at, and schemes copied.

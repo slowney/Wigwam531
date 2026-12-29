@@ -10,8 +10,9 @@ import { loadProgram, loadTms } from './profiles.ts'
 import { loadReviewBlocks } from './review.ts'
 import { loadSavedDays } from './savedDays.ts'
 import { activeSession } from './sessions.ts'
-import { canChangeDeload, loadWeekOverview, loadWeekReview, loadWeeks, type WeekOverview, type WeekReview } from './weeks.ts'
+import { canChangeDeload, expectedWave, loadTimeOff, loadWeekOverview, loadWeekReview, loadWeeks, type WeekOverview, type WeekReview } from './weeks.ts'
 import type { WarmupPlan } from '../engine/defaults.ts'
+import type { TimeOff } from '../engine/timeOff.ts'
 
 // What the screens around a workout show: Home, Start workout, the week page
 // and Start Week.
@@ -34,10 +35,13 @@ async function loadAhead(profileId: string, db: WigwamDb): Promise<WeekAhead> {
 
 export interface HomeData extends WeekAhead {
   conditioning?: Conditioning
+  /** Weeks without lifting, in a week that isn't finished. */
+  timeOff?: TimeOff
 }
 
 export async function loadHome(profileId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<HomeData> {
-  return { ...(await loadAhead(profileId, db)), conditioning: await loadConditioning(profileId, db, now) }
+  const ahead = await loadAhead(profileId, db)
+  return { ...ahead, conditioning: await loadConditioning(profileId, db, now), timeOff: await loadTimeOff(ahead.overview, db, now) }
 }
 
 export interface StartData extends WeekAhead {
@@ -118,21 +122,24 @@ export interface WeekToStart {
   review: WeekReview
   /** The program as written: next week's days, whatever this week folded them into. */
   program?: Program
-  weeks: WeekRow[]
+  /** The 5/3/1 week it would be: the next of the cycle, or its first after time off. */
+  wave?: number
   conditioning?: Conditioning
   /** This week was the last of a cycle (or of four), so there's a review to read. */
   reviewReady: boolean
 }
 
 /** What Start Week looks over: the week that's ending, and the TMs it suggests. */
-export async function loadWeekToStart(profileId: string, db: WigwamDb = defaultDb): Promise<WeekToStart | undefined> {
-  const review = await loadWeekReview(profileId, db)
+export async function loadWeekToStart(profileId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<WeekToStart | undefined> {
+  const review = await loadWeekReview(profileId, db, now)
   if (!review) return undefined
+  const program = await loadProgram(profileId, db)
+  const wave = program && expectedWave(await loadWeeks(profileId, db), program)
   return {
     overview: await loadWeekOverview(profileId, db),
     review,
-    program: await loadProgram(profileId, db),
-    weeks: await loadWeeks(profileId, db),
+    program,
+    ...(wave === undefined ? {} : { wave: review.timeOff ? 0 : wave }),
     conditioning: await loadConditioning(profileId, db),
     reviewReady: (await loadReviewBlocks(profileId, db)).at(-1)?.at(-1)?.id === review.week.id,
   }

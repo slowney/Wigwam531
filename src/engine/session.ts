@@ -18,11 +18,11 @@ import { DELOAD_ACCESSORY_SHARE, type DeloadStyle } from './deload.ts'
 import { bestRecentE1rm, drivesTm, maxOutSets, maxTarget, type MaxOut } from './maxout.ts'
 import { extraDay, isExtraDay } from './extra.ts'
 import type { Program, ProgramDay } from './program.ts'
-import { nextWorkingWeight, type DoubleProgression, type RangeRule } from './progression.ts'
+import { cycleStep, nextWorkingWeight, type DoubleProgression, type RangeRule } from './progression.ts'
 import { addToRecords, checkAgainst, noRecords, testsStrength, type PrCheck, type Records, type TestedSet } from './records.ts'
-import { rangeSchemeId, schemeShape, type SchemeLookup } from './schemes.ts'
+import { beatableRange, rangeSchemeId, schemeShape, type SchemeLookup } from './schemes.ts'
 import type { ExerciseLookup, Gym } from './types.ts'
-import { gymChecks, lighterLoad, nextLoad, percentOf } from './weights.ts'
+import { barWeight, gymChecks, lighterLoad, nextLoad, percentOf, roundWeight } from './weights.ts'
 
 /** Today-only swaps: main slot id → the exercise done instead. */
 export type Swaps = Readonly<Record<string, string>>
@@ -229,6 +229,7 @@ export interface HistorySet {
   weekId?: string
   /** The scheme the set was planned from. Logged since the BBB build-up; older sets don't have it. */
   schemeId?: string
+  prescribedWeight?: number
   weight: number
   reps: number
   warmup: boolean
@@ -236,8 +237,10 @@ export interface HistorySet {
   prescribedReps?: number
   prescribedRepsMax?: number
   amrap?: boolean
-  /** The share of a TM it was prescribed at, for percentage work. */
+  /** The share of a TM it was prescribed at, for percentage work, with the TM and whose it was. */
   pct?: number
+  tm?: number
+  tmExerciseId?: string
   maxOut?: 'build' | 'attempt'
 }
 
@@ -322,6 +325,53 @@ export function workingWeight(
   rule: RangeRule = 'every',
 ): DoubleProgression {
   return nextWorkingWeight(lastSessionSets(history, exerciseId, excludeSessionId), scheme.reps, scheme.sets, next, rule)
+}
+
+/**
+ * The weight a T2 has earned by itself. Once every set reaches the top of its
+ * range it goes up by 5/3/1's step, without waiting for the T1 to raise the TM.
+ * The TM still says the least it weighs: undefined while that's the heavier of
+ * the two. Last time means the same lift, sets and TM, and a TM lowered since
+ * then takes this down with it.
+ */
+function earnedWeight(
+  slot: PlannedSlot,
+  input: Pick<EntryPlanInput, 'sessionId' | 'gym' | 'lookup' | 'schemes'>,
+  history: ReadonlyArray<HistorySet>,
+): DoubleProgression | undefined {
+  const scheme = input.schemes(slot.schemeId)
+  const range = scheme && beatableRange(scheme)
+  const least = slot.sets[0]?.weight
+  if (!range || least === undefined || slot.tm === undefined) return undefined
+  const exercise = input.lookup(slot.exerciseId)
+  const load = exercise?.load ?? 'barbell'
+  const up = (w: number) =>
+    barWeight(load, input.gym) === undefined ? nextLoad(w, load, input.gym) : w + cycleStep(exercise?.region ?? 'upper')
+  // A set that failed outright says nothing about the weight.
+  const last = lastSessionSets(
+    history.filter(
+      (s) =>
+        s.schemeId === slot.schemeId &&
+        // A TM test's week runs the same scheme at light sets of 5.
+        s.prescribedRepsMax === range.reps[1] &&
+        (s.tmExerciseId ?? s.exerciseId) === slot.tmExerciseId,
+    ),
+    slot.exerciseId,
+    input.sessionId,
+  ).filter((s) => s.reps > 0)
+  if (last.length === 0) return undefined
+  const everySet = (weight: number, reps: number) => last.filter((s) => s.weight >= weight && s.reps >= reps).length >= range.sets
+  const planned = Math.max(...last.map((s) => s.prescribedWeight ?? 0))
+  const lightest = Math.min(...last.map((s) => s.weight))
+  const heaviest = Math.max(...last.map((s) => s.weight))
+  // One heavier set, tried or mistyped, isn't where it stands. All of them heavier and in the range is.
+  const at = lightest > planned && everySet(lightest, range.reps[0]) ? lightest : Math.min(planned, heaviest)
+  const made = everySet(at, range.reps[1])
+  const next = made ? up(at) : undefined
+  const tmThen = Math.max(...last.map((s) => s.tm ?? 0))
+  const weight = tmThen > slot.tm ? roundWeight(((next ?? at) * slot.tm) / tmThen) : (next ?? at)
+  if (weight <= least) return undefined
+  return { weight, last: at, reason: weight > at ? 'increase' : made && next === undefined ? 'maxed' : 'hold' }
 }
 
 interface EntryPlanInput {
@@ -491,6 +541,14 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
     return { ...slot, sets, ...(carried ? { carried } : {}) }
   }
   const planned = planDay(day, ctx)
+  const earned = (slot: PlannedSlot): PlannedSlot => {
+    const own = input.weekType === 'normal' ? earnedWeight(slot, input, carriedFrom) : undefined
+    if (!own) return slot
+    const { weight } = own
+    const pct = Math.round((weight! * 100) / slot.tm!)
+    const sets = slot.sets.map(({ unloadable: _unloadable, ...s }) => flagUnloadable(slot.exerciseId, { ...s, weight, pct }, ctx))
+    return { ...slot, sets, carried: own }
+  }
   const maxedOut = (slot: PlannedSlot): PlannedSlot => {
     const choice = input.maxOut?.[slot.slotId]
     const programSlot = programDay.mains.find((m) => m.id === slot.slotId)
@@ -516,7 +574,7 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
     const down = lighterFrom(slot, lighter, input.schemes, ctx.barFor?.(slot.exerciseId))
     return { ...down, sets: down.sets.map((s) => flagUnloadable(slot.exerciseId, s, ctx)) }
   }
-  const mains = planned.mains.map(maxedOut).map(broughtDown).map(withCarried)
+  const mains = planned.mains.map(earned).map(maxedOut).map(broughtDown).map(withCarried)
   return {
     day: { ...planned, mains },
     slots: [...mains, ...input.accessories.map((pick) => withCarried(planAccessory(pick, ctx)))],

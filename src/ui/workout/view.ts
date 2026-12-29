@@ -202,8 +202,9 @@ export function readyWeight(view: View, slot: PlannedSlot, index: number): numbe
 const repsText = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`
 
 /**
- * Worth knowing before a set: how many reps a + set needs for a PR, what this
- * same set did last cycle, and why an accessory goes past its usual range.
+ * Worth knowing before a set: how far to take a + set and how many reps make a
+ * PR, what this same set did last cycle, and why an accessory goes past its
+ * usual range.
  */
 export function hintsFor(view: View, slot: PlannedSlot, index: number, weight: number | undefined): string[] {
   const planned = slot.sets[index]
@@ -214,6 +215,8 @@ export function hintsFor(view: View, slot: PlannedSlot, index: number, weight: n
   const hints: string[] = []
   // Light on purpose, so nothing on a deload is a PR.
   if (planned.amrap && view.person.week?.type !== 'deload') {
+    // First, because the reps to beat below would have anyone go to failure, and that builds no more strength.
+    hints.push('Stop with a rep or two left')
     const { e1rm, reps } = repsToBeat(weight, planned.reps, recordsBefore(view.person.history, slot.exerciseId, view.person.entry.sessionId))
     const best = e1rm && `beats your best e1RM (${Math.round(e1rm.best)})`
     if (reps !== undefined) hints.push(`${repsText(reps)} for a rep PR${e1rm ? `, ${e1rm.reps} ${best}` : ''}`)

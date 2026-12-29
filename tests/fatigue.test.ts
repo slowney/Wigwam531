@@ -3,7 +3,7 @@ import { loadWeekReview, loadWeekOverview, startWeeks } from '../src/db/weeks.ts
 import { rateEntry } from '../src/db/sessions.ts'
 import { fatigueReason, fatigueSigns, type FatigueSet } from '../src/engine/fatigue.ts'
 import { suggestWeekType } from '../src/engine/progression.ts'
-import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
+import { addLeader, doWorkout, freshDb, lifts, THEN } from './helpers.ts'
 
 const weeks = [1, 2, 3].map((n) => ({ id: `w${n}`, number: n, type: 'normal' as const }))
 let id = 0
@@ -93,7 +93,7 @@ describe('signs of fatigue', () => {
         }
       }
       expect((await loadWeekOverview(lead, db)).complete).toBe(true)
-      const { suggestion } = (await loadWeekReview(lead, db))!
+      const { suggestion } = (await loadWeekReview(lead, db, THEN))!
       if (week < 2) {
         expect(suggestion).toBeUndefined()
         await startWeeks([{ profileId: lead, type: 'normal', tms: [] }], db, (week * 7 + 7.5) * DAY)

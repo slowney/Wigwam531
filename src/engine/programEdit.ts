@@ -148,6 +148,100 @@ export function moveMainSlot(program: Program, slotId: string, delta: -1 | 1): P
   }))
 }
 
+/**
+ * More of a 5/3/1 lift once its main sets are done: BBB's 5 × 10, BBS's
+ * 10 × 5, or what someone does instead. It sits on the lift's own day, or on
+ * that of the other upper or lower lift, so each lift comes up twice a week.
+ */
+interface Supplemental {
+  slot: MainSlot
+  /** Its lift's own day, and the other one, by id. */
+  own: string
+  other: string
+  /** Where it is now. */
+  on: string
+}
+
+/** Only the ones that have another day to go to. */
+function supplementals(program: Program, lookup: ExerciseLookup, schemes: SchemeLookup): Supplemental[] {
+  const percent = (m: MainSlot) => {
+    const scheme = schemes(m.schemeId)
+    return scheme?.kind === 'percent' ? scheme : undefined
+  }
+  const lifts = new Map<string, string>()
+  for (const day of program.days) {
+    for (const m of day.mains) if (percent(m)?.cycle && !lifts.has(slotTmId(m))) lifts.set(slotTmId(m), day.id)
+  }
+  const liftOf = (m: MainSlot) => {
+    const scheme = percent(m)
+    // Swapped for good for a lift without a TM, like dumbbells: what it was is still one of its alternates.
+    if (!scheme) return m.alternates?.find((id) => lifts.has(id))
+    return scheme.cycle || scheme.sets.some((s) => s.progression) || !lifts.has(slotTmId(m)) ? undefined : slotTmId(m)
+  }
+  const partner = (lift: string) => {
+    const alike = [...lifts.keys()].filter((id) => lookup(id)?.region === lookup(lift)?.region)
+    return alike[(alike.indexOf(lift) + 1) % alike.length]!
+  }
+  return program.days.flatMap((day) =>
+    day.mains.flatMap((slot) => {
+      const lift = liftOf(slot)
+      if (!lift) return []
+      const [own, other] = [lifts.get(lift)!, lifts.get(partner(lift))!]
+      return own === other ? [] : [{ slot, own, other, on: day.id }]
+    }),
+  )
+}
+
+/** A 5/3/1 program's supplemental work and which day it's on. Undefined when there's none that could move. */
+export function supplementalWork(
+  program: Program,
+  lookup: ExerciseLookup,
+  schemes: SchemeLookup,
+): { day: 'same' | 'other' | 'mixed'; slots: MainSlot[] } | undefined {
+  const found = supplementals(program, lookup, schemes)
+  if (found.length === 0) return undefined
+  const atHome = found.filter((s) => s.on === s.own).length
+  return { day: atHome === found.length ? 'same' : atHome === 0 ? 'other' : 'mixed', slots: found.map((s) => s.slot) }
+}
+
+/** From this share of the TM, supplemental work needs warming up for when its main sets don't come first. */
+const WARMUP_FROM = 60
+
+/**
+ * Puts a 5/3/1 program's supplemental work on each lift's own day, or on the
+ * other upper or lower day. The slots themselves move, so what's been logged
+ * on them, and what followers changed about them, comes along.
+ */
+export function moveSupplemental(
+  program: Program,
+  to: 'same' | 'other',
+  lookup: ExerciseLookup,
+  schemes: SchemeLookup,
+): Program {
+  const going = supplementals(program, lookup, schemes).flatMap((s) => {
+    const day = to === 'same' ? s.own : s.other
+    if (day === s.on) return []
+    const scheme = schemes(s.slot.schemeId)
+    const heavy = scheme?.kind === 'percent' && scheme.sets[0]!.pct >= WARMUP_FROM
+    return [{ day, slot: { ...s.slot, warmups: to === 'other' && (s.slot.warmups || heavy) } }]
+  })
+  const leaves = (m: MainSlot) => going.some((g) => g.slot.id === m.id)
+  return {
+    ...program,
+    days: program.days.map((day) => {
+      const coming = going.filter((g) => g.day === day.id).map((g) => g.slot)
+      const staying = day.mains.filter((m) => !leaves(m))
+      if (coming.length === 0 && staying.length === day.mains.length) return day
+      // In the place of the one that left, or else straight after the day's own lift.
+      const left = day.mains.findIndex(leaves)
+      const at = left >= 0 ? left : 1
+      const mains = [...staying.slice(0, at), ...coming, ...staying.slice(at)]
+      if (mains.length > MAX_MAINS) throw new Error(`${day.name} would have more than ${MAX_MAINS} main lifts. Take one out first.`)
+      return { ...day, mains }
+    }),
+  }
+}
+
 /** Sets how many open accessory slots a day has. Pinned ones are untouched. */
 export function setFlexSlots(program: Program, dayId: string, count: number, newId: IdMaker): Program {
   const wanted = Math.min(MAX_FLEX, Math.max(0, Math.round(count)))

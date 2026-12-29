@@ -101,6 +101,19 @@ export function schemeShape(scheme: Scheme): { sets: number; reps: [number, numb
   return same ? { sets: scheme.sets.length, reps: [first.reps, first.repsMax ?? first.reps] } : undefined
 }
 
+/**
+ * Percentage sets that are all alike and leave the reps to the lifter, like
+ * the T2s' 3 × 6–8. Beating the range takes them past their share of the TM
+ * (`earnedWeight` in session.ts). Not a wave or a build-up: there, the
+ * percentages are the plan.
+ */
+export function beatableRange(scheme: Scheme): { sets: number; reps: [number, number] } | undefined {
+  if (scheme.kind !== 'percent' || scheme.waves?.length || scheme.build?.length || scheme.cycle) return undefined
+  const shape = schemeShape(scheme)
+  const flat = scheme.sets.every((s) => s.pct === scheme.sets[0]!.pct && !s.progression)
+  return shape && flat && shape.reps[1] > shape.reps[0] ? shape : undefined
+}
+
 export type SchemeLookup = (id: string) => Scheme | undefined
 
 /**

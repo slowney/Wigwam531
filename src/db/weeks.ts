@@ -4,6 +4,7 @@ import { loadOf, weekRecap, type WeekRecap } from '../engine/metrics.ts'
 import { deloadDayOptions, isFiveThreeOne, weekProgram, type DeloadChoice, type DeloadStyle } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
 import { fatigueReason, fatigueSigns } from '../engine/fatigue.ts'
+import { lastBeforeTimeOff, longestTimeOff, timeOff, type TimeOff } from '../engine/timeOff.ts'
 import { maxResults } from '../engine/maxout.ts'
 import { cycleWeeks, waveIndex, type WeekType } from '../engine/plan.ts'
 import { progressedTms, requiredTms, type Program, type ProgramDay } from '../engine/program.ts'
@@ -186,10 +187,34 @@ export interface WeekReview {
   recap: WeekRecap
   /** A deload or TM test for the next week, when one is due. */
   suggestion?: WeekTypeSuggestion
+  /** They're coming back after weeks away, so the proposals are lighter. */
+  timeOff?: TimeOff
+}
+
+const latest = (rows: ReadonlyArray<{ at: number }>, from = 0): number => rows.reduce((at, r) => Math.max(at, r.at), from)
+
+/**
+ * When someone last lifted, as far as time off goes. Starting a week counts
+ * too: it's where time off gets dealt with, so the next Start Week doesn't take
+ * the same weeks off the TMs again. A restarted week doesn't count, because
+ * restarting it put the old TMs back.
+ */
+const lastActive = (week: WeekRow, sets: ReadonlyArray<{ at: number }>): number => latest(sets, week.startedAt)
+
+/** Weeks away in the middle of a week. A finished one leads to Start Week, which says so itself. */
+export async function loadTimeOff(overview: WeekOverview, db: WigwamDb = defaultDb, now = Date.now()): Promise<TimeOff | undefined> {
+  const { week, program, complete } = overview
+  // Most of the time the week itself is too new for it, and there's nothing to look up.
+  if (!week || !program || complete || !timeOff(week.startedAt, now)) return undefined
+  const lifted = lastActive(week, await db.sets.where('weekId').equals(week.id).toArray())
+  const rows = await db.trainingMaxes.where('profileId').equals(week.profileId).toArray()
+  // Once every TM has been changed by hand since, there's nothing left to offer.
+  const oldest = Math.min(...requiredTms(program, findScheme).map((id) => latest(rows.filter((r) => r.exerciseId === id))))
+  return timeOff(Math.max(lifted, oldest), now)
 }
 
 /** What Start Week shows: each TM's suggested change, from the week that's ending. */
-export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb): Promise<WeekReview | undefined> {
+export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<WeekReview | undefined> {
   const week = await currentWeek(profileId, db)
   const program = await loadProgram(profileId, db)
   if (!week || !program) return undefined
@@ -207,6 +232,13 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
   // A restarted week's sets stay in history, but its 1+ sets aren't "last week".
   const sets = history.filter((s) => counted.has(s.weekId))
   const thisWeek = sets.filter((s) => s.weekId === week.id)
+  const lifted = lastActive(week, sets)
+  const at = history.map((s) => s.at)
+  const away = longestTimeOff(lifted, at, now)
+  const rows = away ? await db.trainingMaxes.where('profileId').equals(profileId).toArray() : []
+  // A TM changed by hand since they last lifted isn't out of date.
+  const lighter = (id: string) => longestTimeOff(latest(rows.filter((r) => r.exerciseId === id), lifted), at, now)?.pct ?? 0
+  const rested = lastBeforeTimeOff(at)
   const proposals = proposeTmChanges({
     cycles: cycleResults(program, findScheme, weeks, week, sets),
     cycleStep: (id) => cycleStepFor(profile, id),
@@ -215,8 +247,9 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
     results: week.type === 'tmTest' ? tmTestReps(thisWeek) : progressionReps(thisWeek),
     maxes: maxResults(thisWeek),
     // Weeks run in order, so every other week's 1+ sets came earlier.
-    previous: progressionReps(sets.filter((s) => s.weekId !== week.id)),
+    previous: progressionReps(sets.filter((s) => s.weekId !== week.id && (rested === undefined || s.at > rested))),
     tables: (id) => progressionTableFor(profile, id),
+    ...(away ? { timeOff: lighter } : {}),
   })
   // Only normal weeks are held against each other: next to one, a deload reads
   // as a crash, and the week after it as a miracle.
@@ -236,15 +269,18 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
     mainLifts: week.type === 'deload' ? [] : requiredTms(program, findScheme),
     load: loadOf(await db.bodyweights.where('profileId').equals(profileId).toArray(), findExercise),
   })
+  // Weeks away were a deload already, and what went before them is no reason for another.
+  if (away) return { week, proposals, recap, timeOff: away }
+  const since = rested === undefined ? weeks : weeks.filter((w) => w.startedAt > rested)
   const stalled = stalledLifts(proposals)
   const signs = fatigueSigns({
-    weeks,
+    weeks: since,
     sets,
     ratings: await loadWorkoutRatings(profileId, db),
     lifts: progressedTms(program, findScheme),
     stalled,
   })
-  return { week, proposals, recap, suggestion: suggestWeekType(weeks, stalled, fatigueReason(signs, shortName)) }
+  return { week, proposals, recap, suggestion: suggestWeekType(since, stalled, fatigueReason(signs, shortName), rested !== undefined) }
 }
 
 /** How each finished workout was rated, by the week it was in. */

@@ -11,7 +11,8 @@ strength and size, and after those a step that suggests a program.
 - **PPL and size programs mostly run already,** because sets × a rep range is a full
   kind of scheme. What's missing is around them: nearly every screen takes "main
   lift" to mean "has a training max".
-- **Running needs its own track** beside the lifting, not a place in the program.
+- **Running needs its own track** beside the lifting, not a place in the program. Beside lifting, and
+  as the main thing with lifting to keep strength, are worth building. Only running isn't, for now.
 - **Suggesting a program comes last,** once there's something to choose between.
 
 ## What a PPL does in today's app
@@ -77,10 +78,10 @@ rule that plans are calculated and logs are stored.
 
 | For | What works | Here |
 |---|---|---|
-| **Strength** | Heavy (80% and up), early in the workout, each lift at least twice a week, stopping short of failure ([ACSM 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/), [Wu 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC13377779/)) | nSuns has each lift, or a close one, twice a week. BBB and BBS have it once (see "Training choices" in [ROADMAP.md](ROADMAP.md)) |
+| **Strength** | Heavy (80% and up), early in the workout, each lift at least twice a week, stopping short of failure ([ACSM 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/), [Wu 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC13377779/)) | nSuns has each lift, or a close one, twice a week. So do BBB and BBS with their 5 × 10 or 10 × 5 on another day, and their + sets stop with a rep or two left |
 | **Size** | About 10 sets or more a muscle each week ([ACSM 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/)), and going closer to failure helps ([Robinson 2024](https://doi.org/10.1007/s40279-024-02069-2)) | Hard sets have to be counted apart from easy ones |
 | **Days per lift** | More days help strength, and don't clearly help size ([Pelland 2026](https://doi.org/10.1007/s40279-025-02344-w)) | A 3-day PPL is a size program. For strength, each lift comes round twice |
-| **Running and lifting** | Running doesn't cost max strength or size. Explosive strength suffers when both are in the same session, not with 3 hours between ([Schumann 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC8891239/)). Men's leg strength may gain a little less ([Huiberts 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10933151)) | Lift first, and keep hard runs off the day after heavy legs |
+| **Running and lifting** | Running doesn't cost max strength or size. Explosive strength suffers when both are in the same session, not with 3 hours between ([Schumann 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC8891239/)). Men's leg strength may gain a little less ([Huiberts 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10933151)) | Lift first, and keep runs off the day before heavy legs. More in step 4 |
 | **Running injuries** | One run much longer than the longest of the last 30 days is the risk, not the week's total ([Frandsen 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110)) | Warn past 10% over that longest run |
 
 ## Steps
@@ -118,25 +119,96 @@ A program says what it's for. That sets the weekly targets, rep ranges, rest, ho
 to failure to go, and what Progress leads with: maxes for strength, sets per muscle and
 bodyweight for size.
 
-**First, count only hard sets.** Today a warm-up-like 65% × 5 counts the same as a set
-that nearly failed, so nSuns looks like far more chest work than it is.
+**First, ask about counting only hard sets.** Today a warm-up-like 65% × 5 counts the same as a
+set that nearly failed, so nSuns looks like far more chest work than it is. The user turned that down in
+December 2026, and for strength it matters little. A program for size is steered by that number.
 
 **Done when** the same exercises under each choice give different targets, rests and
 Progress screens, and switching keeps all history.
 
 ### 4. Running
 
-- **First, on its own:** distance and kind (easy, long, hard) on a conditioning session, both
-  optional. Useful with no plan at all.
-- **Then a plan:** what for (a distance, a race date, or just building up), and which days.
-  Only the choices are stored; the weeks are worked out like everything else.
-- **It takes the place of the conditioning plan** while it's on, and follows the same rules
-  about heavy leg days.
-- **A missed run** never holds up a lifting week, and the plan carries on from what was
-  actually run.
+Asked for in December 2026: three options, built on evidence, and an honest answer to whether
+each is worth it.
 
-**Done when** a plan runs beside nSuns for a month, a missed week changes what comes next,
-and a race week and a deload can line up.
+| | Worth building? | Why |
+|---|---|---|
+| **Lifting first,** runs beside it | **Yes, and first** | Small: it's the conditioning plan with distances in it. The app knows which days are heavy, which a plain running app doesn't |
+| **Running first,** lifting to keep strength | **Yes, once someone has a race** | Medium. None of the apps below says it works out the least lifting that holds your TMs, then gives you your program back |
+| **Only running** | **Not now** | The biggest change, for what [Nike Run Club](https://the5krunner.com/2026/12/22/free-sports-apps/) does for free while measuring the run |
+
+**What this app can't do is measure a run.** A web app gets no location once the phone is locked
+([WebKit](https://bugs.webkit.org/show_bug.cgi?id=193946) has shelved it), and can't read Apple
+Health. So a watch or a running app measures, and here you type in how far and how long. Fetching
+it from Strava takes a [paid subscription for the app's maker](https://communityhub.strava.com/insider-journal-9/an-update-to-our-developer-program-13428)
+since June 2026.
+
+**What's out there for both** (December 2026): [Mileset](https://the5krunner.com/2026/12/05/mileset-run-lift-training-plan-garmin/)
+keeps leg day off the day before a long run, and is free so far.
+[Wave](https://apps.apple.com/app/id6759984183) has 5/3/1 and race plans, at $59.99 a year or $9.99 a month by
+the look of it. [Runna](https://the5krunner.com/2026/10/14/is-runna-free/) is $119.99 a year, with strength
+sessions of its own. None mentions nSuns, and none has this garage's equipment, your history or the
+group.
+
+The numbers in brackets below are effect sizes: 0.2 is small, 0.5 is medium.
+
+#### Lifting first
+
+- **Lifting:** whatever program is on, unchanged.
+- **Runs:** two a week, 20 to 30 minutes, easy enough to talk. After a month, one can be short intervals.
+- **When:** on bench and press days or days off, never the day before squat or deadlift. On a lifting
+  day, lift first, six hours apart if possible.
+- **Longer:** never more than 10% past the longest run of the last 30 days.
+- **If it costs something:** when squat and deadlift stall while bench and press go on, Start Week
+  offers a run less.
+- **Why:** on average it costs no size and little or no strength (−0.06, from −0.20 to 0.09,
+  [Schumann 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC8891239/)). Trained people did gain less leg strength,
+  mostly with both in one session (−0.66) and not clearly with two hours between (−0.10,
+  [Petré 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8053170)). In one session, lifting first is better for the
+  legs ([Eddens 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC5752732/)). Six hours is from
+  [Robineau 2016](https://pubmed.ncbi.nlm.nih.gov/25546450/).
+- **Where it's thin:** no study had barbell lifters take up running, so two runs is a careful guess.
+
+#### Running first
+
+- **Lifting:** two days a week, each big lift once: squat and bench, then deadlift and press. Two or
+  three sets of 3 to 5 at 90% of the TM, the last a + set stopped with a rep or two left. TMs hold.
+- **Is it holding?** The + set says so every week. A lift whose e1RM falls two weeks running gets a set more.
+- **Short on time:** accessories go first, then sets, then a day. Never the weight.
+- **Runs:** three or four a week, about 80% of it easy, one hard and one long, with the same 10% rule.
+- **The race:** in the last two weeks running drops by 40 to 60%, at the same pace and on the same days.
+  The last lifting is 5 to 7 days before, with half the sets.
+- **After it,** the old program comes back, with the TMs from before if the + sets held.
+- **Why:** keeping strength takes far less than building it. One session a week held it for up to 32
+  weeks, as long as the weight stayed heavy ([Spiering 2021](https://pubmed.ncbi.nlm.nih.gov/33629972/)); in
+  footballers, every other week didn't ([Rønnestad 2011](https://pubmed.ncbi.nlm.nih.gov/21873897/)). Heavy lifting
+  makes runners faster too (0.47, from 0.07 to 0.87,
+  [Llanos-Lagos 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11258194)), and so does easing off before a race
+  ([Wang 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/)).
+- **Why not just 5/3/1:** heavy here means 80 to 85% of a max, which is 89 to 94% of a TM. Most 5/3/1
+  sets are lighter.
+- **Where it's thin:** how much a strong lifter needs. Most of these people were runners or cyclists.
+
+#### Only running
+
+Once "running first" is there, this is the same plan with no lifting days, so ask again then. It
+would be three days a week, running and walking to start with, in weeks that can be repeated. The rules
+would be guardrails, not a promise: building up slowly didn't lower injuries in beginners (20.8% against
+20.3%, [review](https://pmc.ncbi.nlm.nih.gov/articles/PMC9528699/)), how easy and hard running is split hardly
+changes race times ([Oliveira 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11329428/)), and 27% finished Couch to 5K
+in [one study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10487403/).
+
+#### In what order
+
+1. **Distance and kind** (easy, long, hard) on a conditioning session, both optional. Useful with no
+   plan at all.
+2. **Lifting first.** It takes the place of the conditioning plan while it's on, and follows the same
+   rules about heavy leg days. A missed run never holds up a lifting week.
+3. **Running first,** counted back from the race. Only the choices are stored: which days, how far you run
+   now, and the date. The weeks are worked out, and carry on from what was actually run.
+
+**Done when** runs have been beside nSuns for a month, a missed week changes what comes next, and
+someone has trained for a race and come back to their old TMs.
 
 ### 5. Find a program
 
@@ -159,7 +231,7 @@ Everything is an addition, and an older backup still restores.
 | 1 | A version number on shared programs |
 | 2 | Starting weights |
 | 3 | What a program is for. Missing means strength |
-| 4 | Distance and kind on conditioning sessions, then a table for the run plan |
+| 4 | Distance and kind on conditioning sessions, then the run plan's choices |
 | 5 | Nothing, or the last answers |
 
 ## Cheap, any time
@@ -171,13 +243,12 @@ new entries in `src/data/`, and none needs a step above.
 
 Before step 2:
 
-1. **Which programs first?** Suggested: PPL, as it was asked for, and upper/lower over 4 days,
-   which fits how the garage trains now.
-2. **Who is it for?** Only you, or partners on programs of their own as well? That decides how
-   soon the group has to compare people on different programs.
+1. **Which new program would you train on next?** They're built one at a time. Suggested: upper/lower
+   over 4 days, which fits how the garage trains now, then PPL, as it was asked for.
+2. **Will your partners stay on your program,** or pick their own? That decides how soon the group has
+   to compare people on different programs.
 
 Before step 4:
 
-3. **Running beside lifting, or also on its own?** Running on its own means weeks with no
-   lifting in them, which is a much bigger change.
+3. **Leave "only running" out for now?** Suggested: yes, for the reasons in step 4.
 4. **What does the group see of runs?** Nothing, finished or not, or distance too.

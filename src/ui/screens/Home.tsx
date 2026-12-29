@@ -74,7 +74,22 @@ export function Home() {
       <AccountReminder />
       <BackupReminder />
 
-      {!active && next && <Today profileId={me.id} day={next} plans={data.plans} />}
+      {!active && next && data.timeOff && (
+        <section className="card today">
+          <h2 className="today-title">Welcome back</h2>
+          <p className="muted small">
+            It's been {data.timeOff.weeks} weeks. Start a new week and your TMs come back about {data.timeOff.pct}% lighter, or carry on
+            where you were.
+          </p>
+          <Link to="/start-week" className="btn btn-big">
+            Start Week {(overview.week?.number ?? 1) + 1}
+          </Link>
+          <Link to="/workout" className="btn btn-quiet btn-wide today-other">
+            Carry on with Week {overview.week?.number ?? 1}
+          </Link>
+        </section>
+      )}
+      {!active && next && !data.timeOff && <Today profileId={me.id} day={next} plans={data.plans} />}
       {!active && overview.complete && (
         <section className="card today">
           <h2 className="today-title">Week {overview.week?.number ?? 1} done</h2>

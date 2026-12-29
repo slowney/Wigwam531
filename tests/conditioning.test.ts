@@ -21,7 +21,7 @@ import {
   type WeekSoFar,
 } from '../src/engine/conditioning.ts'
 import type { DayStatus } from '../src/engine/week.ts'
-import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
+import { addLeader, doWorkout, freshDb, lifts, THEN } from './helpers.ts'
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
@@ -178,7 +178,7 @@ describe('logging it', () => {
         if (withCardio && dayId !== 'd4') await saveConditioning(lead, walk(`c${i}`, (i + 1.5) * DAY), db)
         expect((await loadWeekOverview(lead, db)).complete).toBe(dayId === 'd4')
       }
-      return (await loadWeekReview(lead, db))!.proposals
+      return (await loadWeekReview(lead, db, THEN))!.proposals
     }
     expect(await run(true)).toEqual(await run(false))
   })
