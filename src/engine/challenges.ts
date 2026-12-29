@@ -5,6 +5,7 @@
 //
 // People are only ever measured against themselves. "What the group sees" is
 // the table under "Who sees what" in docs/SYNC.md.
+import { dayKey } from './calendar.ts'
 import { isExtraDay } from './extra.ts'
 import type { Standing } from './goals.ts'
 import { expectedGain } from './goals.ts'
@@ -50,7 +51,7 @@ export interface Stand {
   at: number
 }
 
-export interface Pause {
+interface Pause {
   from: number
   to?: number
 }
@@ -79,7 +80,7 @@ export interface DuelPart {
  * result, by a pause that went on too long or someone leaving the group.
  * `waiting`: it's over, and someone's phone hasn't said how they ended.
  */
-export type DuelState = 'asked' | 'declined' | 'lapsed' | 'running' | 'paused' | 'waiting' | 'over' | 'off'
+type DuelState = 'asked' | 'declined' | 'lapsed' | 'running' | 'paused' | 'waiting' | 'over' | 'off'
 
 export interface Duel {
   terms: DuelTerms
@@ -244,10 +245,9 @@ export function harder(a: number, b: number): 'a' | 'b' | 'even' {
 // ── Group week ─────────────────────────────────────────────────────────────
 
 /** A calendar week, Monday to Sunday, by the Monday's date: "2026-12-21". */
-export type WeekKey = string
+type WeekKey = string
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const keyOf = (d: Date): WeekKey => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const keyOf = (d: Date): WeekKey => dayKey(d.getTime())
 const mondayOf = (key: WeekKey): Date => {
   const [y, m, d] = key.split('-').map(Number) as [number, number, number]
   return new Date(y, m - 1, d)
@@ -303,7 +303,7 @@ export function weekPartAt(
   return { ...part, now: { week: current, ...count(...spanOf(current)) }, past }
 }
 
-export type WeekStanding = 'made' | 'going' | 'out' | 'unheard'
+type WeekStanding = 'made' | 'going' | 'out' | 'unheard'
 
 /** This week, for one person. Their phone may not have said anything since the last one. */
 export function thisWeek(part: WeekPart, now: number): WeekStanding {
@@ -364,7 +364,7 @@ export function shotResult(shot: ShotPart, set: { weight: number; reps: number }
   return set.weight < shot.weight ? { reps: undefined, void: true } : { reps: set.reps, void: undefined }
 }
 
-export const offBy = (shot: ShotPart): number | undefined => (shot.reps === undefined ? undefined : Math.abs(shot.reps - shot.guess))
+const offBy = (shot: ShotPart): number | undefined => (shot.reps === undefined ? undefined : Math.abs(shot.reps - shot.guess))
 
 export type Outcome = 'win' | 'loss' | 'tie'
 
@@ -394,7 +394,7 @@ interface ResultLike {
   at: number
 }
 
-export interface PersonRecord {
+interface PersonRecord {
   against: string
   name: string
   duel: Tally

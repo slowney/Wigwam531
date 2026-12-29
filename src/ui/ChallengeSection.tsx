@@ -4,6 +4,7 @@ import { loadChallenges, seeResults } from '../db/challenges.ts'
 import { isGoing, streakOf } from '../engine/challenges.ts'
 import { liftText, nameFor, resultNews, weekText } from './challengeText.ts'
 import { useLive, useNow } from './hooks.ts'
+import { Chev } from './icons.tsx'
 
 /** The way in, from Progress and the group. Only once there's a group, or a record from one. */
 export function ChallengeLink({ profileId }: { profileId: string }) {
@@ -25,9 +26,7 @@ export function ChallengeLink({ profileId }: { profileId: string }) {
             <strong>Challenges</strong>
             <span className="muted small">{hint}</span>
           </span>
-          <span className="chev" aria-hidden="true">
-            ›
-          </span>
+          <Chev />
         </Link>
       </li>
     </ul>
@@ -84,7 +83,7 @@ export function GroupWeekRow({ profileId }: { profileId: string }) {
           </span>
         </span>
         {streak > 0 && <span className="muted small num nowrap">{streak} in a row</span>}
-        <span className="chev">›</span>
+        <Chev />
       </Link>
     </li>
   )

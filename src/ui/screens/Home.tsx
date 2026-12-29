@@ -16,12 +16,11 @@ import { ConditioningCard } from '../components/Conditioning.tsx'
 import { MenuItem } from '../components/forms.tsx'
 import { JoinSheet, whoText } from '../components/JoinSheet.tsx'
 import { Sheet } from '../components/Sheet.tsx'
-import { plannedLine } from '../format.ts'
+import { clock, plannedLine } from '../format.ts'
 import { useLive, useNow } from '../hooks.ts'
-import { Icon } from '../icons.tsx'
-import { Mark } from '../Mark.tsx'
+import { Chev, Icon } from '../icons.tsx'
+import { Wordmark } from '../Mark.tsx'
 import { useMe } from '../me.ts'
-import { clock } from '../workout/text.ts'
 
 function weekLine(o: WeekOverview): string {
   if (!o.program) return 'No program'
@@ -55,12 +54,7 @@ export function Home() {
 
   return (
     <>
-      <h1 className="wordmark">
-        <Mark />
-        <span>
-          Wigwam<span className="wordmark-num">531</span>
-        </span>
-      </h1>
+      <Wordmark />
 
       {!active && <Training profileId={me.id} />}
       {active && (
@@ -68,7 +62,7 @@ export function Home() {
           <span className="grow stack">
             <strong>Workout in progress</strong>
             <span className="muted small">
-              Started {new Date(active.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+              Started {clock(active.startedAt)}
             </span>
           </span>
           <span className="btn btn-small">Resume</span>
@@ -104,7 +98,7 @@ export function Home() {
               <span className="muted small">{weekLine(overview)}</span>
             </span>
             <WeekDots overview={overview} color={me.color} />
-            <span className="chev">›</span>
+            <Chev />
           </Link>
         </li>
         <GroupWeekRow profileId={me.id} />

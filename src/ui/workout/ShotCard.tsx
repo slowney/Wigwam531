@@ -10,7 +10,7 @@ import { setsOf, type View } from './view.ts'
 // Call your shot: everyone says how many reps they'll get on their own + set,
 // and whoever comes closest wins. Only while training together.
 
-export interface ShotSet {
+interface ShotSet {
   slot: PlannedSlot
   index: number
   weight: number

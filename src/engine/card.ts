@@ -9,7 +9,7 @@ import { isFinished, liveWeeks } from './week.ts'
  * Goes up when the way a card is worked out changes. Someone's two phones can be
  * on different versions, and without this they'd keep putting theirs back.
  */
-export const CARD_VERSION = 1
+const CARD_VERSION = 1
 
 export interface CardLift {
   exerciseId: string

@@ -56,7 +56,7 @@ const WAVE_NAMES = ['5s', '3s', '5/3/1']
 
 const BBB_BUILD = [30, 45, 60].map((pct) => Array.from({ length: 5 }, () => set(pct, 10)))
 
-export const SCHEMES: Scheme[] = [
+const SCHEMES: Scheme[] = [
   { kind: 'percent', id: 'nsuns-t1-bench', name: 'nSuns T1 bench', sets: T1_BENCH },
   { kind: 'percent', id: 'nsuns-t1-squat', name: 'nSuns T1 squat', sets: T1_SQUAT_OHP },
   { kind: 'percent', id: 'nsuns-t1-ohp', name: 'nSuns T1 OHP', sets: T1_SQUAT_OHP },

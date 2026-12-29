@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { search, suggest, type Gap, type Suggestion, type SuggestInput } from '../../engine/suggest.ts'
 import { MUSCLE_LABELS, type Muscle } from '../../engine/types.ts'
 import { Icon } from '../icons.tsx'
@@ -34,7 +34,6 @@ export function AccessoryPicker(props: {
   onRate: (exerciseId: string) => void
   onAdd: (name: string) => void
   onClose: () => void
-  footer?: ReactNode
 }) {
   const [query, setQuery] = useState('')
   const [focus, setFocus] = useState<Muscle>()
@@ -94,14 +93,13 @@ export function AccessoryPicker(props: {
           </div>
         </div>
       )}
-      {props.footer}
       {q && !exact && (
         <button type="button" className="btn btn-quiet add-new" onClick={() => props.onAdd(q)}>
           + Add “{q}” as a new exercise
         </button>
       )}
 
-      <div className="picker-list">
+      <div>
         {shown.map((s) => {
           const last = props.lastTime(s.exercise.id)
           const backNote = props.backDayNext && s.exercise.lowerBack ? `Lower back · ${props.backDayNext} next` : undefined

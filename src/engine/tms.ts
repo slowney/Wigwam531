@@ -1,5 +1,5 @@
 /** A TM as it was set at some moment. History is kept; the latest one is current. */
-export interface TmEntry {
+interface TmEntry {
   exerciseId: string
   lb: number
   /** Epoch ms. */

@@ -5,6 +5,7 @@ import { MenuItem } from './components/forms.tsx'
 import { Sheet } from './components/Sheet.tsx'
 import { formatDate } from './format.ts'
 import { useLive } from './hooks.ts'
+import { Chev } from './icons.tsx'
 
 const workoutsText = (n: number) => `${n} ${n === 1 ? 'workout' : 'workouts'}`
 
@@ -35,9 +36,7 @@ export function OthersSection() {
                   {workoutsText(o.workouts)} · {o.handedOverAt ? `file saved ${formatDate(o.handedOverAt)}` : 'no file saved yet'}
                 </span>
               </span>
-              <span className="chev" aria-hidden="true">
-                ›
-              </span>
+              <Chev />
             </button>
           </li>
         ))}

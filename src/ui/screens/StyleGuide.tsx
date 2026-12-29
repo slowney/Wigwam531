@@ -1,23 +1,18 @@
 // Dev build only: every token and component on one page, to review the
 // look in the phone-size preview before it reaches a real screen.
 import { Icon, type IconName } from '../icons.tsx'
-import { Mark } from '../Mark.tsx'
+import { Wordmark } from '../Mark.tsx'
 import { Tile, Tiles } from '../Tiles.tsx'
 import { ConfirmButton, Segmented, Stepper } from '../components/forms.tsx'
 
 const COLORS = ['--bg', '--surface', '--surface-2', '--surface-3', '--border', '--text', '--text-2', '--muted', '--accent', '--warning', '--ok', '--danger']
 const SIZES = ['--fs-caption', '--fs-subhead', '--fs-body', '--fs-title', '--fs-large', '--fs-display']
-const ICONS: IconName[] = ['home', 'chart', 'person', 'people', 'settings', 'check', 'plus', 'swap', 'skip', 'note', 'timer', 'star', 'warning', 'chevron', 'up', 'down', 'trash', 'barbell']
+const ICONS: IconName[] = ['home', 'chart', 'person', 'people', 'settings', 'check', 'swap', 'star', 'warning', 'up', 'down', 'barbell']
 
 export function StyleGuide() {
   return (
     <>
-      <h1 className="wordmark">
-        <Mark />
-        <span>
-          Wigwam<span className="wordmark-num">531</span>
-        </span>
-      </h1>
+      <Wordmark />
       <section className="card">
         <h2>Colour roles</h2>
         <div className="swatch-row">

@@ -3,7 +3,7 @@
 import { waveIndex, type WeekType } from './plan.ts'
 import { liveWeeks } from './week.ts'
 
-export interface GhostSet {
+interface GhostSet {
   index: number
   weight: number
   reps: number

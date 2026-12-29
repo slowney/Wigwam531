@@ -12,7 +12,7 @@ import { placeToShow } from './group.ts'
 import { loadRatings, syncCustomExercises } from './library.ts'
 import { loadOwner } from './owner.ts'
 import { loadRestrictions } from './restrictions.ts'
-import { activeSession, startSession, type Participant } from './sessions.ts'
+import { activeSession, linkOf, type Participant, startSession } from './sessions.ts'
 
 // Training together, each on their own phone (see engine/together.ts). Everyone
 // logs their own workout, exactly as they would alone. All that's added is a
@@ -49,7 +49,6 @@ const plain = (row: NowTrainingRow): NowTraining => {
   const { id: _, at: __, ...training } = ownFields(row)
   return training as NowTraining
 }
-const linkOf = (s: SessionRow) => ({ workout: s.id, joined: s.joined })
 
 interface Around {
   me?: string
@@ -306,7 +305,7 @@ export async function answerOffer(offer: Offer, yes: boolean, db: WigwamDb = def
 
 // ── Keeping it up to date ──────────────────────────────────────────────────
 
-export interface TogetherWork {
+interface TogetherWork {
   /** Their own workout is over: take it down, or say so while the others go on. */
   over?: { id: string; finishedAt?: number }
   take?: Taking

@@ -4,7 +4,7 @@ import { activityName, EFFORTS } from '../../data/conditioning.ts'
 import { loadCalendar } from '../../db/history.ts'
 import { dayKey, monthGrid, monthOf, monthStart } from '../../engine/calendar.ts'
 import { useLive } from '../hooks.ts'
-import { Icon } from '../icons.tsx'
+import { Chev, Icon } from '../icons.tsx'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
@@ -100,7 +100,7 @@ export function Calendar({ profileId }: { profileId: string }) {
                       {w.prs > 0 && `, ${w.prs} ${w.prs === 1 ? 'PR' : 'PRs'}`}
                     </span>
                   </span>
-                  <span className="chev">›</span>
+                  <Chev />
                 </Link>
               </li>
             ))}

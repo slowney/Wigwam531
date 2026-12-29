@@ -35,7 +35,7 @@ const rowId = (realmId: string, address: Address, account: string) => partId(rea
 
 // ── This phone's own ───────────────────────────────────────────────────────
 
-export interface Notices {
+interface Notices {
   /** `waiting`: in a group, but the server wouldn't take anything yet (see `placeFor`). */
   state: 'none' | 'waiting' | 'ready'
   leader?: string
@@ -88,7 +88,7 @@ export async function refreshAddress(address: Address | undefined, db: WigwamDb 
   if (await db.phones.get(key)) await db.phones.delete(key)
 }
 
-export interface NoticeWork {
+interface NoticeWork {
   put?: PhoneRow
   drop: string[]
 }

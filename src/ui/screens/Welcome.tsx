@@ -6,18 +6,13 @@ import { BackupSection, RestoreSection } from '../BackupSection.tsx'
 import { DemoButton } from '../components/DemoButton.tsx'
 import { ChoiceList } from '../components/forms.tsx'
 import { inPhoneBrowser, InstallSteps } from '../components/InstallSteps.tsx'
-import { Mark } from '../Mark.tsx'
+import { Wordmark } from '../Mark.tsx'
 
 /** A new phone: start from nothing, or from a backup. */
 export function Welcome() {
   return (
     <>
-      <h1 className="wordmark">
-        <Mark />
-        <span>
-          Wigwam<span className="wordmark-num">531</span>
-        </span>
-      </h1>
+      <Wordmark />
       {inPhoneBrowser() && (
         <section className="card">
           <h2>Put it on your home screen first</h2>

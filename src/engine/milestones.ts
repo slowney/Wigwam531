@@ -4,13 +4,13 @@ import { e1rm } from './records.ts'
 import { isFinished, type DayStatus } from './week.ts'
 
 /** The lifts with plates to count, and the three that make a total. */
-export const PLATE_LIFTS = ['squat', 'bench-press', 'deadlift', 'overhead-press'] as const
+const PLATE_LIFTS = ['squat', 'bench-press', 'deadlift', 'overhead-press'] as const
 const TOTAL_LIFTS = ['squat', 'bench-press', 'deadlift'] as const
 
 /** What a 45 lb bar weighs with 45s, and a 25, added each side. */
-export const PLATE_MARKS = [95, 135, 185, 225, 275, 315, 365, 405, 455, 495, 545, 585, 635, 675] as const
+const PLATE_MARKS = [95, 135, 185, 225, 275, 315, 365, 405, 455, 495, 545, 585, 635, 675] as const
 const TOTAL_STEP = 100
-export const STREAK_MARKS = [4, 8, 12, 16, 20, 26, 39, 52, 78, 104, 156, 208] as const
+const STREAK_MARKS = [4, 8, 12, 16, 20, 26, 39, 52, 78, 104, 156, 208] as const
 
 /** Whole 45s a side, for the marks that are. */
 export function platesASide(mark: number): number | undefined {
@@ -47,7 +47,7 @@ export interface Milestones {
 
 const DAY = 24 * 60 * 60 * 1000
 /** Longer than this without a workout and the run of weeks starts over. */
-export const STREAK_GAP = 21 * DAY
+const STREAK_GAP = 21 * DAY
 
 const crossed = (marks: ReadonlyArray<number>, from: number, to: number) => marks.filter((m) => m > from && m <= to).at(-1)
 

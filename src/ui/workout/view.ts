@@ -31,7 +31,7 @@ import { statusOf } from '../../engine/week.ts'
 import { formatDate, repRange, setsLine } from '../format.ts'
 import { exerciseOf, isBodyweight } from './text.ts'
 
-export interface Person extends WorkoutPerson {
+interface Person extends WorkoutPerson {
   /** Everything they've logged, today's sets included. */
   history: SetRow[]
   /** Their sets outside deload weeks: what "last time" means for a weight. */

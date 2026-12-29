@@ -4,7 +4,7 @@ import { fullPace, paceFrom } from '../../engine/time.ts'
 import { personOf, viewOf, type View } from './view.ts'
 import { useLive } from '../hooks.ts'
 
-export interface LoadedWorkout extends Omit<Workout, 'people'> {
+interface LoadedWorkout extends Omit<Workout, 'people'> {
   views: View[]
 }
 

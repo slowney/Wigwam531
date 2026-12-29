@@ -50,7 +50,7 @@ export interface PercentScheme {
 export const BUILD_WEEKS = 3
 
 /** Which build-up step a lift is on, from the normal weeks it has run the scheme. */
-export function buildStep(scheme: PercentScheme, weeksRun: number): number {
+function buildStep(scheme: PercentScheme, weeksRun: number): number {
   if (!scheme.build?.length) return 0
   return Math.min(Math.floor(weeksRun / BUILD_WEEKS), scheme.build.length - 1)
 }

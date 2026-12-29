@@ -157,7 +157,7 @@ export function WorkoutSheet(props: {
         <p className="muted small">
           Done back to back, a set of each, with the rest after the round. It goes round until they're all done.
         </p>
-        <div className="picker-list">
+        <div>
           {supersetPartners(view, slot.slotId).map((p) => (
             <button
               key={p.slotId}

@@ -22,6 +22,9 @@ export interface MainSlot {
   alternates?: string[]
 }
 
+/** What a day is called until someone names it. */
+export const DEFAULT_DAY_NAME = /^Day \d+$/
+
 export type AccessorySlot =
   | { id: string; kind: 'flex' }
   | { id: string; kind: 'pinned'; exerciseId: string }
@@ -56,7 +59,7 @@ export interface ProgramDay {
   focus?: DayFocus
 }
 
-export const DAY_FOCUS_MUSCLES: Record<Exclude<DayFocus, 'full'>, readonly Muscle[]> = {
+const DAY_FOCUS_MUSCLES: Record<Exclude<DayFocus, 'full'>, readonly Muscle[]> = {
   upper: ['chest', 'frontDelts', 'sideDelts', 'rearDelts', 'lats', 'upperBack', 'biceps', 'triceps', 'forearms'],
   lower: ['quads', 'glutes', 'hamstrings', 'adductors', 'calves', 'abs'],
   posterior: ['hamstrings', 'glutes', 'lowerBack', 'lats', 'upperBack', 'rearDelts', 'biceps'],

@@ -16,7 +16,7 @@ import type { WarmupPlan } from '../engine/defaults.ts'
 // What the screens around a workout show: Home, Start workout, the week page
 // and Start Week.
 
-export interface WeekAhead {
+interface WeekAhead {
   overview: WeekOverview
   /** Days planned ahead this week, by day. */
   plans: Record<string, EntryRow>
@@ -59,7 +59,7 @@ export async function loadStart(profileId: string, db: WigwamDb = defaultDb): Pr
   }
 }
 
-export interface WeekPage {
+interface WeekPage {
   profile: ProfileRow
   overview: WeekOverview
   /** The program as written, whatever this week folded its days into. */

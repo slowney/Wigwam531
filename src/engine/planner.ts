@@ -11,7 +11,7 @@ import { deloadWeekIds, normalWeekIds, planEntry, type HistorySet, type Lighter,
 import type { ExerciseLookup, Gym } from './types.ts'
 import { liveWeeks } from './week.ts'
 
-export interface PlannerWeek {
+interface PlannerWeek {
   id: string
   number: number
   type: WeekType
@@ -20,7 +20,7 @@ export interface PlannerWeek {
   restartedAt?: number
 }
 
-export interface PlanSource {
+interface PlanSource {
   /** As it runs this week: a 5/3/1 deload's folded days (see `weekProgram`). */
   program: Program
   /** The week the day belongs to. Missing before the first workout. */
@@ -37,7 +37,7 @@ export interface PlanSource {
 }
 
 /** What was chosen for one workout: a workout entry is one of these as it is. */
-export interface DayChoices {
+interface DayChoices {
   sessionId: string
   swaps: Swaps
   accessories: ReadonlyArray<AccessoryPick>

@@ -39,6 +39,9 @@ export function formatDate(ms: number, now = Date.now()): string {
   })
 }
 
+/** "7:45 PM", however the phone writes it. */
+export const clock = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+
 /** "Ann, Bo and Cy". */
 export const listed = (names: ReadonlyArray<string>): string =>
   names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '')

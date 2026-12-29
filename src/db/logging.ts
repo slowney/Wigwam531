@@ -12,7 +12,7 @@ import { loadWeekProgram } from './weeks.ts'
 // and today's changes to what those sets are: skips, nudged weights, swaps,
 // 1RM days, a lift brought down after a miss, and a workout made shorter.
 
-export type NewSet = Omit<SetRow, 'id' | 'at'>
+type NewSet = Omit<SetRow, 'id' | 'at'>
 
 /** A set to log, with the prescription copied in from the plan. */
 export function setFromPlan(

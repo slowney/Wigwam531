@@ -2,7 +2,7 @@ import type { AccessoryGroup } from './program.ts'
 import type { Gap } from './suggest.ts'
 import type { ExerciseLookup, Muscle } from './types.ts'
 
-export interface RankedGroup {
+interface RankedGroup {
   group: AccessoryGroup
   /** The average "How was it?" rating of workouts that used it. */
   rating?: number

@@ -18,23 +18,18 @@ import {
 import { MUSCLE_LABELS, MUSCLES, type Muscle, type MuscleTargets } from '../../engine/types.ts'
 import { LineChart } from '../charts/LineChart.tsx'
 import { MiniChart } from '../charts/MiniChart.tsx'
+import { RangePicker } from '../charts/RangePicker.tsx'
 import { TargetBars, WeekColumns } from '../charts/VolumeCharts.tsx'
 import { Calendar } from '../components/Calendar.tsx'
 import { DemoButton } from '../components/DemoButton.tsx'
 import { Segmented } from '../components/forms.tsx'
 import { MilestonesCard } from '../components/Milestones.tsx'
 import { ChallengeLink } from '../ChallengeSection.tsx'
-import { formatDate, signed } from '../format.ts'
+import { clock, formatDate, signed } from '../format.ts'
 import { useLive } from '../hooks.ts'
+import { Chev } from '../icons.tsx'
 import { useMe } from '../me.ts'
 import { weightText } from '../workout/text.ts'
-
-const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
-  { value: '3M', label: '3M' },
-  { value: '6M', label: '6M' },
-  { value: '1Y', label: '1Y' },
-  { value: 'All', label: 'All' },
-]
 
 const lb = (n: number) => `${Math.round(n)}`
 const SBD = ['squat', 'bench-press', 'deadlift']
@@ -72,7 +67,7 @@ export function Progress() {
       ) : (
         <>
           <div className="range-picker">
-            <Segmented label="Range" value={range} onChange={setRange} options={RANGES} />
+            <RangePicker value={range} onChange={setRange} />
           </div>
           <MainLifts training={training} from={rangeStart(range, now)} to={now} />
           <ReviewLink profileId={me.id} />
@@ -157,7 +152,7 @@ function ReviewLink({ profileId }: { profileId: string }) {
               Weeks {last[0]!.number}–{last.at(-1)!.number}: what went up, what stalled, what to change
             </span>
           </span>
-          <span className="chev">›</span>
+          <Chev />
         </Link>
       </li>
     </ul>
@@ -210,7 +205,7 @@ function PrBoard({ training }: { training: Training }) {
                     )}
                   </span>
                 </span>
-                <span className="chev">›</span>
+                <Chev />
               </Link>
             </li>
           )
@@ -233,7 +228,7 @@ function PrBoard({ training }: { training: Training }) {
                         </span>
                       )}
                     </span>
-                    <span className="chev">›</span>
+                    <Chev />
                   </Link>
                 </li>
               )
@@ -338,8 +333,6 @@ function Advanced(props: { profile: ProfileRow; sets: SetRow[]; bodyweight?: num
 
 const SHOWN = 15
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-
 /**
  * Finished workouts, newest first. Each opens its summary,
  * which is also where one can be reopened or deleted.
@@ -364,7 +357,7 @@ function Workouts({ profileId }: { profileId: string }) {
                     {empty ? ' · nothing logged' : ''}
                   </span>
                 </span>
-                <span className="chev">›</span>
+                <Chev />
               </Link>
             </li>
           ))}

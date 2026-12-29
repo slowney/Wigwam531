@@ -121,7 +121,7 @@ export interface RestrictionRow extends Restriction {
 }
 
 /** A set scheme made in the app. Built-in ones ship in code. */
-export type CustomSchemeRow = Scheme & { createdAt: number }
+type CustomSchemeRow = Scheme & { createdAt: number }
 
 /** A program saved to reuse ("My programs"). Applying one copies it with fresh ids. */
 export interface TemplateRow extends Program {

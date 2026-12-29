@@ -100,7 +100,7 @@ export function activeRestrictions<R extends Restriction>(list: ReadonlyArray<R>
 }
 
 /** Unrated exercises sort as if they had this many stars. */
-export const UNRATED_STARS = 3
+const UNRATED_STARS = 3
 
 export interface SuggestInput {
   exercises: ReadonlyArray<Exercise>
@@ -135,7 +135,7 @@ export interface Suggestion {
 }
 
 /** Could this person do this exercise here and now, rating and restrictions aside from gaps? */
-export function usable(e: Exercise, input: Pick<SuggestInput, 'ratings' | 'equipment' | 'restrictions' | 'exclude'>): boolean {
+function usable(e: Exercise, input: Pick<SuggestInput, 'ratings' | 'equipment' | 'restrictions' | 'exclude'>): boolean {
   if (input.ratings.get(e.id)?.hidden) return false
   if (input.exclude.has(e.id)) return false
   if (!e.equipment.every((item) => input.equipment.has(item))) return false
@@ -147,7 +147,7 @@ export function usable(e: Exercise, input: Pick<SuggestInput, 'ratings' | 'equip
  * gap taken relative to its target so a small muscle's gap isn't drowned
  * out by a big one's.
  */
-export function coverage(e: Exercise, gaps: ReadonlyArray<Gap>): number {
+function coverage(e: Exercise, gaps: ReadonlyArray<Gap>): number {
   return gaps.reduce((sum, g) => sum + (e.muscles[g.muscle] ?? 0) * (g.gap / g.target), 0)
 }
 

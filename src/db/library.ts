@@ -117,7 +117,7 @@ export async function updateCustomExercise(id: string, input: NewExercise, db: W
   return exercise
 }
 
-export interface ExerciseUse {
+interface ExerciseUse {
   /** Programs, saved programs and saved extra days it's in, by name. */
   programs: string[]
   /** Logged, picked for a workout, or given a TM: it's part of the history. */

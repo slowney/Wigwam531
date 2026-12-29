@@ -13,6 +13,7 @@ import { SpreadsheetSection } from '../SpreadsheetSection.tsx'
 import { InstallSteps, isStandalone } from '../components/InstallSteps.tsx'
 import { restText } from '../format.ts'
 import { useLive } from '../hooks.ts'
+import { Chev } from '../icons.tsx'
 
 function storageLabel(persisted: boolean | undefined | null): string {
   if (persisted === null) return 'Checking…'
@@ -32,9 +33,7 @@ function LinkList({ links }: { links: ReadonlyArray<{ to: string; label: string;
               <span>{l.label}</span>
               {l.hint && <span className="muted small">{l.hint}</span>}
             </span>
-            <span className="chev" aria-hidden="true">
-              ›
-            </span>
+            <Chev />
           </Link>
         </li>
       ))}

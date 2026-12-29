@@ -4,7 +4,7 @@ import { exportPerson, markHandedOver } from '../db/owner.ts'
 import { exportSets, spreadsheetName } from '../db/spreadsheet.ts'
 import { useLive } from './hooks.ts'
 
-export type SaveResult = 'shared' | 'downloaded' | 'cancelled'
+type SaveResult = 'shared' | 'downloaded' | 'cancelled'
 
 /**
  * Must be called straight from a tap: Safari only opens the share sheet

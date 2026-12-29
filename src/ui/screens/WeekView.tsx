@@ -22,6 +22,7 @@ import { BackLink, ConfirmButton } from '../components/forms.tsx'
 import { LineUpCard, RestartCard } from '../components/WeekPlace.tsx'
 import { accessoryText, plannedLine } from '../format.ts'
 import { useLive } from '../hooks.ts'
+import { Chev } from '../icons.tsx'
 import { useMe } from '../me.ts'
 import { plannedSummary } from '../workout/text.ts'
 
@@ -106,9 +107,7 @@ export function WeekView() {
           return workout ? (
             <Link key={day.id} to={`/sessions/${workout}`} className="card day-line">
               {line}
-              <span className="chev" aria-hidden="true">
-                ›
-              </span>
+              <Chev />
             </Link>
           ) : (
             <div key={day.id} className="card day-line">

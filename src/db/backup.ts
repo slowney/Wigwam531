@@ -24,6 +24,7 @@ import {
   type WeekRow,
   type WigwamDb,
 } from './db.ts'
+import { dayKey } from '../engine/calendar.ts'
 import type { Gym } from '../engine/types.ts'
 import { CONNECTED_AT } from './connection.ts'
 import { forAccount, onTheirOwn, whoseFile } from './person.ts'
@@ -31,7 +32,7 @@ import { forAccount, onTheirOwn, whoseFile } from './person.ts'
 // A backup is every table, verbatim. Restoring replaces everything on the
 // phone, all or nothing: there is no merge, so there's nothing to get wrong.
 
-export const BACKUP_APP = 'wigwam531'
+const BACKUP_APP = 'wigwam531'
 
 export interface BackupFile {
   app: typeof BACKUP_APP
@@ -259,7 +260,7 @@ export function describeBackup(file: BackupFile): { exportedAt: Date; profiles: 
 }
 
 const DAY = 24 * 60 * 60 * 1000
-export const BACKUP_EVERY_DAYS = 7
+const BACKUP_EVERY_DAYS = 7
 
 export type BackupReason = 'weekDone' | 'never' | 'stale' | 'monthly'
 
@@ -275,7 +276,7 @@ export interface BackupState {
 }
 
 /** With an account, a file is only for undoing a mistake: whatever is deleted on the phone goes from the account too. */
-export const FILE_EVERY_DAYS = 30
+const FILE_EVERY_DAYS = 30
 
 /**
  * Why a backup should be offered right now, if at all. A week finished since
@@ -310,7 +311,6 @@ export async function loadBackupState(db: WigwamDb = defaultDb): Promise<BackupS
 
 /** `whose` is for a file with one other person's training in it. */
 export function backupFileName(now: Date, whose?: string): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
   const label = whose?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'backup'
-  return `wigwam531-${label}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`
+  return `wigwam531-${label}-${dayKey(now.getTime())}.json`
 }

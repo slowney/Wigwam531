@@ -150,7 +150,7 @@ export async function loadPastWorkout(
   return { session, people }
 }
 
-export interface PastWorkout {
+interface PastWorkout {
   session: SessionRow
   day: string
   /** Nothing was logged. */
@@ -177,7 +177,7 @@ export async function loadPastWorkouts(
   return { rows, total: sessions.length }
 }
 
-export interface CalendarEntry {
+interface CalendarEntry {
   workouts: Array<{ sessionId: string; name: string; at: number; sets: number; prs: number }>
   conditioning: ConditioningRow[]
 }

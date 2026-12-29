@@ -26,6 +26,7 @@ import { ChallengeLink } from '../ChallengeSection.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { formatDate, listed } from '../format.ts'
 import { useLive } from '../hooks.ts'
+import { Chev } from '../icons.tsx'
 import { useMe } from '../me.ts'
 import { NoticesSection } from '../NoticesSection.tsx'
 import { VERSION_TEXT } from './FollowedProgram.tsx'
@@ -278,9 +279,7 @@ function People({ group }: { group: GroupData }) {
               {group.leads && !p.mine ? (
                 <button type="button" className="picker-item" onClick={() => setOpen(p)}>
                   {line}
-                  <span className="chev" aria-hidden="true">
-                    ›
-                  </span>
+                  <Chev />
                 </button>
               ) : (
                 <div className="picker-item">{line}</div>

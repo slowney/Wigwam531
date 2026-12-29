@@ -181,7 +181,7 @@ export interface Invitation {
   from: string
 }
 
-export interface GroupState {
+interface GroupState {
   /** Nothing can be shared without an account. */
   connected: boolean
   email?: string
@@ -401,7 +401,7 @@ async function cardNow(profileId: string, follows: boolean, db: WigwamDb): Promi
 }
 
 /** What there is to do. Reads as little as it can, since it's worked out again whenever any of it changes. */
-export interface GroupWork {
+interface GroupWork {
   /** Take over the leader's latest version, or the last one if the group is gone. */
   take?: 'version' | 'copy'
   card?: { id: string; realmId: string; card: Card }

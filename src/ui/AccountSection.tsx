@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { canConnect, loadAccountStatus, needsAttention, type AccountStatus } from '../db/account.ts'
 import { agoText } from './format.ts'
 import { useLive, useNow } from './hooks.ts'
+import { Chev } from './icons.tsx'
 
 /** How the backup is doing, in a few words. */
 export function statusLine(s: AccountStatus, now: number): string {
@@ -39,9 +40,7 @@ export function AccountSection() {
               <span className={needsAttention(status, now) ? 'warn-text' : undefined}>{statusLine(status, now)}</span>
               <span className="muted small">{status.email}</span>
             </span>
-            <span className="chev" aria-hidden="true">
-              ›
-            </span>
+            <Chev />
           </Link>
         </li>
       </ul>

@@ -16,6 +16,9 @@ export async function activeSession(db: WigwamDb = defaultDb): Promise<SessionRo
   return db.sessions.where('status').equals('active').first()
 }
 
+/** What ties a workout to the ones others joined it from. */
+export const linkOf = (s: SessionRow) => ({ workout: s.id, joined: s.joined })
+
 export interface Participant {
   profileId: string
   /** A program day, or the id of an extra day they've planned. */

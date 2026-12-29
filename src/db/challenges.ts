@@ -28,13 +28,13 @@ import { isExtraDay } from '../engine/extra.ts'
 import { NEWS_FOR, type Notice } from '../engine/notices.ts'
 import { same } from '../engine/same.ts'
 import { trainingWith } from '../engine/together.ts'
-import { db as defaultDb, live, newId, ownFields, type ChallengeRow, type ProfileRow, type ResultRow, type SessionRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, live, newId, ownFields, type ChallengeRow, type ProfileRow, type ResultRow, type WigwamDb } from './db.ts'
 import { loadStanding } from './goals.ts'
 import { loadGroupState, partId, placeFor, whosePart, type GroupPerson } from './group.ts'
 import { liftFor, tell } from './notices.ts'
 import { loadOwner } from './owner.ts'
 import { loadProgram } from './profiles.ts'
-import { activeSession } from './sessions.ts'
+import { activeSession, linkOf } from './sessions.ts'
 import { loadDeloadWeekIds, loadWeeks, programFor } from './weeks.ts'
 
 // Challenges between the people in a group (see engine/challenges.ts). Each
@@ -146,7 +146,7 @@ function checkGoal(goal: number, start: Stand | undefined): asserts start is Sta
   if (!(Number.isFinite(goal) && goal >= lowestGoal(start))) throw new Error(`Aim for ${lowestGoal(start)} or more: you're at ${start.e1rm} now.`)
 }
 
-export interface NewDuel {
+interface NewDuel {
   /** The account of whoever is being asked. */
   to: string
   exerciseId: string
@@ -295,7 +295,6 @@ export interface Shots {
   others: Array<Owned<ShotPart>>
 }
 
-const linkOf = (s: SessionRow) => ({ workout: s.id, joined: s.joined })
 
 /** The shots called in the workout they're in. */
 export async function loadShots(db: WigwamDb = defaultDb): Promise<Shots> {
@@ -312,7 +311,7 @@ export async function loadShots(db: WigwamDb = defaultDb): Promise<Shots> {
   }
 }
 
-export type Call = Pick<ShotPart, 'slotId' | 'index' | 'exerciseId' | 'weight' | 'planned' | 'guess'>
+type Call = Pick<ShotPart, 'slotId' | 'index' | 'exerciseId' | 'weight' | 'planned' | 'guess'>
 
 /** Says how many reps they'll get, or says it again before the set is done. */
 export async function callShot(call: Call, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
@@ -343,7 +342,7 @@ const calledSet = (sessionId: string, profileId: string, on: { slotId: string; i
 // ── Keeping it up to date ──────────────────────────────────────────────────
 
 /** What there is to do, all of it about this phone's owner. */
-export interface ChallengeWork {
+interface ChallengeWork {
   changes: Array<{ key: string; changes: Changes }>
   drop: string[]
   results: ResultRow[]

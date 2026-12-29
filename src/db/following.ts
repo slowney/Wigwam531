@@ -34,7 +34,7 @@ export async function packProgram(program: Program, db: WigwamDb = defaultDb): P
 }
 
 /** Whether this version of the app can run it. One from a newer version can have something in it that this one has never heard of. */
-export function canRun(shared: SharedProgramRow): boolean {
+function canRun(shared: SharedProgramRow): boolean {
   const known = (id: string, brought: ReadonlyArray<{ id: string }>, find: (id: string) => unknown) =>
     brought.some((x) => x.id === id) || find(id) !== undefined
   return (
@@ -59,7 +59,7 @@ async function unpack(shared: SharedProgramRow, db: WigwamDb): Promise<void> {
 
 const tables = (db: WigwamDb) => [...programTables(db), db.exercises, db.schemes, db.sharedPrograms]
 
-export interface FollowPreview {
+interface FollowPreview {
   program: Program
   /** What they'd keep of their own, if they want to. */
   own: ProgramOverrides
@@ -171,7 +171,7 @@ export async function takeGroupProgram(profileId: string, db: WigwamDb = default
   })
 }
 
-export interface ProgramNews {
+interface ProgramNews {
   changes: ProgramChange[]
   /** TMs it needs now that they haven't got. */
   missing: string[]

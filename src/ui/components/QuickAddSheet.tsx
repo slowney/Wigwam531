@@ -10,7 +10,7 @@ import {
   type Pattern,
   type Tag,
 } from '../../engine/types.ts'
-import { Stepper } from './forms.tsx'
+import { Stepper, ToggleChips } from './forms.tsx'
 import { Sheet } from './Sheet.tsx'
 
 const LOADS: { value: LoadType; label: string }[] = [
@@ -62,20 +62,7 @@ function Chips<T extends string>(props: {
   return (
     <div className="field">
       <span className="label">{props.label}</span>
-      <div className="chips">
-        {props.options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={props.selected.includes(o.value)}
-            disabled={props.disabled?.(o.value)}
-            className={props.selected.includes(o.value) ? 'chip chip-on' : 'chip'}
-            onClick={() => props.onToggle(o.value)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+      <ToggleChips {...props} isOn={(value) => props.selected.includes(value)} />
     </div>
   )
 }

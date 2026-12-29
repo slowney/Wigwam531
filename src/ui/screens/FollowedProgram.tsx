@@ -11,6 +11,7 @@ import { SaveTemplateSheet, SlotMeta, useNotice, type Tms } from '../components/
 import { SlotSheet } from '../components/SlotSheet.tsx'
 import { SwitchProgramSheet } from '../components/SwitchProgramSheet.tsx'
 import { accessoryText } from '../format.ts'
+import { Chev } from '../icons.tsx'
 
 /** Why the leader's latest changes aren't in yet, if they aren't. */
 export const VERSION_TEXT: Record<Exclude<NewVersion, 'none' | 'ready'>, string> = {
@@ -56,7 +57,7 @@ export function FollowedProgram(props: {
         const own = followed.overrides.groups?.[day.id] ?? []
         const shared = (day.groups ?? []).filter((g) => !own.some((o) => o.id === g.id))
         return (
-          <section key={day.id} className="card day-edit">
+          <section key={day.id} className="card">
             <h2>{day.name}</h2>
             {day.mains.length === 0 && <p className="muted small no-margin">No main lifts.</p>}
             <ul className="list">
@@ -69,9 +70,7 @@ export function FollowedProgram(props: {
                     </strong>
                     <SlotMeta slot={slot} tms={tms} />
                   </button>
-                  <span className="chev" aria-hidden="true">
-                    ›
-                  </span>
+                  <Chev />
                 </li>
               ))}
             </ul>

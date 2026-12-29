@@ -1,6 +1,6 @@
 import type { ExerciseLookup, Gym, LoadType, PlatePair } from './types.ts'
 
-export type RoundingMode = 'nearest' | 'down'
+type RoundingMode = 'nearest' | 'down'
 
 export interface Rounding {
   step: number
@@ -32,23 +32,7 @@ export function tmFromOneRepMax(oneRepMax: number, rounding: Rounding = DEFAULT_
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-/** Every per-side load the plates can make, ascending. */
-export function perSideLoads(plates: PlatePair[]): number[] {
-  let sums = new Set<number>([0])
-  for (const p of plates) {
-    const next = new Set<number>()
-    for (const s of sums) {
-      for (let k = 0; k <= p.pairs; k++) next.add(round2(s + k * p.weight))
-    }
-    sums = next
-  }
-  return [...sums].sort((a, b) => a - b)
-}
-
-export function canLoad(total: number, bar: number, plates: PlatePair[]): boolean {
-  if (total < bar) return false
-  return perSideLoads(plates).includes(round2((total - bar) / 2))
-}
+export const canLoad = (total: number, bar: number, plates: PlatePair[]): boolean => platesPerSide(total, bar, plates) !== undefined
 
 /**
  * The plates to put on each side, heaviest first: the fewest that make the

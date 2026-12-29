@@ -2,7 +2,7 @@
 import { dayKey } from './calendar.ts'
 import { e1rm } from './records.ts'
 
-export type Cell = string | number | boolean | undefined
+type Cell = string | number | boolean | undefined
 
 /**
  * One cell. Text a spreadsheet would run as a formula ("=", "+", "-", "@"
@@ -21,7 +21,7 @@ export function csvText(rows: ReadonlyArray<ReadonlyArray<Cell>>): string {
   return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`
 }
 
-export interface CsvSet {
+interface CsvSet {
   at: number
   week?: number
   weekType?: string

@@ -64,7 +64,7 @@ export async function currentWeek(profileId: string, db: WigwamDb = defaultDb): 
 }
 
 /** Ended by hand, or every day done or skipped. */
-export function weekComplete(week: WeekRow, program: Program): boolean {
+function weekComplete(week: WeekRow, program: Program): boolean {
   return week.endedAt !== undefined || isWeekComplete(programFor(program, week), weekState(week))
 }
 
@@ -253,7 +253,7 @@ export async function loadWorkoutRatings(profileId: string, db: WigwamDb = defau
   return entries.flatMap((e) => (e.status === 'done' && e.rating !== undefined ? [{ weekId: e.weekId, rating: e.rating }] : []))
 }
 
-export interface WeekStart {
+interface WeekStart {
   profileId: string
   /** The week that was looked over. Refused if it isn't their latest any more, so a second tap can't skip a week. */
   after?: string

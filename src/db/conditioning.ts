@@ -20,7 +20,7 @@ import { loadGym } from './gyms.ts'
 import { loadRestrictions } from './restrictions.ts'
 import { ensureFirstWeek, loadWeekOverview } from './weeks.ts'
 
-export interface ConditioningEntry {
+interface ConditioningEntry {
   /** Made when the sheet opens, so saving twice is still one session. */
   id: string
   activity: string

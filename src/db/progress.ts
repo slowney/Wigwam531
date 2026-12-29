@@ -43,7 +43,7 @@ export async function loadTraining(profileId: string, db: WigwamDb = defaultDb):
   }
 }
 
-export interface LiftHistory {
+interface LiftHistory {
   profile: ProfileRow
   /** Working sets only. */
   sets: SetRow[]

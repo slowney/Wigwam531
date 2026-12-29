@@ -4,6 +4,7 @@
 // sets point at them.
 import { applySwaps } from './session.ts'
 import {
+  DEFAULT_DAY_NAME,
   slotTmId,
   type AccessoryGroup,
   type AccessorySlot,
@@ -19,14 +20,12 @@ import type { ExerciseLookup } from './types.ts'
 
 export type SlotFields = Omit<MainSlot, 'id'>
 
-export type IdMaker = () => string
+type IdMaker = () => string
 
 export const MAX_MAINS = 3
 export const MAX_DAYS = 7
 export const MAX_FLEX = 6
-export const DEFAULT_FLEX = 3
-
-export const DEFAULT_DAY_NAME = /^Day \d+$/
+const DEFAULT_FLEX = 3
 
 function flex(count: number, newId: IdMaker): AccessorySlot[] {
   return Array.from({ length: count }, () => ({ id: newId(), kind: 'flex' as const }))
@@ -37,7 +36,7 @@ function emptyDay(name: string, newId: IdMaker): ProgramDay {
 }
 
 /** Default-named days follow their position; a day renamed by hand keeps its name. */
-export function renumberDays(program: Program): Program {
+function renumberDays(program: Program): Program {
   return {
     ...program,
     days: program.days.map((d, i) => (DEFAULT_DAY_NAME.test(d.name) ? { ...d, name: `Day ${i + 1}` } : d)),
@@ -54,6 +53,15 @@ export function blankProgram(name: string, days: number, newId: IdMaker): Progra
   }
 }
 
+/** Everything on the day comes along, its accessory focus included. */
+const cloneDay = (day: ProgramDay, newId: IdMaker): ProgramDay => ({
+  ...day,
+  id: newId(),
+  mains: day.mains.map((m) => ({ ...m, id: newId() })),
+  accessories: day.accessories.map((a) => ({ ...a, id: newId() })),
+  ...(day.groups ? { groups: day.groups.map((g) => ({ ...g, id: newId() })) } : {}),
+})
+
 /**
  * A copy with fresh ids throughout. Used whenever a program is applied to a
  * profile, so a switch mid-week can't inherit the old days' done/skipped
@@ -63,13 +71,7 @@ export function cloneProgram(program: Program, name: string, newId: IdMaker): Pr
   return {
     id: newId(),
     name,
-    days: program.days.map((d) => ({
-      ...d,
-      id: newId(),
-      mains: d.mains.map((m) => ({ ...m, id: newId() })),
-      accessories: d.accessories.map((a) => ({ ...a, id: newId() })),
-      ...(d.groups ? { groups: d.groups.map((g) => ({ ...g, id: newId() })) } : {}),
-    })),
+    days: program.days.map((d) => cloneDay(d, newId)),
   }
 }
 
@@ -102,17 +104,7 @@ export function addDay(program: Program, newId: IdMaker, copyFrom?: string): Pro
   if (program.days.length >= MAX_DAYS) throw new Error(`A program can have up to ${MAX_DAYS} days.`)
   const source = copyFrom ? program.days.find((d) => d.id === copyFrom) : undefined
   const name = `Day ${program.days.length + 1}`
-  const day: ProgramDay = source
-    ? {
-        // Everything on the day comes along, its accessory focus included.
-        ...source,
-        id: newId(),
-        name,
-        mains: source.mains.map((m) => ({ ...m, id: newId() })),
-        accessories: source.accessories.map((a) => ({ ...a, id: newId() })),
-        ...(source.groups ? { groups: source.groups.map((g) => ({ ...g, id: newId() })) } : {}),
-      }
-    : emptyDay(name, newId)
+  const day: ProgramDay = source ? { ...cloneDay(source, newId), name } : emptyDay(name, newId)
   return renumberDays({ ...program, days: [...program.days, day] })
 }
 

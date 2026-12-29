@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { FOCUS_LEVELS, FOCUS_PRESETS } from '../../data/focusPresets.ts'
 import { addFocus } from '../../db/profiles.ts'
-import { MUSCLE_LABELS, MUSCLES, type Muscle } from '../../engine/types.ts'
-import { ChoiceList, Segmented } from './forms.tsx'
+import { MUSCLE_LABELS, type Muscle } from '../../engine/types.ts'
+import { ChoiceList, MuscleChips, Segmented } from './forms.tsx'
 import { Sheet } from './Sheet.tsx'
 
 const WEEK = 7 * 24 * 60 * 60 * 1000
@@ -47,21 +47,7 @@ export function FocusSheet(props: { profileId: string; onClose: () => void }) {
           { value: 'custom', title: 'Pick muscles', description: 'Any mix you like.' },
         ]}
       />
-      {choice === 'custom' && (
-        <div className="chips custom-muscles">
-          {MUSCLES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={muscles.includes(m)}
-              className={muscles.includes(m) ? 'chip chip-on' : 'chip'}
-              onClick={() => setMuscles(muscles.includes(m) ? muscles.filter((x) => x !== m) : [...muscles, m])}
-            >
-              {MUSCLE_LABELS[m]}
-            </button>
-          ))}
-        </div>
-      )}
+      {choice === 'custom' && <MuscleChips value={muscles} onChange={setMuscles} />}
       <div className="field">
         <span className="label">How much</span>
         <Segmented

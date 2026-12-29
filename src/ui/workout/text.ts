@@ -97,4 +97,3 @@ export function shiftRest(entry: Pick<EntryRow, 'restEndsAt' | 'restSeconds'>, b
   return { endsAt: (entry.restEndsAt ?? now) + by * 1000, seconds: entry.restSeconds && Math.max(entry.restSeconds, left) }
 }
 
-export const clock = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })

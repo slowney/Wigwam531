@@ -3,7 +3,7 @@
 import { e1rmSeries, type MetricSet } from './metrics.ts'
 import type { WeekType } from './plan.ts'
 
-export type FatigueSign =
+type FatigueSign =
   /** Best e1RM down two weeks running on at least two main lifts. */
   | { kind: 'strength'; lifts: string[] }
   /** Main-lift sets that fell short of their reps over the last two weeks. */

@@ -7,12 +7,12 @@ export async function loadCustomSchemes(db: WigwamDb = defaultDb): Promise<Schem
   return ownTable(db, 'schemes').toArray()
 }
 
-export async function syncCustomSchemes(db: WigwamDb = defaultDb): Promise<void> {
-  setCustomSchemes(await ownTable(db, 'schemes').toArray())
+async function syncCustomSchemes(db: WigwamDb = defaultDb): Promise<void> {
+  setCustomSchemes(await loadCustomSchemes(db))
 }
 
 /** Throws a message worth showing if the scheme can't be run. */
-export function validateScheme(s: Scheme): void {
+function validateScheme(s: Scheme): void {
   if (!s.name.trim()) throw new Error('Give the scheme a name.')
   if (s.kind === 'range') {
     if (!(s.sets >= 1 && s.reps[0] >= 1 && s.reps[0] <= s.reps[1])) {

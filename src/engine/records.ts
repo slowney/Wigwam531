@@ -1,5 +1,5 @@
 /** Epley breaks down past 10 reps, so higher-rep sets don't produce an estimate. */
-export const E1RM_MAX_REPS = 10
+const E1RM_MAX_REPS = 10
 
 export function e1rm(weight: number, reps: number): number | undefined {
   if (weight <= 0 || reps < 1 || reps > E1RM_MAX_REPS) return undefined
@@ -35,8 +35,6 @@ export interface PrCheck {
   /** More reps than ever at this weight or heavier. */
   repPr: boolean
   e1rmPr: boolean
-  previousBestReps?: number
-  previousBestE1rm?: number
 }
 
 /**
@@ -78,15 +76,7 @@ export function checkAgainst(set: { weight: number; reps: number }, records: Rec
     heaviest: set.weight > records.heaviest,
     repPr: previousBestReps !== undefined && set.reps > previousBestReps,
     e1rmPr: current !== undefined && previousBestE1rm !== undefined && current > previousBestE1rm + 1e-9,
-    previousBestReps,
-    previousBestE1rm,
   }
-}
-
-export function checkPr(set: { weight: number; reps: number }, history: ReadonlyArray<SetLike>): PrCheck {
-  const records = noRecords()
-  for (const h of history) addToRecords(records, h)
-  return checkAgainst(set, records)
 }
 
 /** What an exercise's sets have to beat, from everything before one workout. */
@@ -103,7 +93,7 @@ export function recordsBefore(
 /** Past this, the reps to beat aren't a target any more. */
 const MAX_TARGET_REPS = 20
 
-export interface RepTargets {
+interface RepTargets {
   /** Fewest reps for the best e1RM yet, and the one it beats. */
   e1rm?: { reps: number; best: number }
   /** Fewest reps for a rep PR, when that takes fewer than the e1RM does. */

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { addToRecords, checkPr, e1rm, noRecords, recordsBefore, repeatedSets, repsToBeat, type PrCheck } from '../src/engine/records.ts'
+import { addToRecords, checkAgainst, e1rm, noRecords, recordsBefore, repeatedSets, repsToBeat, type PrCheck } from '../src/engine/records.ts'
 import { beatPrescription, prChecks, type HistorySet } from '../src/engine/session.ts'
+
+function checkPr(set: { weight: number; reps: number }, history: ReadonlyArray<{ weight: number; reps: number; warmup: boolean }>): PrCheck {
+  const records = noRecords()
+  for (const h of history) addToRecords(records, h)
+  return checkAgainst(set, records)
+}
 
 describe('e1RM', () => {
   it('is the weight itself for a single', () => {
@@ -26,7 +32,7 @@ describe('PR checks', () => {
   ]
 
   it('calls more reps than ever at a weight a rep PR', () => {
-    expect(checkPr({ weight: 215, reps: 7 }, history)).toMatchObject({ repPr: true, previousBestReps: 6 })
+    expect(checkPr({ weight: 215, reps: 7 }, history)).toMatchObject({ repPr: true })
   })
 
   it('compares against anything heavier too', () => {

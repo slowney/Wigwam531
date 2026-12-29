@@ -4,7 +4,7 @@
 // nSuns and custom programs without a 5/3/1 wave keep the plain deload.
 import { extraDay, isExtraDay } from './extra.ts'
 import type { AccessoryPick, WeekType } from './plan.ts'
-import type { Program, ProgramDay } from './program.ts'
+import { DEFAULT_DAY_NAME, type Program, type ProgramDay } from './program.ts'
 import { DELOAD_SETS, type PercentSet, type SchemeLookup } from './schemes.ts'
 import type { DayStatus } from './week.ts'
 
@@ -16,7 +16,7 @@ export interface DeloadChoice {
   days: number
 }
 
-export const DEFAULT_DELOAD_STYLE: DeloadStyle = 'forever'
+const DEFAULT_DELOAD_STYLE: DeloadStyle = 'forever'
 
 export const DELOAD_STYLES: ReadonlyArray<{ id: DeloadStyle; name: string; summary: string }> = [
   { id: 'forever', name: 'Forever', summary: '70/80/90/100% of TM, then band and stability work.' },
@@ -25,14 +25,14 @@ export const DELOAD_STYLES: ReadonlyArray<{ id: DeloadStyle; name: string; summa
 ]
 
 // 5/3/1 Forever's 7th-week deload: a touch of heavy without the fatigue.
-export const FOREVER_DELOAD_SETS: PercentSet[] = [
+const FOREVER_DELOAD_SETS: PercentSet[] = [
   { pct: 70, reps: 5 },
   { pct: 80, reps: 3, repsMax: 5 },
   { pct: 90, reps: 1 },
   { pct: 100, reps: 1 },
 ]
 
-export const TENS_DELOAD_SETS: PercentSet[] = [
+const TENS_DELOAD_SETS: PercentSet[] = [
   { pct: 50, reps: 10 },
   { pct: 50, reps: 10 },
   { pct: 50, reps: 10 },
@@ -46,7 +46,7 @@ export function deloadSets(style: DeloadStyle | undefined): PercentSet[] {
 }
 
 /** Open accessory slots on a deload day, however many the program has. */
-export const DELOAD_OPEN_SLOTS = 2
+const DELOAD_OPEN_SLOTS = 2
 
 /** How many accessory slots a day leaves to fill by feel this week. */
 export function openSlots(day: Pick<ProgramDay, 'accessories'>, weekType: WeekType): number {
@@ -95,7 +95,6 @@ export function deloadGroups<T>(days: ReadonlyArray<T>, count: number): T[][] {
   return out
 }
 
-const DEFAULT_DAY_NAME = /^Day \d+$/
 const COMBINED = '+'
 
 /**

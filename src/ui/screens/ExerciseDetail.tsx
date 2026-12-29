@@ -4,19 +4,14 @@ import { findExercise } from '../../data/exercises.ts'
 import { loadLift } from '../../db/progress.ts'
 import { bests, e1rmPrs, e1rmSeries, outsideWeeks, rangeStart, repMaxes, tmSteps, weeklyWork, type Range } from '../../engine/metrics.ts'
 import { LineChart, type ChartSeries } from '../charts/LineChart.tsx'
+import { RangePicker } from '../charts/RangePicker.tsx'
 import { WeekColumns } from '../charts/VolumeCharts.tsx'
-import { BackLink, Segmented } from '../components/forms.tsx'
+import { BackLink } from '../components/forms.tsx'
 import { formatDate } from '../format.ts'
 import { useLive } from '../hooks.ts'
+import { Chev } from '../icons.tsx'
 import { useMe } from '../me.ts'
 import { weightText } from '../workout/text.ts'
-
-const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
-  { value: '3M', label: '3M' },
-  { value: '6M', label: '6M' },
-  { value: '1Y', label: '1Y' },
-  { value: 'All', label: 'All' },
-]
 
 /** One exercise: its chart, rep maxes and every workout it was in. */
 export function ExerciseDetail() {
@@ -81,7 +76,7 @@ export function ExerciseDetail() {
         <>
           <section className="card">
             <div className="range-picker">
-              <Segmented label="Range" value={range} onChange={setRange} options={RANGES} />
+              <RangePicker value={range} onChange={setRange} />
             </div>
             <LineChart
               label={`${name}: ${useE1rm ? 'e1RM' : 'top set'} over time`}
@@ -184,9 +179,7 @@ export function ExerciseDetail() {
                       ))}
                       {t.deload && <span className="muted">deload</span>}
                     </span>
-                    <span className="chev" aria-hidden="true">
-                      ›
-                    </span>
+                    <Chev />
                   </Link>
                 </li>
               ))}

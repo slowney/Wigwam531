@@ -2,8 +2,8 @@ import type { CSSProperties } from 'react'
 import { useNow } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import type { EntryRow } from '../../db/db.ts'
-import { mmss } from '../format.ts'
-import { clock, restLeft, shiftRest } from './text.ts'
+import { clock, mmss } from '../format.ts'
+import { restLeft, shiftRest } from './text.ts'
 import type { View } from './view.ts'
 
 // The parts that count down. They keep their own clock, so a second passing

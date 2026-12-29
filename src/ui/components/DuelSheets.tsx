@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { acceptDuel, askDuel, declineDuel, loadStand, pauseDuel, quitDuel } from '../../db/challenges.ts'
 import type { GroupPerson } from '../../db/group.ts'
 import { goalAt, lowestGoal, type Duel, type Stand } from '../../engine/challenges.ts'
+import { dayKey } from '../../engine/calendar.ts'
 import { balance, liftText, shortLift, stretchText } from '../challengeText.ts'
 import { formatDate } from '../format.ts'
 import { useLive } from '../hooks.ts'
@@ -81,10 +82,7 @@ const endOf = (date: string): number => {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number]
   return new Date(y, m - 1, d + 1).getTime() - 1
 }
-const dateIn = (days: number): string => {
-  const d = new Date(Date.now() + days * DAY)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+const dateIn = (days: number): string => dayKey(Date.now() + days * DAY)
 
 /** Setting up a goal duel. The other one picks their own goal when they say yes. */
 export function AskSheet(props: {

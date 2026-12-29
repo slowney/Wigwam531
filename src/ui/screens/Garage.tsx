@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { loadGym, resetGym, setEquipment, setPlates, updateGym } from '../../db/gyms.ts'
 import { EQUIPMENT_LABELS, type Equipment, type Gym } from '../../engine/types.ts'
 import { maxLoad, rangeOf, weightRange } from '../../engine/weights.ts'
-import { BackLink, ConfirmButton, Segmented, Stepper } from '../components/forms.tsx'
+import { BackLink, ConfirmButton, Segmented, Stepper, ToggleChips } from '../components/forms.tsx'
 import { useLive } from '../hooks.ts'
 
 const PLATES = [55, 45, 35, 25, 15, 10, 5, 2.5, 1.25]
@@ -91,19 +91,12 @@ export function Garage() {
       <section className="card">
         <h2>What's there</h2>
         <p className="muted small">Accessories that need something switched off here aren't suggested.</p>
-        <div className="chips">
-          {EQUIPMENT.map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={has(item)}
-              className={has(item) ? 'chip chip-on' : 'chip'}
-              onClick={() => save(setEquipment(item, !has(item)))}
-            >
-              {EQUIPMENT_LABELS[item]}
-            </button>
-          ))}
-        </div>
+        <ToggleChips
+          label="What's there"
+          options={EQUIPMENT.map((value) => ({ value, label: EQUIPMENT_LABELS[value] }))}
+          isOn={has}
+          onToggle={(item) => save(setEquipment(item, !has(item)))}
+        />
       </section>
 
       <ConfirmButton label="Back to the original list" confirmLabel="Tap again to put it back" onConfirm={() => save(resetGym())} />

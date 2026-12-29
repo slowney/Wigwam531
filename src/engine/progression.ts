@@ -10,7 +10,7 @@ import {
 import type { Exercise } from './types.ts'
 import { DEFAULT_ROUNDING, percentOf, type Rounding } from './weights.ts'
 
-export interface Bracket {
+interface Bracket {
   minReps: number
   increase: number
 }
@@ -44,7 +44,7 @@ export function increaseFor(reps: number, table: ProgressionTable): number {
   return increase
 }
 
-export type TmReason =
+type TmReason =
   | 'progression'
   /** A 5/3/1 cycle finished with every + set made: the fixed step. */
   | 'cycle'
@@ -293,7 +293,7 @@ export function tmDrivers(
 }
 
 /** A 1+ set that didn't make its reps. */
-export interface MissedTop {
+interface MissedTop {
   /** "3s week". */
   week: string
   weight: number

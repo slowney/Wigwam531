@@ -139,7 +139,7 @@ export async function trainingIn(db: WigwamDb): Promise<Training | undefined> {
  * - `both`: the same person, but not the same training. They have to say which to keep.
  * - `someoneElse`: a different person's training. Never mixed, and never replaced.
  */
-export interface Found {
+interface Found {
   kind: 'empty' | 'new' | 'ready' | 'both' | 'someoneElse'
   phone?: Training
   account?: Training
@@ -163,7 +163,7 @@ export async function compare(phone: WigwamDb, account: WigwamDb): Promise<Found
 }
 
 /** Sends what's waiting, and hears back. Throws if it can't. */
-export type Sync = () => Promise<void>
+type Sync = () => Promise<void>
 
 /**
  * Puts the phone's training in the account, in place of whatever is there,
@@ -412,7 +412,7 @@ export async function loadAccountStatus(db: WigwamDb = defaultDb, now = Date.now
 
 const DAY = 24 * 60 * 60 * 1000
 /** A weekend away without signal is nothing to mention. */
-export const WAITING_TOO_LONG = 3 * DAY
+const WAITING_TOO_LONG = 3 * DAY
 
 /** Whether the backup needs its owner to do something. */
 export const needsAttention = (s: AccountStatus, now: number): boolean =>

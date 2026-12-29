@@ -109,7 +109,7 @@ export function tmSteps(
   return steps.filter((s, i) => steps[i + 1]?.at !== s.at)
 }
 
-export interface RepMax {
+interface RepMax {
   reps: number
   weight: number
   at: number
@@ -129,7 +129,7 @@ export function repMaxes(sets: ReadonlyArray<MetricSet>, exerciseId: string): (R
   return out
 }
 
-export interface Bests {
+interface Bests {
   e1rm?: E1rmPoint
   heaviest?: { weight: number; reps: number; at: number }
 }
@@ -146,7 +146,7 @@ export function bests(sets: ReadonlyArray<MetricSet>, exerciseId: string): Bests
   return { e1rm: top, heaviest }
 }
 
-export interface WeekVolume {
+interface WeekVolume {
   weekId: string
   number: number
   counts: MuscleCounts
@@ -232,7 +232,7 @@ export function tonnage(
   return sets.reduce((sum, s) => (s.warmup ? sum : sum + load(s) * s.reps), 0)
 }
 
-export interface WeekWork {
+interface WeekWork {
   number: number
   deload: boolean
   /** Pounds moved, and reps for work where that says nothing. */
@@ -261,7 +261,7 @@ export function change(now: number, before: number | undefined): number | undefi
   return before ? (now - before) / before : undefined
 }
 
-export interface LiftChange {
+interface LiftChange {
   exerciseId: string
   e1rm: number
   /** The best e1RM from the comparison: last time, or last week. */

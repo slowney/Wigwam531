@@ -11,7 +11,7 @@ import type { Exercise, Gym } from '../../engine/types.ts'
 import { nextLoad, previousLoad } from '../../engine/weights.ts'
 import type { SetValues } from '../components/SetEditor.tsx'
 import { formatDate, setsLine } from '../format.ts'
-import { Icon } from '../icons.tsx'
+import { Fold, Icon } from '../icons.tsx'
 import { NEXT_CARD_ID } from './keepInPlace.ts'
 import { SetLine } from './SetLine.tsx'
 import type { SheetState } from './sheets.tsx'
@@ -77,9 +77,7 @@ export function LiftCard(props: LiftProps) {
           aria-expanded={!folded}
           onClick={() => run(() => setCollapsed(entry.id, slot.slotId, !folded))}
         >
-          <span className="chevron" aria-hidden="true">
-            {folded ? '▸' : '▾'}
-          </span>
+          <Fold open={!folded} />
           <span className="grow stack">
             <strong>{name}</strong>
             <span className="muted small">

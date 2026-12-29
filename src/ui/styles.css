@@ -15,10 +15,6 @@
   --chart-1: #c98024;
   --chart-2: #3f86e8;
   --grid: #2a2e35;
-  /* Comparing people: checked on every pair, so lines may cross freely. */
-  --compare-1: #3987e5;
-  --compare-2: #d95926;
-  --compare-3: #199e70;
   --radius: 16px;
   /* Minimum touch target. Chalky thumbs, between sets. */
   --tap: 48px;
@@ -51,7 +47,6 @@
   --s3: 12px;
   --s4: 16px;
   --s5: 24px;
-  --s6: 32px;
   --r-sm: 8px;
   --r-md: 12px;
   --r-lg: 16px;
@@ -509,11 +504,6 @@ h2 {
   box-shadow:
     0 0 0 3px var(--surface),
     0 0 0 5px var(--text);
-}
-
-.copy-tms {
-  width: 100%;
-  margin-bottom: 12px;
 }
 
 .confirm {
@@ -1872,12 +1862,6 @@ h2 {
 
 .workout-row {
   padding: 8px 0;
-}
-
-.workout-person {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .dot-small {

@@ -40,7 +40,7 @@ import { SaveTemplateSheet, SlotMeta, useNotice, type Tms } from '../components/
 import { SlotSheet } from '../components/SlotSheet.tsx'
 import { SwitchProgramSheet } from '../components/SwitchProgramSheet.tsx'
 import { accessoryText, listed } from '../format.ts'
-import { Icon } from '../icons.tsx'
+import { Chev, Fold, Icon } from '../icons.tsx'
 import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
 import { FollowedProgram } from './FollowedProgram.tsx'
@@ -328,7 +328,7 @@ function DayCard(props: {
   const slots = day.accessories.filter((a) => a.kind === 'flex').length
 
   return (
-    <section className="card day-edit">
+    <section className="card">
       <div className="title-row">
         {renaming !== undefined ? (
           <>
@@ -367,9 +367,7 @@ function DayCard(props: {
                 onMove={(delta) => onEdit((p) => moveDay(p, day.id, delta))}
               />
             ) : (
-              <span className="chevron" aria-hidden="true">
-                {props.open ? '▾' : '▸'}
-              </span>
+              <Fold open={props.open} />
             )}
           </>
         )}
@@ -408,9 +406,7 @@ function DayBody(
                 onMove={(delta) => onEdit((p) => moveMainSlot(p, slot.id, delta))}
               />
             ) : (
-              <span className="chev" aria-hidden="true">
-                ›
-              </span>
+              <Chev />
             )}
           </li>
         ))}

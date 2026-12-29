@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { allExercises } from '../../data/exercises.ts'
 import { MUSCLES, MUSCLE_LABELS, primaryMuscle, type Exercise, type Muscle } from '../../engine/types.ts'
 import { Sheet } from './Sheet.tsx'
@@ -12,7 +12,6 @@ export function ExercisePicker(props: {
   exclude?: ReadonlySet<string>
   onPick: (exerciseId: string) => void
   onClose: () => void
-  footer?: ReactNode
   /**
    * Shown above the rest, in this order: a slot's alternates, say. `detail`
    * replaces the usual sets x reps when they'd run differently there.
@@ -52,8 +51,7 @@ export function ExercisePicker(props: {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      {props.footer}
-      <div className="picker-list">
+      <div>
         {groups.map((g) => (
           <section key={g.key}>
             <h3 className={g.key.startsWith('last') ? 'picker-group warn-text' : 'picker-group'}>{g.label}</h3>

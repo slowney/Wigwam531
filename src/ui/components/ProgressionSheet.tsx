@@ -6,6 +6,7 @@ import { setCycleStep, setProgressionTable } from '../../db/programs.ts'
 import { defaultTable, increaseFor, type ProgressionTable } from '../../engine/progression.ts'
 import { Stepper } from './forms.tsx'
 import { Sheet } from './Sheet.tsx'
+import { Fold } from '../icons.tsx'
 
 // nSuns' rep brackets for the 1+ set. Tables are edited in these, whatever
 // shape they were stored in.
@@ -64,9 +65,7 @@ export function ProgressionSheet(props: {
                     {changed ? ' · changed' : ''}
                   </span>
                 </span>
-                <span className="chevron" aria-hidden="true">
-                  {isOpen ? '▾' : '▸'}
-                </span>
+                <Fold open={isOpen} />
               </button>
               {isOpen && (
                 <>

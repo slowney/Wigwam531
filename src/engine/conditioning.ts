@@ -39,14 +39,14 @@ export const DEFAULT_CONDITIONING: ConditioningPrefs = {
   hard: 1,
 }
 
-export interface PlannedConditioning {
+interface PlannedConditioning {
   effort: Effort
   /** The lifting day it follows. Undefined when the program has no days yet. */
   after?: string
 }
 
 /** Squats or deadlifts first, or as a T1: the legs have done their work for the day. */
-export function isLegDay(day: ProgramDay, lookup: ExerciseLookup): boolean {
+function isLegDay(day: ProgramDay, lookup: ExerciseLookup): boolean {
   return day.mains.some((m, i) => (i === 0 || m.tier === 'T1') && lookup(m.exerciseId)?.region === 'lower')
 }
 
@@ -83,7 +83,7 @@ export function planConditioning(
   return out.sort((a, b) => a.at - b.at).map(({ at: _, ...session }) => session)
 }
 
-export interface LoggedConditioning {
+interface LoggedConditioning {
   id: string
   activity: string
   effort: Effort
@@ -121,7 +121,7 @@ export function matchConditioning<R extends LoggedConditioning>(
   return { slots, extra }
 }
 
-export function rulesOutActivity(r: Restriction, a: Activity): boolean {
+function rulesOutActivity(r: Restriction, a: Activity): boolean {
   if (r.lowerBack && a.lowerBack) return true
   if (r.patterns.some((p) => a.patterns?.includes(p))) return true
   return r.muscles.some((m) => a.muscles?.includes(m))
@@ -167,7 +167,7 @@ export function withSuggestions<R extends LoggedConditioning>(
 /** "Straight after" stops meaning much after this long. */
 const SAME_DAY = 12 * 60 * 60 * 1000
 
-export type ConditioningTime =
+type ConditioningTime =
   /** Its lifting day was done today. */
   | { when: 'today' }
   /** Its lifting day is over: any time before the next one. `legsNext` asks for a day between. */

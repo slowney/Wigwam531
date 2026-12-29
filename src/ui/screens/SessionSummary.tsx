@@ -24,40 +24,23 @@ import { Icon } from '../icons.tsx'
 import { PastSets } from '../PastSets.tsx'
 import { Tile, Tiles } from '../Tiles.tsx'
 import { useLive } from '../hooks.ts'
-import { weightText } from '../workout/text.ts'
+import { PR_LABEL, weightText } from '../workout/text.ts'
 
-const PR_LABEL: Record<PrKind, string> = { e1rm: 'e1RM PR', reps: 'rep PR', heaviest: 'heaviest ever' }
-const PR_BADGE: Record<PrKind, string> = { e1rm: 'PR', reps: 'Rep PR', heaviest: 'Heaviest' }
+const PR_WORDS: Record<PrKind, string> = { e1rm: 'e1RM PR', reps: 'rep PR', heaviest: 'heaviest ever' }
 
-const RATINGS: { value: Stars; word: string }[] = [
-  { value: 1, word: 'Rough' },
-  { value: 2, word: 'Meh' },
-  { value: 3, word: 'OK' },
-  { value: 4, word: 'Good' },
-  { value: 5, word: 'Great' },
-]
+const FELT: Record<Stars, string> = { 1: 'Rough', 2: 'Meh', 3: 'OK', 4: 'Good', 5: 'Great' }
 
-/** How the whole workout felt. Tapping the current rating again clears it. */
+/** How the whole workout felt. */
 function WorkoutRating({ entry }: { entry: EntryRow }) {
-  const chosen = RATINGS.find((r) => r.value === entry.rating)
   return (
     <div className="workout-rating">
-      <span className="label">How was it?{chosen ? ` ${chosen.word}.` : ''}</span>
-      <div className="stars" role="radiogroup" aria-label="Workout rating">
-        {RATINGS.map((r) => (
-          <button
-            key={r.value}
-            type="button"
-            role="radio"
-            aria-checked={entry.rating === r.value}
-            aria-label={`${r.value}: ${r.word}`}
-            className={entry.rating !== undefined && r.value <= entry.rating ? 'star star-on' : 'star'}
-            onClick={() => void rateEntry(entry.id, entry.rating === r.value ? undefined : r.value)}
-          >
-            ★
-          </button>
-        ))}
-      </div>
+      <span className="label">How was it?{entry.rating ? ` ${FELT[entry.rating]}.` : ''}</span>
+      <StarPicker
+        label="Workout rating"
+        stars={entry.rating}
+        words={FELT}
+        onChange={(stars) => void rateEntry(entry.id, stars ?? undefined)}
+      />
     </div>
   )
 }
@@ -212,13 +195,13 @@ export function SessionSummary() {
                     {highlights.map(({ set, kind }) => (
                       <li key={set.id}>
                         <span className="badge badge-pr">
-                          <Icon name="star" size="1em" /> {PR_BADGE[kind]}
+                          <Icon name="star" size="1em" /> {PR_LABEL[kind]}
                         </span>{' '}
                         {exerciseName(set.exerciseId)}{' '}
-                        <span className="set-text">
+                        <span>
                           {weightText(set.weight, findExercise(set.exerciseId))} × {set.reps}
                         </span>{' '}
-                        ({PR_LABEL[kind]})
+                        ({PR_WORDS[kind]})
                       </li>
                     ))}
                   </ul>

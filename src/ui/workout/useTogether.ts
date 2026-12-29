@@ -9,7 +9,7 @@ import type { View } from './view.ts'
 /** A connection that drops for a moment isn't worth a word. */
 const NOTICE_MS = 10_000
 
-export interface TrainingTogether extends Together {
+interface TrainingTogether extends Together {
   /** Whose go it is on the bar. Undefined unless at least two are on their main lifts. */
   turn?: NowTraining
   /** The others' sets may be behind. */

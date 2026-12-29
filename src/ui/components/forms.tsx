@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { MUSCLE_LABELS, MUSCLES, type Muscle } from '../../engine/types.ts'
 import { useTapGuard } from '../hooks.ts'
 
 export const PROFILE_COLORS = [
@@ -101,6 +102,47 @@ export function Segmented<T extends string>(props: {
           {o.label}
         </button>
       ))}
+    </div>
+  )
+}
+
+/** Any number of choices, each on or off. */
+export function ToggleChips<T extends string>(props: {
+  label: string
+  options: ReadonlyArray<{ value: T; label: string }>
+  isOn: (value: T) => boolean
+  onToggle: (value: T) => void
+  disabled?: (value: T) => boolean
+}) {
+  return (
+    <div className="chips" role="group" aria-label={props.label}>
+      {props.options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={props.isOn(o.value)}
+          disabled={props.disabled?.(o.value)}
+          className={props.isOn(o.value) ? 'chip chip-on' : 'chip'}
+          onClick={() => props.onToggle(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const MUSCLE_OPTIONS = MUSCLES.map((value) => ({ value, label: MUSCLE_LABELS[value] }))
+
+export function MuscleChips({ value, onChange }: { value: Muscle[]; onChange: (muscles: Muscle[]) => void }) {
+  return (
+    <div className="custom-muscles">
+      <ToggleChips
+        label="Muscles"
+        options={MUSCLE_OPTIONS}
+        isOn={(m) => value.includes(m)}
+        onToggle={(m) => onChange(value.includes(m) ? value.filter((x) => x !== m) : [...value, m])}
+      />
     </div>
   )
 }

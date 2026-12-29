@@ -1,4 +1,5 @@
 import { exerciseName } from '../data/exercises.ts'
+import { dayKey } from '../engine/calendar.ts'
 import { setsCsv } from '../engine/csv.ts'
 import { db as defaultDb, type WigwamDb } from './db.ts'
 import { workoutName } from './history.ts'
@@ -32,7 +33,4 @@ export async function exportSets(profileId: string, db: WigwamDb = defaultDb): P
   }
 }
 
-export function spreadsheetName(now: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `wigwam531-sets-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.csv`
-}
+export const spreadsheetName = (now: Date): string => `wigwam531-sets-${dayKey(now.getTime())}.csv`

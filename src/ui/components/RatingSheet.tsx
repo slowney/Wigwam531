@@ -7,7 +7,13 @@ import { useLive } from '../hooks.ts'
 const STARS: Stars[] = [1, 2, 3, 4, 5]
 
 /** Tap-to-rate stars. Tapping the current rating again clears it. */
-export function StarPicker(props: { stars?: Stars; onChange: (stars: Stars | null) => void; label: string }) {
+/** Tapping the current rating again clears it. `words` says what each star means, where they have words of their own. */
+export function StarPicker(props: {
+  stars?: Stars
+  onChange: (stars: Stars | null) => void
+  label: string
+  words?: Record<Stars, string>
+}) {
   return (
     <div className="stars" role="radiogroup" aria-label={props.label}>
       {STARS.map((s) => (
@@ -16,7 +22,7 @@ export function StarPicker(props: { stars?: Stars; onChange: (stars: Stars | nul
           type="button"
           role="radio"
           aria-checked={props.stars === s}
-          aria-label={`${s} star${s === 1 ? '' : 's'}`}
+          aria-label={props.words ? `${s}: ${props.words[s]}` : `${s} star${s === 1 ? '' : 's'}`}
           className={props.stars !== undefined && s <= props.stars ? 'star star-on' : 'star'}
           onClick={() => props.onChange(props.stars === s ? null : s)}
         >

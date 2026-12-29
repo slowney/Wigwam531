@@ -1,7 +1,6 @@
 // What's different between two versions of a program, for telling a follower
 // what their group's leader changed. Only what they'd notice in a workout.
-import { slotTmId, type AccessorySlot, type Program, type ProgramDay } from './program.ts'
-import { DEFAULT_DAY_NAME } from './programEdit.ts'
+import { DEFAULT_DAY_NAME, slotTmId, type AccessorySlot, type Program, type ProgramDay } from './program.ts'
 
 export type ProgramChange =
   /** Another program altogether: no day of the old one is left. */

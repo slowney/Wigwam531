@@ -324,7 +324,7 @@ export function workingWeight(
   return nextWorkingWeight(lastSessionSets(history, exerciseId, excludeSessionId), scheme.reps, scheme.sets, next, rule)
 }
 
-export interface EntryPlanInput {
+interface EntryPlanInput {
   program: Program
   dayId: string
   swaps: Swaps
@@ -368,7 +368,7 @@ export interface Lighter {
 }
 
 /** How much each miss takes off, and the lightest it goes before the lift is better left there. */
-export const LIGHTER_STEP = 10
+const LIGHTER_STEP = 10
 const LIGHTEST_PCT = 70
 
 /**
@@ -376,7 +376,7 @@ const LIGHTEST_PCT = 70
  * being one: its reps at a lighter weight say nothing about the TM, and a
  * bad day must never earn a raise.
  */
-export function lighterFrom(
+function lighterFrom(
   slot: PlannedSlot,
   { from, pct }: Lighter,
   schemes: SchemeLookup,

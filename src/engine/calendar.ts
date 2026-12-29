@@ -16,7 +16,7 @@ export function monthOf(at: number): number {
 
 export const monthStart = (month: number) => new Date(Math.floor(month / 12), month % 12, 1).getTime()
 
-export interface CalendarDay {
+interface CalendarDay {
   key: string
   day: number
   /** Belongs to the month before or after. */

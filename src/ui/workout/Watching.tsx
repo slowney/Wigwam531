@@ -3,10 +3,11 @@ import { exerciseName, shortName } from '../../data/exercises.ts'
 import { answerOffer, type Offer } from '../../db/together.ts'
 import type { NowLift, NowSet, NowTraining } from '../../engine/together.ts'
 import type { Gym } from '../../engine/types.ts'
+import { clock } from '../format.ts'
 import { useNow, useTapGuard } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { theirExercise } from './now.ts'
-import { clock, platesText, targetText, weightText } from './text.ts'
+import { platesText, targetText, weightText } from './text.ts'
 
 // The people training with you, from their own phones. To look at: each logs
 // their own sets.

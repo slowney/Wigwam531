@@ -16,17 +16,17 @@ export interface MaxOut {
 export type MaxOutRole = 'build' | 'attempt'
 
 /** Share of the target, then reps: a short climb that saves the legs for the attempts. */
-export const MAX_BUILD_UP: ReadonlyArray<{ pct: number; reps: number }> = [
+const MAX_BUILD_UP: ReadonlyArray<{ pct: number; reps: number }> = [
   { pct: 50, reps: 5 },
   { pct: 70, reps: 2 },
   { pct: 85, reps: 1 },
 ]
 
 /** The third attempt is the target itself. */
-export const MAX_ATTEMPTS: readonly number[] = [92, 97, 100]
+const MAX_ATTEMPTS: readonly number[] = [92, 97, 100]
 
 /** How far back "recent" reaches for the best e1RM, counted back from the latest set of that lift. */
-export const MAX_LOOKBACK_MS = 84 * 86_400_000
+const MAX_LOOKBACK_MS = 84 * 86_400_000
 
 /**
  * Only the lift that drives a TM (an nSuns T1 with its 1+ set, a 5/3/1

@@ -53,7 +53,7 @@ function accessoryLine(day: PlannedDay, lookup: ExerciseLookup): string {
   return `  Accessories: ${parts.join(' + ') || 'none'}`
 }
 
-export function renderDays(days: ReadonlyArray<PlannedDay>, lookup: ExerciseLookup): string {
+function renderDays(days: ReadonlyArray<PlannedDay>, lookup: ExerciseLookup): string {
   const lines: string[] = []
   for (const day of days) {
     lines.push(day.name.toUpperCase())

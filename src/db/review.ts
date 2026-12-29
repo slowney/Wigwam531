@@ -16,7 +16,7 @@ export async function loadReviewBlocks(profileId: string, db: WigwamDb = default
   return reviewBlocks(await loadWeeks(profileId, db), cycleWeeks(program, findScheme).length)
 }
 
-export interface ReviewPage {
+interface ReviewPage {
   review: CycleReview
   /** Which one this is, counted back from the latest (0), and how many there are. */
   back: number

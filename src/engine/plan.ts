@@ -109,7 +109,7 @@ export function barSet(bar: number | undefined, firstWorking: number, plan: Warm
 }
 
 /** A scheme's own ramp (see PercentScheme.ramp): no empty-bar set, just its steps. */
-export function rampSets(
+function rampSets(
   ramp: ReadonlyArray<PercentSet>,
   tm: number,
   firstWorking: number,

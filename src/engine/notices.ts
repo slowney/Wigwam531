@@ -7,7 +7,7 @@ import { prChecks, type HistorySet } from './session.ts'
 
 export type NoticeKind = 'challenges' | 'bests'
 
-export interface Best {
+interface Best {
   /** What the lift is called. */
   lift: string
   weight: number

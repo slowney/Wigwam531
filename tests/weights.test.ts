@@ -110,10 +110,12 @@ describe('plates to load', () => {
     expect(side(137)).toBeUndefined()
   })
 
-  it('agrees with canLoad on every weight, and always adds up', () => {
+  it('finds every weight these plates make, and always adds up', () => {
+    // Every mix of them there is, on or off.
+    const sums = plates.reduce((all, p) => all.flatMap((s) => [s, s + p.weight]), [0])
     for (let w = 40; w <= 330; w += 2.5) {
       const found = side(w)
-      expect(found !== undefined, `${w} lb`).toBe(canLoad(w, 45, plates))
+      expect(found !== undefined, `${w} lb`).toBe(sums.includes((w - 45) / 2))
       if (found) expect(45 + 2 * found.reduce((a, b) => a + b, 0)).toBe(w)
     }
   })

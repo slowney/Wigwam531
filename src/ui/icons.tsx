@@ -10,17 +10,11 @@ const PATHS = {
   settings:
     'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 2.5v3M12 18.5v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1',
   check: 'M5 12.5 10 17.5 19.5 7',
-  plus: 'M12 5v14M5 12h14',
   swap: 'M7 7h11l-3-3M17 17H6l3 3',
-  skip: 'M6 6l12 12M18 6 6 18',
-  note: 'M5 19h3.5L19 8.5 15.5 5 5 15.5V19ZM13.5 7 17 10.5',
-  timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 9v4l2.5 2M9.5 2.5h5',
   star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5Z',
   warning: 'M12 4 21 19.5H3L12 4ZM12 10v4.5M12 17.2v.1',
-  chevron: 'M9 5l7 7-7 7',
   up: 'M12 19V5M6 11l6-6 6 6',
   down: 'M12 5v14M6 13l6 6 6-6',
-  trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13',
   more: 'M5 12h.1M12 12h.1M19 12h.1',
   barbell: 'M2 12h20M5 8v8M8 6v12M16 6v12M19 8v8',
 } as const
@@ -46,5 +40,23 @@ export function Icon({ name, size = '1.25em', label }: { name: IconName; size?: 
     >
       <path d={PATHS[name]} />
     </svg>
+  )
+}
+
+/** At the end of a row that opens something. The row says where it goes, so it isn't read out. */
+export function Chev() {
+  return (
+    <span className="chev" aria-hidden="true">
+      ›
+    </span>
+  )
+}
+
+/** On something that folds. */
+export function Fold({ open }: { open: boolean }) {
+  return (
+    <span className="chevron" aria-hidden="true">
+      {open ? '▾' : '▸'}
+    </span>
   )
 }

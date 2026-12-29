@@ -7,7 +7,7 @@ import { ChoiceList, Segmented } from './forms.tsx'
 export function DeloadPicker(props: { program: Program; value: DeloadChoice; onChange: (value: DeloadChoice) => void }) {
   const days = deloadDayOptions(props.program)
   return (
-    <div className="stack deload-picker">
+    <div className="stack">
       <ChoiceList<DeloadStyle>
         label="Deload style"
         value={props.value.style}

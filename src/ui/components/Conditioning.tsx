@@ -20,7 +20,7 @@ import {
 import { dayLabel } from '../../engine/program.ts'
 import { formatDate } from '../format.ts'
 import { useLive } from '../hooks.ts'
-import { ConfirmButton, Segmented, Stepper, TextInput } from './forms.tsx'
+import { ConfirmButton, Segmented, Stepper, TextInput, ToggleChips } from './forms.tsx'
 import { Sheet } from './Sheet.tsx'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -278,22 +278,12 @@ export function ConditioningNudge({ entry, session }: { entry: EntryRow; session
 
 export function KindChips({ value, onChange }: { value: ConditioningKind[]; onChange: (kinds: ConditioningKind[]) => void }) {
   return (
-    <div className="chips" role="group" aria-label="Conditioning you'd do">
-      {CONDITIONING_KINDS.map(({ id, name }) => {
-        const on = value.includes(id)
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={on}
-            className={on ? 'chip chip-on' : 'chip'}
-            onClick={() => onChange(CONDITIONING_KINDS.map((k) => k.id).filter((k) => (k === id ? !on : value.includes(k))))}
-          >
-            {name}
-          </button>
-        )
-      })}
-    </div>
+    <ToggleChips
+      label="Conditioning you'd do"
+      options={CONDITIONING_KINDS.map((k) => ({ value: k.id, label: k.name }))}
+      isOn={(id) => value.includes(id)}
+      onToggle={(id) => onChange(CONDITIONING_KINDS.map((k) => k.id).filter((k) => value.includes(k) !== (k === id)))}
+    />
   )
 }
 
