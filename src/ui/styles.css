@@ -438,6 +438,8 @@ h2 {
 
 .segmented {
   display: flex;
+  /* Only wraps when large text leaves no room for every word on one line. */
+  flex-wrap: wrap;
   padding: 3px;
   margin-bottom: 12px;
   border-radius: var(--r-md);
@@ -691,6 +693,12 @@ h2 {
   border-left: 3px solid var(--accent);
   border-radius: var(--r-md);
   background: var(--surface);
+}
+
+/* In rem, so large text sends the buttons underneath instead of squeezing
+   the sentence. At the normal size both still fit side by side. */
+.backup-banner > .grow {
+  flex-basis: 7rem;
 }
 
 .backup-actions {
