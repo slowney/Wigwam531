@@ -3,6 +3,7 @@
 // one it forgot meant different weights on different screens.
 import type { WarmupPlan } from './defaults.ts'
 import type { DeloadChoice } from './deload.ts'
+import type { Follow } from './follow.ts'
 import type { MaxOut } from './maxout.ts'
 import { waveIndex, type AccessoryPick, type PlannedDay, type PlannedSlot, type WeekType } from './plan.ts'
 import type { Program } from './program.ts'
@@ -44,6 +45,8 @@ interface DayChoices {
   skips?: Readonly<Record<string, readonly number[]>>
   maxOut?: Readonly<Record<string, MaxOut>>
   lighter?: Readonly<Record<string, Lighter>>
+  /** Someone else's day. */
+  follow?: Follow
 }
 
 /** A day's sets. Without `today`, the day as the program has it, with nothing chosen yet. */
@@ -63,6 +66,7 @@ export function planFor(
     skips: today?.skips,
     maxOut: today?.maxOut,
     lighter: today?.lighter,
+    follow: today?.follow,
     weekType: week?.type ?? 'normal',
     ...(week?.type === 'deload' && week.deload ? { deloadStyle: week.deload.style } : {}),
     // Its light sets still never carry over, though, so this takes every week.

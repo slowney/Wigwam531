@@ -4,7 +4,7 @@ import {
   barSet,
   flagUnloadable,
   planAccessory,
-  planDay,
+  planSlot,
   weeksRunKey,
   type AccessoryPick,
   type PlanContext,
@@ -17,7 +17,8 @@ import { DEFAULT_REST, type RestTimes, type WarmupPlan } from './defaults.ts'
 import { DELOAD_ACCESSORY_SHARE, type DeloadStyle } from './deload.ts'
 import { bestRecentE1rm, drivesTm, maxOutSets, maxTarget, type MaxOut } from './maxout.ts'
 import { extraDay, isExtraDay } from './extra.ts'
-import type { Program, ProgramDay } from './program.ts'
+import { followedDay, followedWeek, followSchemes, type Follow } from './follow.ts'
+import { requiredTms, type Program, type ProgramDay } from './program.ts'
 import { cycleStep, nextWorkingWeight, type DoubleProgression, type RangeRule } from './progression.ts'
 import { addToRecords, checkAgainst, noRecords, testsStrength, type PrCheck, type Records, type TestedSet } from './records.ts'
 import { beatableRange, rangeSchemeId, schemeShape, type SchemeLookup } from './schemes.ts'
@@ -242,6 +243,8 @@ export interface HistorySet {
   tm?: number
   tmExerciseId?: string
   maxOut?: 'build' | 'attempt'
+  /** Off a number that was only for that day (see follow.ts). */
+  offTm?: true
 }
 
 /**
@@ -352,6 +355,8 @@ function earnedWeight(
     history.filter(
       (s) =>
         s.schemeId === slot.schemeId &&
+        // A number changed for one day was only for that day.
+        !s.offTm &&
         // A TM test's week runs the same scheme at light sets of 5.
         s.prescribedRepsMax === range.reps[1] &&
         (s.tmExerciseId ?? s.exerciseId) === slot.tmExerciseId,
@@ -385,6 +390,8 @@ interface EntryPlanInput {
   maxOut?: Readonly<Record<string, MaxOut>>
   /** Main lifts brought down partway through today, by slot id (see `lighterFrom`). */
   lighter?: Readonly<Record<string, Lighter>>
+  /** Someone else's day instead of one of the program's (see follow.ts). */
+  follow?: Follow
   weekType: WeekType
   /** A 5/3/1 deload week's style: rep-range work comes down to about 70% (see deload.ts). */
   deloadStyle?: DeloadStyle
@@ -476,16 +483,25 @@ export function offerLighter(
 
 /** One person's plan for today: their day with swaps applied, then their accessories. */
 export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: PlannedSlot[] } | undefined {
-  const extra = isExtraDay(input.dayId)
-  const programDay = extra ? extraDay(input.dayId) : input.program.days.find((d) => d.id === input.dayId)
+  const { follow } = input
+  const extra = isExtraDay(input.dayId) && !follow
+  const schemes = follow ? followSchemes(follow.plan, input.schemes) : input.schemes
+  const programDay = follow
+    ? followedDay(follow.plan, input.weekType, input.schemes)
+    : extra
+      ? extraDay(input.dayId)
+      : input.program.days.find((d) => d.id === input.dayId)
   if (!programDay) return undefined
-  const day = applySwaps(programDay, input.swaps, (id) => input.tms[id] !== undefined, input.lookup, input.schemes)
+  // A lift swapped in on someone else's day can still go off a TM their own program keeps up.
+  const own = follow ? requiredTms(input.program, input.schemes).flatMap((id) => (input.tms[id] === undefined ? [] : [[id, input.tms[id]] as const])) : []
+  const tms = follow ? { ...Object.fromEntries(own), ...follow.numbers } : input.tms
+  const day = applySwaps(programDay, input.swaps, (id) => tms[id] !== undefined, input.lookup, schemes)
 
   // Rep-range main lifts (the heavy row) need every set at the top of the
   // range to move up; accessories need one.
   const ranges = [
     ...day.mains.flatMap((slot) => {
-      const scheme = input.schemes(slot.schemeId)
+      const scheme = schemes(slot.schemeId)
       return scheme?.kind === 'range' ? [{ slotId: slot.id, exerciseId: slot.exerciseId, scheme, rule: 'every' as const }] : []
     }),
     ...input.accessories.map((pick) => ({ slotId: pick.id, exerciseId: pick.exerciseId, scheme: pick, rule: 'any' as const })),
@@ -528,9 +544,9 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
     ...(input.deloadStyle ? { deloadStyle: input.deloadStyle } : {}),
     waveIndex: input.waveIndex,
     weeksRun: input.normalWeeks ? weeksRun(input.history, input.normalWeeks, input.weekId) : {},
-    tms: input.tms,
+    tms,
     workingWeights,
-    schemes: input.schemes,
+    schemes,
     warmups: input.warmups,
     ...gymChecks(input.gym, input.lookup),
   }
@@ -540,9 +556,20 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
     const sets = skips?.length ? slot.sets.map((s, i) => (skips.includes(i) ? { ...s, skipped: true } : s)) : slot.sets
     return { ...slot, sets, ...(carried ? { carried } : {}) }
   }
-  const planned = planDay(day, ctx)
+  // Percentages go by where the other person is in their cycle. Rep ranges and
+  // accessories go by this person's own week, so nothing light carries over.
+  const week = follow ? followedWeek(follow.plan, input) : input
+  const percentCtx: PlanContext = follow
+    ? { ...ctx, weekType: week.weekType, deloadStyle: week.deloadStyle, waveIndex: follow.plan.waveIndex, weeksRun: follow.plan.weeksRun }
+    : ctx
+  const planned: PlannedDay = {
+    dayId: input.dayId,
+    name: day.name,
+    mains: day.mains.map((slot) => planSlot(slot, schemes(slot.schemeId)?.kind === 'range' ? ctx : percentCtx)),
+    accessories: day.accessories,
+  }
   const earned = (slot: PlannedSlot): PlannedSlot => {
-    const own = input.weekType === 'normal' ? earnedWeight(slot, input, carriedFrom) : undefined
+    const own = week.weekType === 'normal' ? earnedWeight(slot, { ...input, schemes }, carriedFrom) : undefined
     if (!own) return slot
     const { weight } = own
     const pct = Math.round((weight! * 100) / slot.tm!)
@@ -552,7 +579,7 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
   const maxedOut = (slot: PlannedSlot): PlannedSlot => {
     const choice = input.maxOut?.[slot.slotId]
     const programSlot = programDay.mains.find((m) => m.id === slot.slotId)
-    if (!choice || input.weekType !== 'normal' || !drivesTm(programSlot && input.schemes(programSlot.schemeId))) return slot
+    if (!choice || follow || input.weekType !== 'normal' || !drivesTm(programSlot && input.schemes(programSlot.schemeId))) return slot
     const best = bestRecentE1rm(input.history, slot.exerciseId, input.deloadWeeks)
     const target = maxTarget(choice.goal, best, slot.tm)
     if (target === undefined) return slot
@@ -571,7 +598,7 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
   const broughtDown = (slot: PlannedSlot): PlannedSlot => {
     const lighter = input.lighter?.[slot.slotId]
     if (!lighter || slot.kind !== 'percent' || slot.maxOut) return slot
-    const down = lighterFrom(slot, lighter, input.schemes, ctx.barFor?.(slot.exerciseId))
+    const down = lighterFrom(slot, lighter, schemes, ctx.barFor?.(slot.exerciseId))
     return { ...down, sets: down.sets.map((s) => flagUnloadable(slot.exerciseId, s, ctx)) }
   }
   const mains = planned.mains.map(earned).map(maxedOut).map(broughtDown).map(withCarried)

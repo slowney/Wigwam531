@@ -40,7 +40,7 @@ async function liftTraining(profile: ProfileRow, program: Program, db: WigwamDb,
       cycleStep: cycleStepFor(profile, exerciseId),
       table: progressionTableFor(profile, exerciseId),
       recentStarReps: sets
-        .filter((s) => s.progression && !s.warmup && (s.tmExerciseId ?? s.exerciseId) === exerciseId)
+        .filter((s) => s.progression && !s.holdsTm && !s.warmup && (s.tmExerciseId ?? s.exerciseId) === exerciseId)
         .sort((a, b) => a.at - b.at)
         .map((s) => s.reps),
     }),

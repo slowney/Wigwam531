@@ -14,6 +14,7 @@ import {
   type Effort,
   type WeekSoFar,
 } from '../engine/conditioning.ts'
+import { weekDay } from '../engine/extra.ts'
 import { activeRestrictions } from '../engine/suggest.ts'
 import { db as defaultDb, type ConditioningRow, type WigwamDb } from './db.ts'
 import { loadGym } from './gyms.ts'
@@ -82,7 +83,7 @@ export async function loadConditioning(profileId: string, db: WigwamDb = default
   for (const entry of week ? await db.entries.where('weekId').equals(week.id).toArray() : []) {
     if (entry.status !== 'done') continue
     const session = await db.sessions.get(entry.sessionId)
-    if (session) dayDoneAt[entry.dayId] = session.endedAt ?? session.startedAt
+    if (session) dayDoneAt[weekDay(entry) ?? entry.dayId] = session.endedAt ?? session.startedAt
   }
 
   const input = {

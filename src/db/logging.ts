@@ -15,7 +15,7 @@ type NewSet = Omit<SetRow, 'id' | 'at'>
 
 /** A set to log, with the prescription copied in from the plan. */
 export function setFromPlan(
-  entry: Pick<EntryRow, 'id' | 'profileId' | 'sessionId' | 'weekId' | 'dayId'>,
+  entry: Pick<EntryRow, 'id' | 'profileId' | 'sessionId' | 'weekId' | 'dayId' | 'follow'>,
   slot: PlannedSlot,
   index: number,
   planned: PlannedSet,
@@ -44,6 +44,9 @@ export function setFromPlan(
     ...(planned.maxOut ? { maxOut: planned.maxOut } : {}),
     tmExerciseId: slot.tmExerciseId,
     tm: slot.tm,
+    ...(entry.follow && slot.tmExerciseId && !entry.follow.moves.includes(slot.tmExerciseId) ? { holdsTm: true as const } : {}),
+    ...(slot.tmExerciseId && entry.follow?.changed?.includes(slot.tmExerciseId) ? { offTm: true as const } : {}),
+    ...(entry.follow?.countsAs !== undefined ? { countsAs: entry.follow.countsAs } : {}),
     ...actual,
   }
 }

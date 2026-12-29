@@ -17,6 +17,7 @@ import {
   type Effort,
   type WeekSoFar,
 } from '../../engine/conditioning.ts'
+import { weekDay } from '../../engine/extra.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { formatDate } from '../format.ts'
 import { useLive } from '../hooks.ts'
@@ -252,7 +253,7 @@ export function ConditioningNudge({ entry, session }: { entry: EntryRow; session
   const data = useLive(() => loadConditioning(entry.profileId), [entry.profileId])
   if (!data) return null
   const { next, week } = data
-  const here = week.dayDoneAt[entry.dayId] === (session.endedAt ?? session.startedAt)
+  const here = week.dayDoneAt[weekDay(entry) ?? entry.dayId] === (session.endedAt ?? session.startedAt)
   const fits = here && !data.today && next?.effort === 'hard' && conditioningTime(next, week).when === 'today'
   // Kept while the sheet is open: logging it is what makes it stop fitting.
   if (!fits && !open) return null

@@ -176,6 +176,8 @@ interface LoggedLift {
   exerciseId: string
   role: 'main' | 'accessory'
   dayId: string
+  /** The day of their own program it was done instead of, on someone else's. */
+  countsAs?: string
   weekId: string
   warmup: boolean
   weight: number
@@ -196,7 +198,7 @@ export function bestBetween(
   deloads: ReadonlySet<string>,
 ): number | undefined {
   const found = sets.flatMap((s) =>
-    s.exerciseId === exerciseId && s.role === 'main' && !s.warmup && !isExtraDay(s.dayId) && !deloads.has(s.weekId) && s.at > from && s.at <= to
+    s.exerciseId === exerciseId && s.role === 'main' && !s.warmup && (!isExtraDay(s.dayId) || s.countsAs !== undefined) && !deloads.has(s.weekId) && s.at > from && s.at <= to
       ? (e1rm(s.weight, s.reps) ?? [])
       : [],
   )

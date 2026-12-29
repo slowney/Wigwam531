@@ -4,6 +4,7 @@ import type { ConditioningPrefs, Effort } from '../engine/conditioning.ts'
 import type { DeloadChoice } from '../engine/deload.ts'
 import type { Card } from '../engine/card.ts'
 import type { DuelPart, GameKind, Outcome, ShotPart, WeekPart } from '../engine/challenges.ts'
+import type { Follow } from '../engine/follow.ts'
 import type { AccessoryPick, WeekType } from '../engine/plan.ts'
 import type { AccessoryGroup, Program, ProgramOverrides } from '../engine/program.ts'
 import type { ProgressionTable } from '../engine/progression.ts'
@@ -194,6 +195,8 @@ export interface EntryRow {
   label?: string
   /** An extra day's name, and the saved day it came from. */
   extra?: { name?: string; savedId?: string }
+  /** Someone else's day, done at their own weights. The `dayId` is an extra day's, whether or not it counts as one of theirs. */
+  follow?: Follow
   /** Today-only swaps: main slot id → exercise id. */
   swaps: Record<string, string>
   accessories: AccessoryPick[]
@@ -264,6 +267,12 @@ export interface SetRow {
   maxOut?: 'build' | 'attempt'
   tmExerciseId?: string
   tm?: number
+  /** From someone else's day, and it doesn't count for the TM. */
+  holdsTm?: true
+  /** From someone else's day, off a number that was only for that day. */
+  offTm?: true
+  /** The day of their own program that someone else's day was done instead of. */
+  countsAs?: string
   weight: number
   reps: number
   rpe?: number

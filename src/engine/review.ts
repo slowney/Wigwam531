@@ -83,6 +83,7 @@ export interface ReviewSet extends MetricSet {
   amrap: boolean
   prescribedReps: number
   tmExerciseId?: string
+  holdsTm?: true
 }
 
 /** Within this of the last best, a lift has held. */
@@ -128,7 +129,7 @@ export function reviewCycle(input: {
     const previous = best(then, exerciseId)?.e1rm
     const tmFrom = tmAt(exerciseId, first.startedAt)
     const tmTo = input.nextStartedAt !== undefined ? tmAt(exerciseId, input.nextStartedAt) : (input.proposed?.[exerciseId] ?? tmAt(exerciseId, Infinity))
-    const missed = now.filter((s) => s.amrap && (s.tmExerciseId ?? s.exerciseId) === exerciseId && s.reps < s.prescribedReps).length
+    const missed = now.filter((s) => s.amrap && !s.holdsTm && (s.tmExerciseId ?? s.exerciseId) === exerciseId && s.reps < s.prescribedReps).length
     const by = change(top?.e1rm ?? 0, previous) ?? 0
     // One cycle without a raise is a single miss, which only holds the TM. It
     // takes a second to be a stall, the same as at Start Week.

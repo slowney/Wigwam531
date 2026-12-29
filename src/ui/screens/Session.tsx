@@ -10,6 +10,7 @@ import { setActiveProfile, setRotate } from '../../db/screen.ts'
 import { tellBests } from '../../db/notices.ts'
 import { discardSession, finishSession, skipEntry, startSession } from '../../db/sessions.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
+import { isExtraDay } from '../../engine/extra.ts'
 import { DAY_FOCUS_LABELS } from '../../engine/program.ts'
 import { backToBack, nextInSlot, nextLifter, restSeconds, setAt } from '../../engine/session.ts'
 import { progressOf, type NowTraining } from '../../engine/together.ts'
@@ -320,7 +321,7 @@ export function Session({ planId }: { planId?: string } = {}) {
 
   const allDone = views.every((v) => v.next === undefined) && views.some((v) => v.logged.some((s) => !s.warmup))
   // An extra day isn't in the week, so there's nothing to skip: alone, Cancel does it.
-  const canSkip = !active.logged.some((s) => !s.warmup) && (!active.extra || views.length > 1)
+  const canSkip = !active.logged.some((s) => !s.warmup) && (!isExtraDay(entry.dayId) || views.length > 1)
   const canCancel = !views.some((v) => v.logged.length > 0)
   const left = minutesLeft(active)
   const racing = raceText(active)
@@ -489,7 +490,7 @@ export function Session({ planId }: { planId?: string } = {}) {
         </button>
       )}
 
-      {entry.accessories.some((a) => !a.pinned) && (
+      {!entry.follow && entry.accessories.some((a) => !a.pinned) && (
         <button
           type="button"
           className="btn btn-quiet btn-small save-group"
@@ -569,14 +570,14 @@ export function Session({ planId }: { planId?: string } = {}) {
             {canSkip && (
               <MenuItem
                 label={
-                  active.extra
+                  isExtraDay(entry.dayId)
                     ? `Drop ${profile.name}'s extra day`
                     : views.length > 1
                       ? `Skip ${profile.name}'s day`
                       : `Skip ${active.dayName}`
                 }
-                hint={active.extra ? 'The others carry on' : 'Marks the day skipped. Its lifts keep their TMs.'}
-                confirm={active.extra ? 'Tap again to drop it' : 'Tap again to skip it'}
+                hint={isExtraDay(entry.dayId) ? 'The others carry on' : 'Marks the day skipped. Its lifts keep their TMs.'}
+                confirm={isExtraDay(entry.dayId) ? 'Tap again to drop it' : 'Tap again to skip it'}
                 onClick={() => {
                   setSheet(undefined)
                   run(async () => {
@@ -593,7 +594,9 @@ export function Session({ planId }: { planId?: string } = {}) {
                     ? "Nothing's logged, so it goes back to being a plan"
                     : active.extra
                       ? "Nothing's logged, so this extra day goes, exercises and all"
-                      : "Nothing's logged, so the day stays to do"
+                      : entry.follow && entry.follow.countsAs === undefined
+                        ? "Nothing's logged, so nothing's kept"
+                        : "Nothing's logged, so the day stays to do"
                 }
                 confirm="Tap again to cancel it"
                 onClick={() => {

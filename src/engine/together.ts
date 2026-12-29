@@ -3,6 +3,7 @@
 // from their screen, and only ever writes that one row. So two phones can't
 // disagree about a set, and it doesn't matter whether they run the same
 // program, or the same version of the app.
+import type { DayPlan } from './follow.ts'
 import type { AccessoryPick } from './plan.ts'
 import type { Exercise } from './types.ts'
 
@@ -67,6 +68,8 @@ export interface NowTraining {
   dayId: string
   /** "Day 2: Squat/Sumo". */
   day: string
+  /** The day itself, for anyone who'd rather do that than one of their own. Older apps don't send it. */
+  plan?: DayPlan
   /** A workout on top of their program, so its exercises are for them alone. */
   extra?: true
   /** The accessories they chose today. The ones that come with the day aren't in it. */

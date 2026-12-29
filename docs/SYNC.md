@@ -26,12 +26,13 @@ editor, picking who's training) are in the `multi-profile` tag.
 phone also keeps one row in the group (`nowTraining`) saying what they're doing right now, worked
 out from their screen. Only their own phone writes it; the others read it. So two phones can't log
 the same set, nothing depends on the phone that started, different versions and programs don't matter, and
-a refused save can't take a set with it. It holds no TMs, notes, RPE or older sets.
+a refused save can't take a set with it. It holds no notes, RPE or older sets, and no TMs: only which
+lift's TM each percentage is of.
 
 ### What people see
 
 1. **Start** as always. Home on the others' phones says who's training, with **Join**.
-2. **Join:** pick your day (theirs is preselected if it's still to do), and whether to
+2. **Join:** pick their day at your own weights or one of yours, and whether to
    do the same accessories. Two people who each started by themselves can still
    join up: the other one is a dashed tab at the top, **Train together**.
 3. **Train.** Your phone stays on you. The others are tabs, with how far along they are
@@ -67,65 +68,49 @@ minutes at a set a minute; the free plan slows down from 25.
 phone picks up, but that phone would have to be open to do it. The leader would also need that
 person's restrictions and history, which are private.
 
-### Next: following along
+### Following along
 
-**Status:** a plan, nothing built. Asked for in December 2026, and it comes before any new program:
-without it, a partner who picks a push/pull/legs program can't do your workout with you any more.
-
-**Wanted:** everyone runs whatever program they like on their own. Joining someone, they choose between
-their own workout and that person's, worked out at their own weights.
-
-**Today** joining always means one of your own days, so two people only lift the same things if they're
-on the same program.
+Everyone runs whatever program they like on their own. Joining someone, they choose between a day of
+their own and that person's, worked out at their own weights.
 
 **What people see**
 
-1. **Join** offers the other person's day ("Do Ned's Day 1 at your weights") and your own days, as now.
-   Theirs comes first, unless a day of yours still to do has the same lifts.
-2. **What it's worked out from** is there before you start, lift by lift: "185, from your TM", or "from
-   95 × 8 on Dec 3". Each can be changed. A lift there's nothing on asks for a set you know.
+1. **Join** offers the other person's day ("Do Ned's Day 1 at your weights") and your own days. Theirs
+   comes first, unless a day of yours still to do has the same lifts.
+2. **What your weights go by** is there before you start: "from your TM", or "from 95 × 8 on Dec 3". Each
+   can be changed. A lift there's nothing on asks for a set you know.
 3. **Counts as** one of your days still to do, with the closest one picked, or comes on top of your week.
-4. After that it's a workout like any other, with swaps, skips, Go lighter and the same accessories.
+4. After that it's a workout like any other, with swaps, skips, Go lighter and the same accessories. There
+   are no 1RM days in it.
 
-**The weights**
+**The weights** (`src/engine/follow.ts`)
 
 - **Main lifts** take the other person's sets, reps, percentages and cycle week, off your own numbers:
-  your TM if your program uses it, or 90% of your best e1RM of the last 12 weeks (`bestRecentE1rm`),
-  or the set you typed in. A TM your program doesn't use may be months old, so it's left out. A lift
-  that hasn't been done for weeks loses what time off takes (`timeOff.ts`).
+  your TM if your program uses it, or 90% of your best e1RM over the 12 weeks up to the last time you did
+  it, or the set you typed in. A TM your program doesn't use may be months old, so it's left out. A lift
+  that hasn't been done for weeks loses what time off takes, unless Start Week or a TM changed by hand
+  has dealt with it since.
 - **Rep-range lifts and accessories** go by your own last time, as always.
-- **An easy week stays easy:** your own deload goes before their normal week.
+- **An easy week stays easy:** your own deload or TM test goes before their week. When only theirs is
+  easy, only the percentage lifts are light, so nothing light carries over.
+- Accessories that come with their day are left out if you've hidden them or they go against a restriction.
 
 **Your own program**
 
-- **A day it counts as** is done. On top, it's an extra day.
-- **TMs only move the way your program moves them.** With the same kind of 1+ set in both, it counts.
-  Otherwise the lift was skipped that week, and its TM holds.
+- **A day it counts as** is done, and counts in a group week and a duel. On top, it's an extra day.
+- **TMs only move the way your program moves them:** with the same kind of + set in both, at your TM as it
+  is. Otherwise the lift was skipped that week, and its TM holds (`SetRow.holdsTm`).
 - **Everything else counts:** e1RMs, PRs, goals, sets per muscle and milestones.
 
-**What the group sees more of:** the day itself, from the start of a workout. That's its lifts, sets, reps
-and percentages, and whose TM each uses. Not the TMs, which are on the group's page already.
+**How it's kept**
 
-**For whoever builds it**
-
-- **The day goes in the row** (`NowTraining`) as an extra field, so `TOGETHER_VERSION` stays. Someone on an
-  older version doesn't send it, and Join then says their phone needs the update.
-- **The entry keeps all of it:** the day, its schemes, the week type and cycle week, whose it was, the
-  numbers worked out, and what it counts as. Then a reload, or a change to the other program, changes
-  nothing. The numbers have to be kept, because an e1RM moves with every set logged.
-- **It's an extra day with main lifts** (`extra.ts`). That already keeps it out of the week and away from
-  the program. `WeekRow.days` only ever gets the person's own days.
-- **Look at every `isExtraDay`.** `alike` in `together.ts` keeps an extra day's accessories apart, and here
-  they belong together. `planEntry` leaves percentage sets out of an extra day's history.
-  `finishSession` has to mark the day it counts as. Challenges leave extra days out.
-
-**Done when** someone on 5/3/1 has followed an nSuns day on the trial, as one of their days and on top of
-their week, with a lift they had no TM for and in a deload, and the Start Week after each makes sense.
-
-**For the user to decide**
-
-1. **Does it take the place of one of your own days?** Suggested: it asks, with the closest one picked.
-2. **May the group see the day's lifts, sets and percentages?** Following along can't work without.
+- **The day goes in the row** (`NowTraining.plan`), with every scheme it uses. An older app doesn't send
+  it, and Join then says that phone needs the update. Someone who follows a day passes the same one on.
+- **The workout keeps all of it** (`EntryRow.follow`): the day, the numbers, which TMs it may move and what
+  it counts as. A reload, or a change to the other program, changes nothing.
+- **It's an extra day with main lifts.** `weekDay` (`extra.ts`) says which day of the week a workout does,
+  and `isApart` whether it's only exercises someone picked. `WeekRow.days` only ever gets the person's own days.
+- Its slots get ids of their own, so its sets are never compared with those of a day that has the same ones.
 
 ## Shared exercises
 
@@ -284,7 +269,7 @@ receiving app closed: 0.3 to 0.5 seconds. An iPhone hasn't been tried yet.
 |---|---|
 | Name, colour, program, finished weeks | Your group |
 | e1RMs, TMs and PRs | Your group |
-| While you train: the day, the accessories you picked, and the ones whose sets and reps you changed | Your group, unless you turn that off on its page. Whoever trains with you always sees it |
+| While you train: the day with its lifts, sets, reps and percentages, the accessories you picked, and the ones whose sets and reps you changed | Your group, unless you turn that off on its page. Whoever trains with you always sees it |
 | Your sets, while someone trains with you | Your group. The app only shows them to whoever is in it |
 | In a challenge: your goal, where you started and how you're doing; workouts done and planned in a group week; what you called and got | Your group. The app says so before anyone says yes |
 | The address your phone gets notifications at, and which it wants, once you turn them on | Your group, though the app doesn't show it |
@@ -495,6 +480,8 @@ missing, and Undo, Restore and corrections all travel.
   (`tests/garage.ts`).
 - **Training together** (`tests/together.test.ts`): against the same pretend server, with
   each phone doing what its workout screen would.
+- **Following along** (`tests/follow.test.ts`): what the weights go by, and whole workouts between pretend
+  phones on different programs.
 - **Challenges** (`tests/challenges.test.ts`): the rules on their own, then duels, group weeks
   and shots between pretend phones on the same server.
 - **Notifications** (`tests/notices.test.ts`): the scrambling against the standard's own example, the

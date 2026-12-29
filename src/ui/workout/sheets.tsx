@@ -305,7 +305,7 @@ function LiftMenu(props: {
           />
         )}
         {slot.role === 'main' && !started && (
-          <MenuItem label={swapped ? 'Swap for something else' : 'Swap for today'} hint="The program stays as it is" onClick={() => go('swap')} />
+          <MenuItem label={swapped ? 'Swap for something else' : 'Swap for today'} hint={entry.follow ? 'Just for you' : 'The program stays as it is'} onClick={() => go('swap')} />
         )}
         {swapped && !started && (
           <MenuItem
@@ -314,7 +314,7 @@ function LiftMenu(props: {
             onClick={() => attempt(swapExercise(entry.id, slotId, undefined))}
           />
         )}
-        {swapped && (
+        {swapped && !entry.follow && (
           <MenuItem
             label="Make the swap permanent"
             hint={follows ? `Just for you. The program you follow keeps ${exerciseName(programmed)}` : `Changes the program from ${exerciseName(programmed)}`}

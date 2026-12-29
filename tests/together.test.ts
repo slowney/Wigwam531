@@ -204,7 +204,7 @@ describe('training together', () => {
     await ann.db.sets.toCollection().modify({ note: 'secret set', rpe: 9.5 })
     await meet()
     const sent = JSON.stringify(garage.rows('nowTraining'))
-    for (const word of ['secret', '9.5', 'rpe', 'tm', 'bodyweight', 'createdAt']) expect(sent).not.toContain(word)
+    for (const word of ['secret', '9.5', 'rpe', '"tm"', 'bodyweight', 'createdAt']) expect(sent).not.toContain(word)
   })
 
   it('works for two people who each started by themselves', async () => {

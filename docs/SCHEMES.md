@@ -7,8 +7,8 @@ after trying a push/pull/legs program in the app as it is.
 strength and size, and after those a step that suggests a program.
 
 **Who for:** whoever wants one. The user stays on nSuns, and the partners can run what they like on their
-own. So before any of this comes following along with someone on another program. Without it, a partner who
-switches can still join a workout, but only to do a day of their own ("Next: following along" in
+own. That works without anyone losing out: joining someone on another program, you can do their day at your
+own weights ("Following along" in
 [SYNC.md](SYNC.md)).
 
 **In short:**

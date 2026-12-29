@@ -1,7 +1,7 @@
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { dayParts, findDay } from '../engine/deload.ts'
-import { isExtraDay } from '../engine/extra.ts'
+import { isExtraDay, weekDay } from '../engine/extra.ts'
 import {
   resolveProgram,
   slotTmId,
@@ -46,9 +46,14 @@ async function guardToday(change: Change, db: WigwamDb): Promise<void> {
     const name = (await db.profiles.get(entry.profileId))?.name ?? 'Someone'
     // As the week runs it: on a 5/3/1 deload, a day more or fewer can put the others together differently.
     const week = await db.weeks.get(entry.weekId)
-    const dayIn = (program: Program | undefined) => findDay(program && programFor(program, week), entry.dayId)
+    const dayId = weekDay(entry)
+    // An extra day is in no program.
+    if (dayId === undefined) continue
+    const dayIn = (program: Program | undefined) => findDay(program && programFor(program, week), dayId)
     const after = dayIn(programs.after)
     if (!after) throw new Error(`${name} is partway through that day. Change it after the workout.`)
+    // Someone else's day is kept in the workout: only the day it counts as has to stay.
+    if (entry.follow) continue
     const before = dayIn(programs.before)
     const logged = await db.sets
       .where('entryId')

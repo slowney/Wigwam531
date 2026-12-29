@@ -32,7 +32,7 @@ paths:
 - **Week ids** and the ids of Start Week's TM changes are worked out (`weekId`, `weekTmId` in `src/engine/week.ts`), so the same week started on two phones is one week. Older weeks have random ids. Week 1 starts with `ensureFirstWeek`, called before a bigger save and never inside one: if another phone started it already, the server turns down everything saved with it.
 - **Every set is saved once.** `logSet` refuses a second row for the same entry, slot and index, and returns undefined.
 - **Program edits** go through `editProgram`, which applies the change to the stored program inside a transaction, so quick taps can't undo each other, or `overrideSlot` for followers. Both check today's workout: nothing may remove a day someone is partway through, or drop or change a lift they've logged sets on.
-- Nothing may write an extra day into `WeekRow.days`: no program has it.
+- Nothing may write an extra day into `WeekRow.days`: no program has it. Someone else's day that counts as one of theirs marks that one, through `weekDay` (`extra.ts`).
 - `Gym.edited` stops a launch-time correction from undoing the user's own change.
 - `setCustomExercises` and `setCustomSchemes` keep copies where the engine sees them. `App` refreshes them on every change, and `addCustomExercise` does too.
 - **Deleting people:** `removePerson` refuses until their file has been saved, and only the user starts it.

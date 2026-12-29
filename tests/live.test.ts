@@ -6,6 +6,7 @@ import { loadChallenges, loadShots, loadStand } from '../src/db/challenges.ts'
 import { loadNotices, setTellsBests, setWants } from '../src/db/notices.ts'
 import { loadConditioning, saveConditioning } from '../src/db/conditioning.ts'
 import { loadDefaults, saveRestTimes } from '../src/db/defaults.ts'
+import { loadFollowDay } from '../src/db/followDay.ts'
 import { followGroup, loadFollowed, loadFollowPreview, loadProgramNews } from '../src/db/following.ts'
 import { loadGoals } from '../src/db/goals.ts'
 import { acceptInvitation, createGroup, invite, loadGroupState, loadLeader, loadLostGroup } from '../src/db/group.ts'
@@ -22,8 +23,16 @@ import { exportSets } from '../src/db/spreadsheet.ts'
 import { loadTogether } from '../src/db/together.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { loadWorkout } from '../src/db/workout.ts'
+import { NSUNS_4DAY } from '../src/data/presets.ts'
+import { findScheme } from '../src/data/schemes.ts'
+import type { NowTraining } from '../src/engine/together.ts'
 import { Garage } from './garage.ts'
 import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
+
+const theirDay: NowTraining = {
+  version: 1, profileId: 'x', name: 'Ann', color: '#fff', workout: 'w', startedAt: 0, dayId: 'd4', day: 'Day 4', picks: [], supersets: [], exercises: [],
+  plan: { of: { profileId: 'x', name: 'Ann' }, day: NSUNS_4DAY.days[3]!, schemes: ['nsuns-t1-deadlift', 'nsuns-t2-front-squat'].map((id) => findScheme(id)!), weekType: 'normal', waveIndex: 0, weeksRun: {} },
+}
 
 // A screen that doesn't notice a change is the worst kind of bug here: the
 // set is saved, the screen says it isn't, and it gets logged again.
@@ -51,6 +60,8 @@ describe('what the screens load', () => {
     ['conditioning, by a finished day', (db, { lead }) => loadConditioning(lead, db), skipped],
     ['Home, by conditioning', (db, { lead }) => loadHome(lead, db), walked],
     ['Start workout', (db, { lead }) => loadStart(lead, db), skipped],
+    ['someone else’s day', (db, { lead }) => loadFollowDay(lead, theirDay, db), skipped],
+    ['someone else’s day, by a set', (db, { lead }) => loadFollowDay(lead, theirDay, db), aSet],
     ['the week page', (db, { lead }) => loadWeekPage(lead, db), skipped],
     ['the week page, by a set', (db, { lead }) => loadWeekPage(lead, db), aSet],
     ['Start Week', (db, { lead }) => loadWeekToStart(lead, db), skipped],

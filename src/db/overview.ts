@@ -1,4 +1,4 @@
-import { isExtraDay } from '../engine/extra.ts'
+import { isApart, weekDay } from '../engine/extra.ts'
 import type { Program } from '../engine/program.ts'
 import type { Gym } from '../engine/types.ts'
 import { loadConditioning, type Conditioning } from './conditioning.ts'
@@ -46,7 +46,7 @@ export async function loadHome(profileId: string, db: WigwamDb = defaultDb, now 
 
 export interface StartData extends WeekAhead {
   saved: SavedDayRow[]
-  /** For joining others partway: whether today's workout is an extra day, and how many accessories are picked for it. */
+  /** For joining others partway: whether today's workout is just exercises of its own, and how many accessories are picked for it. */
   activeExtra: boolean
   activePicks: number
 }
@@ -58,7 +58,7 @@ export async function loadStart(profileId: string, db: WigwamDb = defaultDb): Pr
   return {
     ...ahead,
     saved: await loadSavedDays(db),
-    activeExtra: entry !== undefined && isExtraDay(entry.dayId),
+    activeExtra: entry !== undefined && isApart(entry),
     activePicks: entry?.accessories.filter((a) => !a.pinned).length ?? 0,
   }
 }
@@ -94,9 +94,10 @@ export async function loadWeekPage(profileId: string, db: WigwamDb = defaultDb):
   const active = await activeSession(db)
   const training = active && (await db.entries.where('sessionId').equals(active.id).toArray()).find((e) => e.profileId === profileId)
   for (const entry of week ? await db.entries.where('weekId').equals(week.id).toArray() : []) {
-    if (isExtraDay(entry.dayId)) {
+    const dayId = weekDay(entry)
+    if (dayId === undefined) {
       if (entry.status === 'done' || entry.status === 'planned') extras.push(entry)
-    } else if (entry.status === 'done') doneIn[entry.dayId] = entry.sessionId
+    } else if (entry.status === 'done') doneIn[dayId] = entry.sessionId
   }
   return {
     profile,
@@ -112,7 +113,7 @@ export async function loadWeekPage(profileId: string, db: WigwamDb = defaultDb):
     gym: await loadGym(undefined, db),
     warmups: (await loadDefaults(db)).warmups,
     canChangeDeload: week ? await canChangeDeload(week, db) : false,
-    ...(training ? { training: training.dayId } : {}),
+    ...(training ? { training: weekDay(training) ?? training.dayId } : {}),
     conditioning: await loadConditioning(profileId, db),
   }
 }

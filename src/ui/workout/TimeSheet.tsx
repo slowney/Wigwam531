@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { exerciseName, findExercise } from '../../data/exercises.ts'
-import { findScheme } from '../../data/schemes.ts'
 import { applyTrim, undoTrim, withoutTrim } from '../../db/logging.ts'
 import { fitInto, timeLeft, trimLine } from '../../engine/time.ts'
 import { Stepper } from '../components/forms.tsx'
 import { Sheet } from '../components/Sheet.tsx'
-import type { View } from './view.ts'
+import { schemesOf, type View } from './view.ts'
 
 /** How long is left at this person's pace, as today stands. */
 export const minutesLeft = (view: View): number =>
@@ -33,14 +32,14 @@ export function TimeSheet(props: { view: View; attempt: (work: Promise<unknown>)
     () => entry.trim?.minutes ?? Math.max(SHORTEST, Math.floor((full * 0.75) / STEP) * STEP),
   )
   const pinned = new Set(entry.accessories.filter((a) => a.pinned).map((a) => a.id))
-  const { trim, seconds, fits } = fitInto(doing, minutes * 60, findExercise, findScheme, pinned)
+  const { trim, seconds, fits } = fitInto(doing, minutes * 60, findExercise, schemesOf(view.person), pinned)
   const name = (slotId: string) => exerciseName(slots.find((s) => s.slotId === slotId)?.exerciseId ?? '')
   const lines = [
     ...trim.supersets.map((g) => `Superset ${g.map(name).join(' and ')}`),
     ...slots.flatMap((slot) => {
       const skips = trim.skips[slot.slotId]
       if (!skips) return []
-      const { left, was, star } = trimLine(slot, skips, findScheme)
+      const { left, was, star } = trimLine(slot, skips, schemesOf(view.person))
       if (left === 0) return [`Leave out ${exerciseName(slot.exerciseId)}`]
       if (star) return [`${exerciseName(slot.exerciseId)}: stop after the 1+ set`]
       return [`${exerciseName(slot.exerciseId)}: ${left} ${left === 1 ? 'set' : 'sets'} instead of ${was}`]

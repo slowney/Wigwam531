@@ -1,13 +1,20 @@
 import { findExercise } from '../../data/exercises.ts'
 import type { SessionRow } from '../../db/db.ts'
+import type { DayPlan } from '../../engine/follow.ts'
 import { knownAs, TOGETHER_VERSION, type NowSet, type NowSize, type NowTraining } from '../../engine/together.ts'
+import { waveIndex, weeksRunKey } from '../../engine/plan.ts'
+import { exercisesIn } from '../../engine/program.ts'
+import type { Scheme } from '../../engine/schemes.ts'
+import { normalWeekIds, weeksRun } from '../../engine/session.ts'
 import type { Exercise } from '../../engine/types.ts'
-import { readyWeight, setsOf, type View } from './view.ts'
+import { liveWeeks } from '../../engine/week.ts'
+import { dayOf, readyWeight, schemesOf, setsOf, type View } from './view.ts'
 
 /**
  * What someone's workout looks like to the people training with them: their
  * lifts and sets as they stand, and nothing else. Not their notes, how hard a
- * set felt, their TMs or anything from another day.
+ * set felt, their TMs or anything from another day. The day itself goes along,
+ * so that they can do it too: its percentages, but not what they're of.
  */
 export function nowOf(view: View, session: SessionRow): NowTraining {
   const { entry, profile } = view.person
@@ -33,7 +40,9 @@ export function nowOf(view: View, session: SessionRow): NowTraining {
   const mains = new Set(view.slots.filter((s) => s.role === 'main').map((s) => s.slotId))
   const latest = (sets: typeof working) => (sets.length ? Math.max(...sets.map((s) => s.at)) : undefined)
   const [lastAt, barAt] = [latest(working), latest(working.filter((s) => mains.has(s.slotId)))]
-  const own = new Set([...view.slots.map((s) => s.exerciseId), ...picks.map((p) => p.exerciseId)].filter((id) => id.startsWith('custom-')))
+  const plan = planOf(view)
+  const inPlan = plan ? exercisesIn({ days: [plan.day] }) : []
+  const own = new Set([...inPlan, ...view.slots.map((s) => s.exerciseId), ...picks.map((p) => p.exerciseId)].filter((id) => id.startsWith('custom-')))
   return {
     version: TOGETHER_VERSION,
     profileId: profile.id,
@@ -44,6 +53,7 @@ export function nowOf(view: View, session: SessionRow): NowTraining {
     startedAt: session.startedAt,
     dayId: entry.dayId,
     day: view.dayName,
+    ...(plan ? { plan } : {}),
     ...(view.extra ? { extra: true as const } : {}),
     picks: picks.map((a) => ({
       id: a.id,
@@ -83,6 +93,28 @@ export function nowOf(view: View, session: SessionRow): NowTraining {
   }
 }
 
+/** The day they're doing, for anyone who'd like to do it too. Someone who's following one already passes that on. */
+function planOf(view: View): DayPlan | undefined {
+  const { entry, profile, week, weeks, history } = view.person
+  if (entry.follow) return entry.follow.plan
+  const day = dayOf(view.person)
+  if (view.extra || !day) return undefined
+  const { groups: _, ...rest } = day
+  const counted = liveWeeks(weeks)
+  const run = weeksRun(history, normalWeekIds(counted), week?.id)
+  const keys = day.mains.map((m) => weeksRunKey(m.schemeId, m.exerciseId)).filter((key) => run[key] !== undefined)
+  const plan: DayPlan = {
+    of: { profileId: profile.id, name: profile.name },
+    day: rest,
+    schemes: [...new Set(day.mains.map((m) => m.schemeId))].flatMap((id) => schemesOf(view.person)(id) ?? []).map(bare),
+    weekType: week?.type ?? 'normal',
+    ...(week?.type === 'deload' && week.deload ? { deloadStyle: week.deload.style } : {}),
+    waveIndex: week ? waveIndex(counted, week.number) : 0,
+    weeksRun: Object.fromEntries(keys.map((key) => [key, run[key]!])),
+  }
+  return plan
+}
+
 /**
  * The part the group gets while nobody trains with them: that they're at it,
  * and what someone who joins needs. It hardly ever changes, so training alone
@@ -93,10 +125,10 @@ export function onlyStarted(now: NowTraining): NowTraining {
   return started
 }
 
-/** An exercise as it is, without what the library keeps about it. */
-function bare(exercise: Exercise): Exercise {
-  const { createdAt: _, owner: __, realmId: ___, ...rest } = exercise as Exercise & { createdAt?: number; owner?: string; realmId?: string }
-  return rest
+/** An exercise or a scheme as it is, without what the library keeps about it. */
+function bare<T extends Exercise | Scheme>(made: T): T {
+  const { createdAt: _, owner: __, realmId: ___, ...rest } = made as T & { createdAt?: number; owner?: string; realmId?: string }
+  return rest as unknown as T
 }
 
 /** An exercise in someone else's workout, which may be one of their own. */

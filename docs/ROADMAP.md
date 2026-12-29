@@ -12,8 +12,7 @@ longer list here.
 
 | | What | Plan |
 |---|---|---|
-| **Next** | Following along: joining someone on another program and doing their workout at your own weights | "Next: following along" in [SYNC.md](SYNC.md) |
-| **Then** | Other ways to train, for whoever wants them: push/pull/legs, upper/lower, strength or size, running beside lifting, then a step that suggests a program | [SCHEMES.md](SCHEMES.md) |
+| **Next** | Other ways to train, for whoever wants them: push/pull/legs, upper/lower, strength or size, running beside lifting, then a step that suggests a program | [SCHEMES.md](SCHEMES.md) |
 | **Later** | An iPhone app | [IPHONE.md](IPHONE.md) |
 
 ## Waiting on a real try
@@ -33,6 +32,8 @@ Built and tested, but nobody has used them for real yet.
 - [ ] Each one: their file on their own phone, automatic backup, a permanent place, then the emailed
       invitation (see "The garage's group" in SYNC.md). Your phone updates and opens first
 - [ ] A workout together on two phones, with a swap and changed sets
+- [ ] Following along: someone doing your day at their own weights, once counted as a day of theirs and
+      once on top. Both phones need the update first
 - [ ] A duel, a group week and a Call your shot
 - [ ] Training with "Show when I'm training" turned off, on the group's page
 - [ ] Notifications, once their sender is up

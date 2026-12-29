@@ -210,7 +210,7 @@ export function WeekView() {
               </span>
             </div>
             <p className="muted small no-margin">
-              {entry.accessories.map((a) => findExercise(a.exerciseId)?.name ?? a.exerciseId).join(' · ') || 'No exercises yet'}
+              {[...(entry.follow?.plan.day.mains ?? []), ...entry.accessories].map((a) => findExercise(a.exerciseId)?.name ?? a.exerciseId).join(' · ') || 'No exercises yet'}
             </p>
             <div className="swap-row">
               {entry.status === 'done' ? (

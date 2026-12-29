@@ -41,21 +41,34 @@ export function drivesTm(scheme: Scheme | undefined): boolean {
  * weeks left out. Counting back from the latest set rather than from today
  * keeps this pure, and a lift not trained for months still gets a number.
  */
-export function bestRecentE1rm(
-  history: ReadonlyArray<{ exerciseId: string; weight: number; reps: number; warmup: boolean; at: number; weekId?: string }>,
+export const bestRecentE1rm = (history: ReadonlyArray<PastSet>, exerciseId: string, quietWeeks?: ReadonlySet<string>): number | undefined =>
+  bestRecentSet(history, exerciseId, quietWeeks)?.e1rm
+
+interface PastSet {
+  exerciseId: string
+  weight: number
+  reps: number
+  warmup: boolean
+  at: number
+  weekId?: string
+}
+
+/** The set that estimate comes from. */
+export function bestRecentSet<S extends PastSet>(
+  history: ReadonlyArray<S>,
   exerciseId: string,
   quietWeeks?: ReadonlySet<string>,
-): number | undefined {
+): { set: S; e1rm: number } | undefined {
   const sets = history.filter(
     (s) => s.exerciseId === exerciseId && !s.warmup && !(s.weekId !== undefined && quietWeeks?.has(s.weekId)),
   )
   if (sets.length === 0) return undefined
   const latest = Math.max(...sets.map((s) => s.at))
-  let best: number | undefined
+  let best: { set: S; e1rm: number } | undefined
   for (const s of sets) {
     if (s.at < latest - MAX_LOOKBACK_MS) continue
     const estimate = e1rm(s.weight, s.reps)
-    if (estimate !== undefined && (best === undefined || estimate > best)) best = estimate
+    if (estimate !== undefined && (best === undefined || estimate > best.e1rm)) best = { set: s, e1rm: estimate }
   }
   return best
 }

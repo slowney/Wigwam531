@@ -8,7 +8,7 @@ import { loadPastWorkout, type PastPerson } from '../../db/history.ts'
 import { setRating } from '../../db/library.ts'
 import { cycleStepFor, progressionTableFor } from '../../db/profiles.ts'
 import { deleteSession, rateEntry, reopenSession } from '../../db/sessions.ts'
-import { isExtraDay } from '../../engine/extra.ts'
+import { weekDay } from '../../engine/extra.ts'
 import { change, type WorkoutStats } from '../../engine/metrics.ts'
 import { increaseFor } from '../../engine/progression.ts'
 import { TM_TEST_BORDERLINE_REPS, TM_TEST_PASS_REPS } from '../../engine/schemes.ts'
@@ -78,6 +78,8 @@ function tmLine(set: SetRow, person: PastPerson): { set: string; means: string }
   const tmId = set.tmExerciseId ?? set.exerciseId
   const lift = exerciseName(set.exerciseId)
   const did = `${set.weight} × ${set.reps}.`
+  // Logged on someone else's day at a number that isn't theirs to move.
+  if (set.holdsTm) return set.progression ? { set: `${lift} 1+ set: ${did}`, means: 'Your TM stays as it is.' } : undefined
   if (set.progression) {
     const bump = increaseFor(set.reps, progressionTableFor(person.profile, tmId))
     return { set: `${lift} 1+ set: ${did}`, means: bump ? `+${bump} suggested at Start Week.` : 'TM holds.' }
@@ -151,7 +153,7 @@ export function SessionSummary() {
               <p className="muted">
                 {entry.status === 'done'
                   ? 'No sets left in this workout. Delete it below to put the day back.'
-                  : `Nothing logged${isExtraDay(entry.dayId) ? '.' : ', so that day stays open for another time.'}`}
+                  : `Nothing logged${weekDay(entry) === undefined ? '.' : ', so that day stays open for another time.'}`}
               </p>
             ) : (
               <>

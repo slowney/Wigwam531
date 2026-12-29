@@ -1,9 +1,10 @@
 import { findExercise } from '../data/exercises.ts'
 import { findDay } from '../engine/deload.ts'
-import { isExtraDay } from '../engine/extra.ts'
+import { isExtraDay, weekDay } from '../engine/extra.ts'
 import { dayLabel, type ProgramDay } from '../engine/program.ts'
 import type { Stars } from '../engine/types.ts'
 import { db as defaultDb, items, newId, type EntryRow, type SessionRow, type SetRow, type WigwamDb } from './db.ts'
+import { freshFollow, type FollowChoice } from './followDay.ts'
 import { freshEntry, freshExtra, openDay, plannedEntry } from './plans.ts'
 import { changeDays, currentWeek, ensureFirstWeek, loadWeekProgram } from './weeks.ts'
 
@@ -25,6 +26,8 @@ export interface Participant {
   dayId?: string
   /** Instead of a day: a new extra one, filled from a saved day if one's given. */
   extra?: { savedId?: string }
+  /** Instead of a day: someone else's, at this person's weights. */
+  follow?: FollowChoice
 }
 
 export async function startSession(
@@ -37,9 +40,14 @@ export async function startSession(
   if (!first) throw new Error('Pick at least one person.')
   const sessionId = newId()
   for (const p of participants) await ensureFirstWeek(p.profileId, db, now)
-  await db.transaction('rw', [db.sessions, db.entries, db.weeks, db.programs, db.profiles, db.savedDays], async () => {
+  const tables = [db.sessions, db.entries, db.weeks, db.programs, db.profiles, db.savedDays, db.trainingMaxes, db.ratings, db.restrictions]
+  await db.transaction('rw', tables, async () => {
     if (await activeSession(db)) throw new Error('A workout is already going. Finish it first.')
     for (const p of participants) {
+      if (p.follow) {
+        await db.entries.add(await freshFollow(p.profileId, p.follow, sessionId, db, now))
+        continue
+      }
       if (p.extra) {
         await db.entries.add(await freshExtra(p.profileId, p.extra.savedId, sessionId, 'active', db, now))
         continue
@@ -93,11 +101,12 @@ export async function finishSession(sessionId: string, db: WigwamDb = defaultDb,
         .filter((s) => !s.warmup)
         .count()
       // An extra day is on top of the week, so it finishes nothing in it.
-      const week = worked > 0 && !isExtraDay(entry.dayId) ? await db.weeks.get(entry.weekId) : undefined
-      if (week) await changeDays(week, { [entry.dayId]: 'done' }, db, now)
-      const day = isExtraDay(entry.dayId)
-        ? undefined
-        : findDay(await loadWeekProgram(entry.profileId, await db.weeks.get(entry.weekId), db), entry.dayId)
+      const dayId = weekDay(entry)
+      const week = dayId === undefined ? undefined : await db.weeks.get(entry.weekId)
+      const inWeek = dayId === undefined ? undefined : findDay(await loadWeekProgram(entry.profileId, week, db), dayId)
+      // The day someone else's was done instead of may have left the program since.
+      if (worked > 0 && week && dayId !== undefined && (inWeek || !entry.follow)) await changeDays(week, { [dayId]: 'done' }, db, now)
+      const day = entry.follow ? undefined : inWeek
       await db.entries.update(entry.id, {
         ...(day ? { label: dayLabel(day, findExercise) } : {}),
         status: worked > 0 ? 'done' : 'empty',
@@ -172,10 +181,11 @@ export async function deleteSession(sessionId: string, db: WigwamDb = defaultDb,
     if (!session) return
     if (session.status === 'active') throw new Error('This workout is still going. Finish or discard it instead.')
     for (const entry of await db.entries.where('sessionId').equals(sessionId).toArray()) {
-      const week = entry.status === 'done' && !isExtraDay(entry.dayId) ? await db.weeks.get(entry.weekId) : undefined
-      if (!week) continue
-      if (week.endedAt === undefined) await changeDays(week, { [entry.dayId]: undefined }, db, now)
-      else await db.weeks.update(week.id, items('days', { [entry.dayId]: 'skipped' as const }))
+      const dayId = weekDay(entry)
+      const week = entry.status === 'done' && dayId !== undefined ? await db.weeks.get(entry.weekId) : undefined
+      if (!week || dayId === undefined || (entry.follow && week.days[dayId] !== 'done')) continue
+      if (week.endedAt === undefined) await changeDays(week, { [dayId]: undefined }, db, now)
+      else await db.weeks.update(week.id, items('days', { [dayId]: 'skipped' as const }))
     }
     await db.sets.where('sessionId').equals(sessionId).delete()
     await db.entries.where('sessionId').equals(sessionId).delete()
@@ -208,27 +218,29 @@ export async function reopenSession(sessionId: string, db: WigwamDb = defaultDb,
     for (const entry of entries) {
       const name = (await db.profiles.get(entry.profileId))?.name ?? 'Someone'
       const week = await currentWeek(entry.profileId, db)
-      const extra = isExtraDay(entry.dayId)
+      const dayId = weekDay(entry)
       // An extra day can be done after End week, so only a new week closes it.
-      if (week?.id !== entry.weekId || (week.endedAt !== undefined && !extra)) {
+      if (week?.id !== entry.weekId || (week.endedAt !== undefined && dayId !== undefined)) {
         throw new Error(`${name}'s week has ended since, so this workout can't be reopened.`)
       }
-      if (extra) continue
+      if (dayId === undefined) continue
       // As it'll be once the day is open again.
-      const program = await loadWeekProgram(entry.profileId, { ...week, days: { ...week.days, [entry.dayId]: 'pending' } }, db)
-      const day = program?.days.find((d) => d.id === entry.dayId)
-      if (!day) throw new Error(`That day isn't in ${name}'s program any more.`)
-      if (!stillFits(day, entry, await db.sets.where('entryId').equals(entry.id).toArray())) {
+      const program = await loadWeekProgram(entry.profileId, { ...week, days: { ...week.days, [dayId]: 'pending' } }, db)
+      const day = program?.days.find((d) => d.id === dayId)
+      // Someone else's day is kept whole in the workout, so nothing in their own program can change it.
+      if (!entry.follow && !day) throw new Error(`That day isn't in ${name}'s program any more.`)
+      if (!entry.follow && day && !stillFits(day, entry, await db.sets.where('entryId').equals(entry.id).toArray())) {
         throw new Error(`A lift from this workout has changed in ${name}'s program since, so it can't be reopened. Its sets can still be corrected.`)
       }
       // Logged nothing here, then did the day in another workout since.
-      if (entry.status === 'empty' && week.days[entry.dayId] === 'done') {
+      if (entry.status === 'empty' && week.days[dayId] === 'done') {
         throw new Error(`${name} has done that day in another workout since.`)
       }
     }
     for (const entry of entries) {
-      const week = entry.status === 'done' && !isExtraDay(entry.dayId) ? await db.weeks.get(entry.weekId) : undefined
-      if (week) await changeDays(week, { [entry.dayId]: undefined }, db, now)
+      const dayId = weekDay(entry)
+      const week = entry.status === 'done' && dayId !== undefined ? await db.weeks.get(entry.weekId) : undefined
+      if (week && dayId !== undefined) await changeDays(week, { [dayId]: undefined }, db, now)
       await db.entries.update(entry.id, { status: 'active' })
     }
     await db.sessions.update(sessionId, { status: 'active', endedAt: undefined })

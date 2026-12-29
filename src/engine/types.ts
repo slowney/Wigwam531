@@ -192,6 +192,8 @@ export interface LoggedSet {
   tmTest?: boolean
   /** A 1RM day's set (see maxout.ts). */
   maxOut?: 'build' | 'attempt'
+  /** Done on someone else's day, in a way that says nothing about this TM (see follow.ts). */
+  holdsTm?: true
   /** Epoch ms. */
   at: number
 }

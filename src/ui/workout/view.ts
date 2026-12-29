@@ -6,14 +6,15 @@ import { weekState } from '../../db/weeks.ts'
 import type { PastTraining, WorkoutPerson } from '../../db/workout.ts'
 import { DEFAULT_REST, type WarmupPlan } from '../../engine/defaults.ts'
 import { findDay, openSlots } from '../../engine/deload.ts'
-import { isExtraDay } from '../../engine/extra.ts'
+import { isApart, isExtraDay, weekDay } from '../../engine/extra.ts'
+import { followedDay, followSchemes } from '../../engine/follow.ts'
 import { ghostFor, race, repsToBeatGhost, type Ghost, type Race } from '../../engine/ghost.ts'
 import { drivesTm } from '../../engine/maxout.ts'
 import { cycleWeeks, type PlannedSlot } from '../../engine/plan.ts'
 import { planFor } from '../../engine/planner.ts'
-import { dayFocus, dayLabel, focusMuscles, hardOnBack, type DayFocus, type MainSlot } from '../../engine/program.ts'
+import { dayFocus, dayLabel, focusMuscles, hardOnBack, requiredTms, type DayFocus, type MainSlot, type ProgramDay } from '../../engine/program.ts'
 import { recordsBefore, repsToBeat, type PrCheck } from '../../engine/records.ts'
-import { schemeShape } from '../../engine/schemes.ts'
+import { schemeShape, type SchemeLookup } from '../../engine/schemes.ts'
 import {
   dayProgress,
   deloadWeekIds,
@@ -56,7 +57,7 @@ export interface View {
   person: Person
   slots: PlannedSlot[]
   dayName: string
-  /** A workout on top of the program: just the exercises chosen for it. */
+  /** Just the exercises chosen for it, on top of the program. Not someone else's day, which has lifts of its own. */
   extra: boolean
   /** This session's sets for this person. */
   logged: SetRow[]
@@ -90,13 +91,11 @@ export function viewOf(person: Person, gym: Gym, now: number, warmups?: WarmupPl
   const slots = (source && planFor(source, entry.dayId, entry)?.slots) ?? []
   const logged = person.today
   // Labelled from the program day, so a swap for today doesn't rename it.
-  const extra = isExtraDay(entry.dayId)
-  const programDay = extra
-    ? findDay(program, entry.dayId, entry.extra?.name)
-    : program?.days.find((d) => d.id === entry.dayId)
+  const extra = isApart(entry)
+  const programDay = dayOf(person)
 
   const otherPending = (program?.days ?? []).filter(
-    (d) => d.id !== entry.dayId && (!week || statusOf(weekState(week), d.id) === 'pending'),
+    (d) => d.id !== weekDay(entry) && (!week || statusOf(weekState(week), d.id) === 'pending'),
   )
   const weekSets = history.filter((s) => s.weekId === entry.weekId)
   const otherPlans = otherPending.flatMap((d) => (source && planFor(source, d.id)?.day) ?? [])
@@ -126,7 +125,7 @@ export function viewOf(person: Person, gym: Gym, now: number, warmups?: WarmupPl
   const day: DayFocus = programDay ? dayFocus(programDay, findExercise) : 'full'
   const nextDay = otherPending[0]
   const ghost =
-    week && !extra
+    week && !isExtraDay(entry.dayId)
       ? ghostFor({
           lifts: slots.filter((s) => s.role === 'main'),
           week,
@@ -139,7 +138,7 @@ export function viewOf(person: Person, gym: Gym, now: number, warmups?: WarmupPl
   return {
     person,
     slots,
-    dayName: programDay ? dayLabel(programDay, findExercise) : 'Unknown day',
+    dayName: entry.follow ? (entry.extra?.name ?? '') : programDay ? dayLabel(programDay, findExercise) : 'Unknown day',
     extra,
     logged,
     next: nextSet(slots, logged, entry.supersets),
@@ -154,7 +153,7 @@ export function viewOf(person: Person, gym: Gym, now: number, warmups?: WarmupPl
     restrictions: activeRestrictions(person.restrictions, now),
     lastDone,
     maxable: new Set(
-      week?.type === 'normal'
+      week?.type === 'normal' && !entry.follow
         ? (programDay?.mains ?? []).filter((m) => drivesTm(findScheme(m.schemeId))).map((m) => m.id)
         : [],
     ),
@@ -258,9 +257,14 @@ export function lastTimeText(view: View, exerciseId: string): string | undefined
 
 /** How an alternate would run in this slot: the same sets off its own TM, or the slot's shape at a picked weight. */
 export function swapDetail(view: View, slotId: string, exerciseId: string): string | undefined {
-  const scheme = findScheme(programSlotOf(view, slotId)?.schemeId ?? '')
+  const scheme = schemesOf(view.person)(programSlotOf(view, slotId)?.schemeId ?? '')
   if (!scheme) return undefined
-  if (view.person.tms[exerciseId] !== undefined && scheme.kind === 'percent') return `Same sets, off its own TM`
+  // On someone else's day, only TMs that are kept up: their own program's and the day's.
+  const { follow } = view.person.entry
+  const hasTm = follow
+    ? follow.numbers[exerciseId] !== undefined || (view.person.tms[exerciseId] !== undefined && !!view.person.program && requiredTms(view.person.program, findScheme).includes(exerciseId))
+    : view.person.tms[exerciseId] !== undefined
+  if (hasTm && scheme.kind === 'percent') return `Same sets, off its own TM`
   const shape = schemeShape(scheme)
   return shape ? `${shape.sets} × ${repRange(shape.reps)}, weight you pick` : undefined
 }
@@ -305,5 +309,15 @@ export function supersetPartners(view: View, slotId: string): PlannedSlot[] {
 
 /** A main slot as the program has it today (a follower's overrides applied), before any swap. */
 export function programSlotOf(view: View, slotId: string): MainSlot | undefined {
-  return view.person.program?.days.find((d) => d.id === view.person.entry.dayId)?.mains.find((m) => m.id === slotId)
+  return dayOf(view.person)?.mains.find((m) => m.id === slotId)
 }
+
+/** The day being done, before any swap: one of their program's, someone else's, or an extra one. */
+export function dayOf({ entry, program, week }: Pick<WorkoutPerson, 'entry' | 'program' | 'week'>): ProgramDay | undefined {
+  if (entry.follow) return followedDay(entry.follow.plan, week?.type ?? 'normal', findScheme)
+  return isExtraDay(entry.dayId) ? findDay(program, entry.dayId, entry.extra?.name) : program?.days.find((d) => d.id === entry.dayId)
+}
+
+/** Someone else's day may run on schemes they made themselves. */
+export const schemesOf = ({ entry }: Pick<WorkoutPerson, 'entry'>): SchemeLookup =>
+  entry.follow ? followSchemes(entry.follow.plan, findScheme) : findScheme

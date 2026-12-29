@@ -24,7 +24,7 @@ import {
   type Stand,
   type WeekPart,
 } from '../engine/challenges.ts'
-import { isExtraDay } from '../engine/extra.ts'
+import { weekDay } from '../engine/extra.ts'
 import { NEWS_FOR, type Notice } from '../engine/notices.ts'
 import { same } from '../engine/same.ts'
 import { trainingWith } from '../engine/together.ts'
@@ -273,7 +273,7 @@ export async function leaveWeeks(db: WigwamDb = defaultDb): Promise<void> {
 
 /** Brings someone's part of the group week up to date with what they've done. */
 async function weekNow(part: WeekPart, profileId: string, db: WigwamDb, now: number): Promise<WeekPart> {
-  const entries = await db.entries.where('profileId').equals(profileId).filter((e) => e.status === 'done' && !isExtraDay(e.dayId)).toArray()
+  const entries = await db.entries.where('profileId').equals(profileId).filter((e) => e.status === 'done' && weekDay(e) !== undefined).toArray()
   const starts = (await db.sessions.bulkGet(entries.map((e) => e.sessionId))).flatMap((s) => (s ? [s.startedAt] : []))
   const program = await loadProgram(profileId, db)
   const deloads = (await loadWeeks(profileId, db)).filter((w) => w.type === 'deload')

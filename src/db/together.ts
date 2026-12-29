@@ -1,13 +1,14 @@
 import { liveQuery } from 'dexie'
 import { findExercise } from '../data/exercises.ts'
 import type { AccessoryPick } from '../engine/plan.ts'
-import { isExtraDay } from '../engine/extra.ts'
+import { isApart } from '../engine/extra.ts'
 import { same } from '../engine/same.ts'
 import { activeRestrictions, restricts } from '../engine/suggest.ts'
 import { knownAs, newSize, STALE_MS, TOGETHER_VERSION, trainingWith, workoutToJoin, type NowPick, type NowSize, type NowTraining } from '../engine/together.ts'
 import type { Exercise } from '../engine/types.ts'
 import { MAX_SUPERSET, rememberedPick, setsCap } from './accessories.ts'
 import { db as defaultDb, live, ownFields, ownTable, type EntryRow, type NowTrainingRow, type SessionRow, type WigwamDb } from './db.ts'
+import { learnDay } from './followDay.ts'
 import { placeToShow } from './group.ts'
 import { loadRatings, syncCustomExercises } from './library.ts'
 import { loadOwner } from './owner.ts'
@@ -122,9 +123,9 @@ export const setShowsTraining = async (profileId: string, shows: boolean, db: Wi
 
 // ── Joining ────────────────────────────────────────────────────────────────
 
-/** Whose accessories someone joining can have: whoever started it, among the ones doing the same kind of day. */
-export function picksToCopy(people: ReadonlyArray<NowTraining>, extra: boolean): { from: NowTraining; picks: NowPick[] } | undefined {
-  const from = people.find((p) => (p.extra ?? false) === extra && p.picks.length > 0)
+/** Whose accessories someone joining can have: whoever started it, among the ones doing the same kind of day (`isApart`). */
+export function picksToCopy(people: ReadonlyArray<NowTraining>, apart: boolean): { from: NowTraining; picks: NowPick[] } | undefined {
+  const from = people.find((p) => (p.extra ?? false) === apart && p.picks.length > 0)
   return from && { from, picks: from.picks }
 }
 
@@ -137,6 +138,7 @@ export async function joinWorkout(
   now = Date.now(),
 ): Promise<string> {
   const { profileId } = participant
+  if (participant.follow) await learnDay(participant.follow, db)
   return db.transaction('rw', tables(db), async () => {
     const id = await startSession([participant], 'home', db, now)
     await link(id, profileId, people, samePicks, db)
@@ -155,7 +157,7 @@ export async function trainTogether(
   await db.transaction('rw', tables(db), () => link(sessionId, profileId, people, samePicks, db))
 }
 
-const tables = (db: WigwamDb) => [db.sessions, db.entries, db.sets, db.weeks, db.programs, db.profiles, db.savedDays, db.exercises]
+const tables = (db: WigwamDb) => [db.sessions, db.entries, db.sets, db.weeks, db.programs, db.profiles, db.savedDays, db.exercises, db.trainingMaxes, db.ratings, db.restrictions]
 
 async function link(sessionId: string, profileId: string, people: NowTraining[], samePicks: boolean, db: WigwamDb): Promise<void> {
   const [first] = people
@@ -164,7 +166,7 @@ async function link(sessionId: string, profileId: string, people: NowTraining[],
   await db.sessions.update(sessionId, { joined: workoutToJoin(first) })
   const entry = await entryOf(sessionId, profileId, db)
   if (!entry) return
-  const theirs = picksToCopy(people, isExtraDay(entry.dayId))
+  const theirs = picksToCopy(people, isApart(entry))
   const copy = samePicks ? theirs : undefined
   const sizes = sizesFrom(people, entry)
   await db.entries.update(entry.id, {
@@ -199,7 +201,7 @@ interface Taking {
 type TheirSize = NowSize & { by: string }
 
 /** Someone on an extra day isn't doing the same workout, so accessories stay apart. */
-const alike = (people: NowTraining[], entry: EntryRow) => people.filter((p) => (p.extra ?? false) === isExtraDay(entry.dayId))
+const alike = (people: NowTraining[], entry: EntryRow) => people.filter((p) => (p.extra ?? false) === isApart(entry))
 const sizesFrom = (people: NowTraining[], entry: EntryRow): TheirSize[] =>
   alike(people, entry).flatMap((p) => (p.sizes ?? []).map((s) => ({ ...s, by: p.name })))
 

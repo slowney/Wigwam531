@@ -2,7 +2,7 @@ import { findExercise, shortName } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
 import { loadOf, weekRecap, type WeekRecap } from '../engine/metrics.ts'
 import { deloadDayOptions, isFiveThreeOne, weekProgram, type DeloadChoice, type DeloadStyle } from '../engine/deload.ts'
-import { isExtraDay } from '../engine/extra.ts'
+import { isApart, isExtraDay } from '../engine/extra.ts'
 import { fatigueReason, fatigueSigns } from '../engine/fatigue.ts'
 import { lastBeforeTimeOff, longestTimeOff, timeOff, type TimeOff } from '../engine/timeOff.ts'
 import { maxResults } from '../engine/maxout.ts'
@@ -377,9 +377,10 @@ function checkedDeload(choice: DeloadChoice, program: Program): DeloadChoice {
 export async function canChangeDeload(week: WeekRow, db: WigwamDb = defaultDb): Promise<boolean> {
   if (week.type !== 'deload' || !week.deload || week.endedAt !== undefined) return false
   if (Object.keys(week.days).length > 0) return false
-  // A plan isn't under way: it's dropped if the days change. Extra days aren't tied to the days at all.
-  if ((await db.entries.where('weekId').equals(week.id).filter((e) => e.status !== 'planned' && !isExtraDay(e.dayId)).count()) > 0) return false
-  return (await db.sets.where('weekId').equals(week.id).filter((s) => !isExtraDay(s.dayId)).count()) === 0
+  // A plan isn't under way: it's dropped if the days change. Extra days aren't tied to the days at all,
+  // but someone else's day is as light as this deload's style says.
+  if ((await db.entries.where('weekId').equals(week.id).filter((e) => e.status !== 'planned' && !isApart(e)).count()) > 0) return false
+  return (await db.sets.where('weekId').equals(week.id).filter((s) => !isExtraDay(s.dayId) || s.countsAs !== undefined).count()) === 0
 }
 
 /** Changes a deload week's style or day count, before it's under way. */

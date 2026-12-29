@@ -2734,6 +2734,31 @@ button.cal-day {
   margin-top: var(--s4);
 }
 
+/* Someone else's day: what your weights are worked out from. */
+.follow-weights {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: var(--s4) 0;
+}
+
+.follow-weight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.follow-weight > label {
+  flex-basis: 9rem;
+}
+
+.follow-set {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
 /* Not in the workout yet. */
 .ptab-join {
   border-style: dashed;

@@ -343,6 +343,7 @@ export interface CycleSet {
   tmExerciseId?: string
   schemeId?: string
   tm?: number
+  holdsTm?: true
   amrap: boolean
   warmup: boolean
   weight: number
@@ -383,6 +384,7 @@ export function cycleResults(
       const from = s.schemeId === undefined ? undefined : schemes(s.schemeId)
       return (
         !s.warmup &&
+        !s.holdsTm &&
         s.amrap &&
         (s.tmExerciseId ?? s.exerciseId) === id &&
         (from === undefined || (from.kind === 'percent' && from.cycle === true))

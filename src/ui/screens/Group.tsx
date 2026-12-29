@@ -125,7 +125,7 @@ export function Group() {
 
 const SHARED = "your name, color and what your program is called, how many weeks you've finished, and each main lift's TM, e1RM and best set"
 const TOLD = SENDER ? " Their phones can tell them about your new bests, unless you turn that off on the group's page." : ''
-const PRIVATE = `While you train, they see which day you're on and the accessories you picked, and can join you, unless you turn that off on the group's page. Once someone trains with you, your sets go to the group too as you log them, until you're done. In a challenge, everyone sees your goal in it, where you started and how you're doing.${TOLD} Nothing else is shared: not your bodyweight, notes, other goals or older sets. Anyone in the group could look up the email address of your account, though.`
+const PRIVATE = `While you train, they see your day (its lifts, sets and percentages, and the accessories you picked) and can join you or do the same day, unless you turn that off on the group's page. Once someone trains with you, your sets go to the group too as you log them, until you're done. In a challenge, everyone sees your goal in it, where you started and how you're doing.${TOLD} Nothing else is shared: not your bodyweight, notes, other goals or older sets. Anyone in the group could look up the email address of your account, though.`
 
 function Asked({ invitation }: { invitation: Invitation }) {
   const { busy, send, said } = useSend()
@@ -433,7 +433,7 @@ function WhatIsShared({ me }: { me: ProfileRow }) {
         <span className="grow stack">
           <span>Show when I'm training</span>
           <span className="muted small">
-            So they can join you. Turned off, they only see it when you train with them. Your finished weeks and bests still show.
+            So they can join you, or do your day at their own weights: they see its lifts, sets and percentages. Turned off, they only see it when you train with them. Your finished weeks and bests still show.
           </span>
         </span>
       </label>

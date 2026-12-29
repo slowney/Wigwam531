@@ -50,7 +50,7 @@ export function isWeekComplete(program: Program, week: WeekState): boolean {
 function latestRepsByTm(sets: LoggedSet[], keep: (s: LoggedSet) => boolean): Record<string, number> {
   const latest: Record<string, LoggedSet> = {}
   for (const s of sets) {
-    if (s.warmup || !s.tmExerciseId || !keep(s)) continue
+    if (s.warmup || !s.tmExerciseId || s.holdsTm || !keep(s)) continue
     const seen = latest[s.tmExerciseId]
     if (!seen || s.at >= seen.at) latest[s.tmExerciseId] = s
   }
