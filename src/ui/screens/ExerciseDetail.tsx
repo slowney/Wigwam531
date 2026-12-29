@@ -9,6 +9,7 @@ import { BackLink, Segmented } from '../components/forms.tsx'
 import { formatDate } from '../format.ts'
 import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
+import { weightText } from '../workout/text.ts'
 
 const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
   { value: '3M', label: '3M' },
@@ -37,13 +38,17 @@ export function ExerciseDetail() {
   const prs = e1rmPrs(series)
   const best = bests(sets, exerciseId)
 
-  // Timed holds and high-rep work have no e1RM, so they chart their top weight instead.
   const byWorkout = new Map<string, typeof sets>()
-  for (const s of [...strength].sort((a, b) => a.at - b.at)) byWorkout.set(s.sessionId, [...(byWorkout.get(s.sessionId) ?? []), s])
-  const tops = [...byWorkout.entries()].map(([sessionId, list]) => {
-    const top = list.reduce((a, b) => (b.weight > a.weight ? b : a))
-    return { sessionId, at: list[0]!.at, weight: top.weight, reps: top.reps, list }
+  for (const s of [...sets].sort((a, b) => a.at - b.at)) byWorkout.set(s.sessionId, [...(byWorkout.get(s.sessionId) ?? []), s])
+  const workouts = [...byWorkout.entries()].map(([sessionId, list]) => {
+    const top = list.reduce((a, b) => (b.weight > a.weight || (b.weight === a.weight && b.reps > a.reps) ? b : a))
+    return { sessionId, at: list[0]!.at, weight: top.weight, reps: top.reps, list, deload: data.deloads.has(top.weekId) }
   })
+  // Timed holds and high-rep work have no e1RM, so they chart their top set
+  // instead: its weight, or its reps when there's never been any weight on it.
+  const tops = workouts.filter((w) => !w.deload)
+  const unloaded = tops.every((t) => t.weight === 0)
+  const weigh = (weight: number) => weightText(weight, exercise)
   const useE1rm = series.length > 0 && !timed
   const chartSeries: ChartSeries[] = useE1rm
     ? [
@@ -52,7 +57,14 @@ export function ExerciseDetail() {
           : []),
         { name: 'e1RM', color: 'var(--chart-1)', dots: true, points: series.map((p) => ({ x: p.at, y: p.e1rm, key: p.setId })) },
       ]
-    : [{ name: 'Top set', color: 'var(--chart-1)', dots: true, points: tops.map((t) => ({ x: t.at, y: t.weight, key: t.sessionId })) }]
+    : [
+        {
+          name: 'Top set',
+          color: 'var(--chart-1)',
+          dots: true,
+          points: tops.map((t) => ({ x: t.at, y: unloaded ? t.reps : t.weight, key: t.sessionId })),
+        },
+      ]
 
   // Pounds say nothing about bodyweight work with no bodyweight logged, so reps stand in.
   const work = weeklyWork(sets, data.weeks, data.load)
@@ -91,7 +103,7 @@ export function ExerciseDetail() {
                 const t = tops.find((q) => q.at === x)
                 return t ? (
                   <>
-                    {formatDate(t.at)} · top set <strong>{t.weight}</strong> × {t.reps}
+                    {formatDate(t.at)} · top set <strong>{weigh(t.weight)}</strong> × {t.reps}
                     {timed ? ' s' : ''}
                   </>
                 ) : null
@@ -124,9 +136,10 @@ export function ExerciseDetail() {
               )}
               {best.heaviest && (
                 <>
-                  <dt>Heaviest</dt>
+                  <dt>{best.heaviest.weight > 0 ? 'Heaviest' : 'Best set'}</dt>
                   <dd>
-                    {best.heaviest.weight} × {best.heaviest.reps}{' '}
+                    {weigh(best.heaviest.weight)} × {best.heaviest.reps}
+                    {timed ? ' s' : ''}{' '}
                     <span className="muted small">{formatDate(best.heaviest.at)}</span>
                   </dd>
                 </>
@@ -146,7 +159,7 @@ export function ExerciseDetail() {
                   {repMaxes(sets, exerciseId).map((r, i) => (
                     <tr key={i}>
                       <td>{i + 1}</td>
-                      <td>{r ? r.weight : '—'}</td>
+                      <td>{r ? weigh(r.weight) : '—'}</td>
                       <td className="muted">{r ? formatDate(r.at) : ''}</td>
                     </tr>
                   ))}
@@ -158,17 +171,18 @@ export function ExerciseDetail() {
           <section className="card">
             <h2>History</h2>
             <ul className="list">
-              {[...tops].reverse().map((t) => (
+              {[...workouts].reverse().map((t) => (
                 <li key={t.sessionId}>
                   <Link to={`/sessions/${t.sessionId}`} className="list-row history-row">
                     <span className="muted small history-date">{formatDate(t.at)}</span>
                     <span className="grow small mono facts-line">
                       {t.list.map((s) => (
                         <span key={s.id}>
-                          {s.weight}×{s.reps}
+                          {weigh(s.weight)}×{s.reps}
                           {timed ? 's' : ''}
                         </span>
                       ))}
+                      {t.deload && <span className="muted">deload</span>}
                     </span>
                     <span className="chev" aria-hidden="true">
                       ›

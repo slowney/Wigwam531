@@ -5,6 +5,7 @@ import { claimPhone, type Owner } from '../../db/owner.ts'
 import { BackupSection, RestoreSection } from '../BackupSection.tsx'
 import { DemoButton } from '../components/DemoButton.tsx'
 import { ChoiceList } from '../components/forms.tsx'
+import { inPhoneBrowser, InstallSteps } from '../components/InstallSteps.tsx'
 import { Mark } from '../Mark.tsx'
 
 /** A new phone: start from nothing, or from a backup. */
@@ -17,6 +18,15 @@ export function Welcome() {
           Wigwam<span className="wordmark-num">531</span>
         </span>
       </h1>
+      {inPhoneBrowser() && (
+        <section className="card">
+          <h2>Put it on your home screen first</h2>
+          <p className="muted small">
+            The app there keeps its own training, apart from the browser's. Anything set up here would stay behind.
+          </p>
+          <InstallSteps />
+        </section>
+      )}
       <section className="card">
         <h2>Set up your training</h2>
         <p className="muted">Pick a program and enter your maxes. Everything can be changed later.</p>

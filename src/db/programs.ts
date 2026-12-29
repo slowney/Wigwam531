@@ -1,6 +1,6 @@
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
-import { findDay } from '../engine/deload.ts'
+import { dayParts, findDay } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
 import {
   resolveProgram,
@@ -26,6 +26,7 @@ import { cycleStep, type ProgressionTable } from '../engine/progression.ts'
 import { db as defaultDb, items, newId, ownTable, type ProgramRow, type TemplateRow, type WigwamDb } from './db.ts'
 import { detachFollower, loadProgram, loadTms } from './profiles.ts'
 import { activeSession } from './sessions.ts'
+import { currentWeek, loadWeekProgram, programFor } from './weeks.ts'
 
 /** Each affected person's program before and after an edit, by profile id. */
 type Change = Map<string, { before?: Program; after?: Program }>
@@ -43,10 +44,12 @@ async function guardToday(change: Change, db: WigwamDb): Promise<void> {
     const programs = change.get(entry.profileId)
     if (!programs) continue
     const name = (await db.profiles.get(entry.profileId))?.name ?? 'Someone'
-    // A 5/3/1 deload's folded day ("d3+d4") is its program days put together.
-    const after = findDay(programs.after, entry.dayId)
+    // As the week runs it: on a 5/3/1 deload, a day more or fewer can put the others together differently.
+    const week = await db.weeks.get(entry.weekId)
+    const dayIn = (program: Program | undefined) => findDay(program && programFor(program, week), entry.dayId)
+    const after = dayIn(programs.after)
     if (!after) throw new Error(`${name} is partway through that day. Change it after the workout.`)
-    const before = findDay(programs.before, entry.dayId)
+    const before = dayIn(programs.before)
     const logged = await db.sets
       .where('entryId')
       .equals(entry.id)
@@ -126,16 +129,17 @@ async function putOverrides(row: ProgramRow, overrides: ProgramOverrides, db: Wi
  */
 export async function dropLostPlans(profileIds: ReadonlyArray<string>, db: WigwamDb): Promise<void> {
   for (const profileId of profileIds) {
-    const program = await loadProgram(profileId, db)
+    const program = await loadWeekProgram(profileId, await currentWeek(profileId, db), db)
+    const days = new Set(program?.days.map((d) => d.id))
     await db.entries
       .where('profileId')
       .equals(profileId)
-      .filter((e) => e.status === 'planned' && !isExtraDay(e.dayId) && !findDay(program, e.dayId))
+      .filter((e) => e.status === 'planned' && !isExtraDay(e.dayId) && !days.has(e.dayId))
       .delete()
   }
 }
 
-export const programTables = (db: WigwamDb) => [db.programs, db.profiles, db.sessions, db.entries, db.sets]
+export const programTables = (db: WigwamDb) => [db.programs, db.profiles, db.sessions, db.entries, db.sets, db.weeks]
 
 /**
  * Changes a profile's own program. The change is applied to the program as
@@ -267,10 +271,12 @@ export async function saveAccessoryGroup(
   now = Date.now(),
 ): Promise<string> {
   const row = await db.programs.get(profileId)
+  // A deload's folded day offers the groups of every day in it, so the first of them will do.
+  const day = dayParts(dayId)[0]!
   let id = ''
   const makeId = () => (id = newId())
-  if (row?.followsGroup) await changeOverrides(profileId, (o) => addOwnGroup(o, dayId, group, makeId), db, now)
-  else await editProgram(row?.followsProfileId ?? profileId, (p) => addGroup(p, dayId, group, makeId), db, now)
+  if (row?.followsGroup) await changeOverrides(profileId, (o) => addOwnGroup(o, day, group, makeId), db, now)
+  else await editProgram(row?.followsProfileId ?? profileId, (p) => addGroup(p, day, group, makeId), db, now)
   return id
 }
 

@@ -100,10 +100,52 @@ describe('a finished workout’s numbers', () => {
     const db = freshDb()
     const id = await addLeader(db, 'Wave', TMS, 1, '531-bbb-4day')
     await addBodyweight(id, 180, db, 1)
-    const session = await doWorkout(db, [{ profileId: id, dayId: 'd4', top: 2 }], DAY)
+    const session = await doWorkout(db, [{ profileId: id, dayId: 'd4', top: 2, accessories: ['pull-up'] }], DAY)
     const [person] = (await loadPastWorkout(session, db)).people
     expect(person!.cycles.squat).toMatchObject({ last: false, made: false, missed: [{ week: '5s week', reps: 2, needed: 5 }] })
-    expect(person!.load({ exerciseId: 'pull-up', weight: 0, at: DAY })).toBe(180)
+    const sets = (await db.sets.toArray()).filter((s) => !s.warmup)
+    const [pulls, bar] = [sets.filter((s) => s.exerciseId === 'pull-up'), sets.filter((s) => s.exerciseId !== 'pull-up')]
+    expect(pulls.length).toBeGreaterThan(0)
+    expect(person!.stats.tonnage).toBe(
+      bar.reduce((sum, s) => sum + s.weight * s.reps, 0) + pulls.reduce((sum, s) => sum + 180 * s.reps, 0),
+    )
+  })
+
+  it('are held against the last normal week, and on a deload against nothing', async () => {
+    const db = freshDb()
+    const id = await addLeader(db, 'Lead', TMS)
+    const day1 = (at: number) => doWorkout(db, [{ profileId: id, dayId: 'd1', star: 3, startWeight: 100 }], at)
+    const next = (type: 'normal' | 'deload', at: number) => startWeeks([{ profileId: id, type, tms: [] }], db, at)
+    const stats = async (session: string) => (await loadPastWorkout(session, db)).people[0]!.stats
+    const recap = async () => (await loadWeekReview(id, db))!.recap
+
+    const first = await stats(await day1(DAY))
+    expect(first.lastTime).toBeUndefined()
+    await next('deload', 2 * DAY)
+    // Next to a normal week, a deload reads as a crash.
+    const light = await stats(await day1(3 * DAY))
+    expect(light.tonnage).toBeLessThan(first.tonnage)
+    expect(light.lastTime).toBeUndefined()
+    expect(light.lifts).toEqual([])
+    expect(await recap()).toMatchObject({ lifts: [] })
+    expect((await recap()).against).toBeUndefined()
+    // And the week after one, held against it, as a miracle.
+    await next('normal', 4 * DAY)
+    const back = await stats(await day1(5 * DAY))
+    expect(back.lastTime).toBe(first.tonnage)
+    expect(back.lifts.find((l) => l.exerciseId === 'bench-press')!.before).toBe(first.lifts.find((l) => l.exerciseId === 'bench-press')!.e1rm)
+    expect((await recap()).against).toEqual({ week: 1, tonnage: first.tonnage })
+  })
+
+  it('name the workout that finished the week, and only that one', async () => {
+    const db = freshDb()
+    const id = await addLeader(db, 'Lead', TMS)
+    const days = []
+    for (const [i, dayId] of ['d1', 'd2', 'd3', 'd4'].entries()) {
+      days.push(await doWorkout(db, [{ profileId: id, dayId, star: 3, startWeight: 100 }], (i + 1) * DAY))
+    }
+    const finished = await Promise.all(days.map(async (s) => (await loadPastWorkout(s, db)).people[0]!.finishedWeek))
+    expect(finished).toEqual([false, false, false, true])
   })
 })
 

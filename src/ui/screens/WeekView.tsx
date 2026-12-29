@@ -12,7 +12,6 @@ import {
 } from '../../db/weeks.ts'
 import { DELOAD_STYLES } from '../../engine/deload.ts'
 import { EXTRA_DAY_NAME } from '../../engine/extra.ts'
-import type { PlannedSlot } from '../../engine/plan.ts'
 import { planFor } from '../../engine/planner.ts'
 import { dayLabel } from '../../engine/program.ts'
 import { statusOf, type DayStatus } from '../../engine/week.ts'
@@ -24,25 +23,9 @@ import { LineUpCard, RestartCard } from '../components/WeekPlace.tsx'
 import { accessoryText, plannedLine } from '../format.ts'
 import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
+import { plannedSummary } from '../workout/text.ts'
 
 const STATUS_LABEL: Record<DayStatus, string> = { pending: 'To do', done: 'Done', skipped: 'Skipped' }
-
-function setsText(slot: PlannedSlot): string {
-  if (slot.missingTm) return 'No TM entered yet'
-  const texts = slot.sets.map((s) => {
-    const reps = s.repsMax !== undefined ? `${s.reps}-${s.repsMax}` : `${s.reps}${s.amrap ? '+' : ''}`
-    const text = `${s.weight ?? '?'}×${reps}`
-    return s.progression ? `[${text}]` : text
-  })
-  // Runs of the same set (BBB's 5 × 10, BBS's 10 × 5) read better counted.
-  const runs: Array<{ text: string; count: number }> = []
-  for (const text of texts) {
-    const last = runs.at(-1)
-    if (last?.text === text) last.count++
-    else runs.push({ text, count: 1 })
-  }
-  return runs.map((r) => (r.count > 1 ? `${r.text} (×${r.count})` : r.text)).join(' · ')
-}
 
 export function WeekView() {
   const me = useMe()
@@ -64,6 +47,7 @@ export function WeekView() {
   const program = page.overview.program
   const number = week?.number ?? 1
   const label = week?.type === 'deload' ? ' · Deload' : week?.type === 'tmTest' ? ' · TM test' : ''
+  const inWorkout = page.training !== undefined
 
   async function setStatus(dayId: string, status: DayStatus) {
     const w = week ?? (await ensureFirstWeek(me.id))
@@ -78,11 +62,14 @@ export function WeekView() {
         <span className="muted">{label}</span>
       </h1>
       <BackupReminder only="weekDone" />
-      {complete && (
-        <Link to="/start-week" className="btn btn-big">
-          Start Week {number + 1}
-        </Link>
-      )}
+      {complete &&
+        (inWorkout ? (
+          <p className="muted small">Finish or cancel the workout to start Week {number + 1}.</p>
+        ) : (
+          <Link to="/start-week" className="btn btn-big">
+            Start Week {number + 1}
+          </Link>
+        ))}
 
       {week?.deload && (
         <section className="card">
@@ -133,7 +120,8 @@ export function WeekView() {
           return (
             <div key={day.id} className="card day-line">
               <span className="grow muted">{label}</span>
-              {complete ? (
+              {/* Until the week itself is over: skipping its last day finishes it, and that can be a slip too. */}
+              {week?.endedAt !== undefined ? (
                 <span className="status status-skipped">{STATUS_LABEL.skipped}</span>
               ) : (
                 <button type="button" className="btn btn-quiet btn-small" onClick={() => void setStatus(day.id, 'pending')}>
@@ -143,6 +131,7 @@ export function WeekView() {
             </div>
           )
         }
+        const here = page.training === day.id
         const planned = page.plans[day.id]
         const plan = planFor(
           {
@@ -157,12 +146,13 @@ export function WeekView() {
             schemes: findScheme,
           },
           day.id,
+          planned,
         )
         return (
           <section key={day.id} className={`card day day-${status}`}>
             <div className="title-row">
               <h2 className="grow no-margin">{label}</h2>
-              <span className={`status status-${status}`}>{STATUS_LABEL[status]}</span>
+              <span className={`status status-${status}`}>{here ? 'In progress' : STATUS_LABEL[status]}</span>
             </div>
             {plan?.day.mains.map((slot) => (
               <div key={slot.slotId} className="day-slot">
@@ -171,7 +161,7 @@ export function WeekView() {
                   {slot.tier}
                   {slot.wave ? ` · ${slot.wave}` : ''}
                 </span>
-                <div className="small mono">{setsText(slot)}</div>
+                <div className="small mono">{plannedSummary(slot, findExercise(slot.exerciseId))}</div>
               </div>
             ))}
             <p className="muted small day-slot">
@@ -183,7 +173,14 @@ export function WeekView() {
                       : `${accessoryText(day, findExercise, week?.type)}${week?.deload ? ', lighter, two sets each' : ''}`
                   }`}
             </p>
-            {!complete && (
+            {here && (
+              <div className="swap-row">
+                <Link to="/session" className="btn btn-quiet btn-small">
+                  Resume
+                </Link>
+              </div>
+            )}
+            {!complete && !here && (
               <div className="swap-row">
                 <button
                   type="button"
@@ -241,14 +238,14 @@ export function WeekView() {
         </p>
       </section>
 
-      {!complete && week && (
+      {!complete && week && !inWorkout && (
         <section className="card">
           <ConfirmButton label="End this week" confirmLabel="Tap again to end it" onConfirm={() => void endWeek(week.id)} />
           <p className="muted small">Skips any days left, so you can review TMs and start the next week.</p>
         </section>
       )}
-      {week && <LineUpCard week={week} program={program} weeks={page.weeks} inWorkout={page.inWorkout} />}
-      {week && <RestartCard week={week} inWorkout={page.inWorkout} />}
+      {week && <LineUpCard week={week} program={program} weeks={page.weeks} inWorkout={inWorkout} />}
+      {week && <RestartCard week={week} inWorkout={inWorkout} />}
     </>
   )
 }

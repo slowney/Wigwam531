@@ -29,7 +29,7 @@ export async function addAccessory(
   await db.transaction('rw', [db.entries, db.programs, db.sessions, db.weeks], async () => {
     const entry = await db.entries.get(entryId)
     if (!entry) return
-    const pick = async (profileId: string) => (await pickFor(profileId, exerciseId, db, await db.weeks.get(entry.weekId)))!
+    const pick = async (profileId: string) => (await picksFor(profileId, [exerciseId], db, await db.weeks.get(entry.weekId)))[0]!
     const added = await pick(entry.profileId)
     await db.entries.update(entryId, {
       accessories: [...entry.accessories, added],
@@ -144,46 +144,58 @@ export async function deloadPreset(
   return picks.length ? picks : undefined
 }
 
-/** A new pick, at this person's own last sets × reps for it, else the library's. */
-export async function pickFor(
+/** New picks, each at this person's own last sets × reps for it, else the library's. */
+export async function picksFor(
   profileId: string,
-  exerciseId: string,
+  exerciseIds: ReadonlyArray<string>,
   db: WigwamDb,
   week?: WeekRow,
-): Promise<AccessoryPick | undefined> {
-  const exercise = findExercise(exerciseId)
-  if (!exercise) return undefined
-  const last = await rememberedPick(profileId, exerciseId, db)
-  return {
-    id: newId(),
-    exerciseId,
-    sets: Math.min(last?.sets ?? exercise.sets, setsCap(week)),
-    reps: last ? [last.reps[0], last.reps[1]] : [exercise.reps[0], exercise.reps[1]],
-  }
+): Promise<AccessoryPick[]> {
+  const known = exerciseIds.flatMap((id) => findExercise(id) ?? [])
+  const last = await rememberedPicks(profileId, exerciseIds, db)
+  return known.map((exercise) => {
+    const { sets, reps } = last.get(exercise.id) ?? exercise
+    return { id: newId(), exerciseId: exercise.id, sets: Math.min(sets, setsCap(week)), reps: [reps[0], reps[1]] }
+  })
 }
 
 /**
- * The sets x reps this person used the last time they picked this
- * accessory. Deload weeks don't count: their two easy sets aren't the usual.
+ * What this person used the last time they picked each of these accessories.
+ * Deload weeks don't count: their two easy sets aren't the usual. All in one
+ * go, because it reads every workout they've done.
  */
+async function rememberedPicks(
+  profileId: string,
+  exerciseIds: ReadonlyArray<string>,
+  db: WigwamDb,
+): Promise<Map<string, AccessoryPick>> {
+  const wanted = new Set(exerciseIds)
+  const latest = new Map<string, { at: number; pick: AccessoryPick }>()
+  if (wanted.size === 0) return new Map()
+  const deloads = new Set(
+    (await db.weeks.where('profileId').equals(profileId).toArray()).filter((w) => w.type === 'deload').map((w) => w.id),
+  )
+  const entries = (await db.entries.where('profileId').equals(profileId).toArray()).filter(
+    // A plan isn't a choice made yet: it's remembered once it's done.
+    (e) => e.status !== 'planned' && !deloads.has(e.weekId) && e.accessories.some((a) => wanted.has(a.exerciseId)),
+  )
+  const sessions = await db.sessions.bulkGet(entries.map((e) => e.sessionId))
+  for (const [i, entry] of entries.entries()) {
+    const at = sessions[i]?.startedAt ?? 0
+    for (const pick of entry.accessories) {
+      if (wanted.has(pick.exerciseId) && at >= (latest.get(pick.exerciseId)?.at ?? 0)) latest.set(pick.exerciseId, { at, pick })
+    }
+  }
+  return new Map([...latest].map(([id, { pick }]) => [id, pick]))
+}
+
+/** The sets × reps this person used the last time they picked this accessory. */
 export async function rememberedPick(
   profileId: string,
   exerciseId: string,
   db: WigwamDb = defaultDb,
 ): Promise<AccessoryPick | undefined> {
-  let latest: { at: number; pick: AccessoryPick } | undefined
-  const deloads = new Set(
-    (await db.weeks.where('profileId').equals(profileId).toArray()).filter((w) => w.type === 'deload').map((w) => w.id),
-  )
-  for (const entry of await db.entries.where('profileId').equals(profileId).toArray()) {
-    // A plan isn't a choice made yet: it's remembered once it's done.
-    if (entry.status === 'planned' || deloads.has(entry.weekId)) continue
-    const pick = [...entry.accessories].reverse().find((a) => a.exerciseId === exerciseId)
-    if (!pick) continue
-    const at = (await db.sessions.get(entry.sessionId))?.startedAt ?? 0
-    if (!latest || at >= latest.at) latest = { at, pick }
-  }
-  return latest?.pick
+  return (await rememberedPicks(profileId, [exerciseId], db)).get(exerciseId)
 }
 
 /**

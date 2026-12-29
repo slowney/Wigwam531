@@ -28,8 +28,8 @@ import { fullPace, type Pace } from '../../engine/time.ts'
 import type { Gym, Restriction } from '../../engine/types.ts'
 import { projectedWeek, type MuscleCounts } from '../../engine/volume.ts'
 import { statusOf } from '../../engine/week.ts'
-import { formatDate, repRange } from '../format.ts'
-import { exerciseOf, weightText } from './text.ts'
+import { formatDate, repRange, setsLine } from '../format.ts'
+import { exerciseOf, isBodyweight } from './text.ts'
 
 export interface Person extends WorkoutPerson {
   /** Everything they've logged, today's sets included. */
@@ -209,7 +209,7 @@ export function hintsFor(view: View, slot: PlannedSlot, index: number, weight: n
   const planned = slot.sets[index]
   if (!planned || weight === undefined) return []
   const reach = slot.carried?.reach
-  if (reach && planned.repsMax === reach.reps && weight === slot.carried?.weight) return [`${reach.weight} lb after a set of ${reach.reps}`]
+  if (reach && weight === slot.carried?.weight) return [`${reach.weight} lb after a set of ${reach.reps}`]
   if (slot.role !== 'main') return []
   const hints: string[] = []
   // Light on purpose, so nothing on a deload is a PR.
@@ -244,14 +244,13 @@ export function isFolded(view: View, slot: PlannedSlot, planning = false): boole
   return planning ? (manual ?? slot.role === 'main') : slotCollapsed(manual, dayProgress([slot], view.logged))
 }
 
-/** "Oct 14 · 35 × 12, 12, 10" for the last session that did this exercise. */
+/** "Oct 14 · 35×12 · 35×12 · 40×10" for the last session that did this exercise. */
 export function lastTimeText(view: View, exerciseId: string): string | undefined {
   const sets = lastSessionSets(view.person.usual, exerciseId, view.person.entry.sessionId)
   const first = sets[0]
   if (!first) return undefined
-  const top = Math.max(...sets.map((s) => s.weight))
-  const unit = exerciseOf(exerciseId)?.unit === 'seconds' ? ' s' : ''
-  return `${formatDate(first.at)} · ${weightText(top, exerciseOf(exerciseId))} × ${sets.map((s) => s.reps).join(', ')}${unit}`
+  const exercise = exerciseOf(exerciseId)
+  return `${formatDate(first.at)} · ${setsLine(sets, { bodyweight: isBodyweight(exercise), seconds: exercise?.unit === 'seconds' })}`
 }
 
 /** How an alternate would run in this slot: the same sets off its own TM, or the slot's shape at a picked weight. */

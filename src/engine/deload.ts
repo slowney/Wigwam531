@@ -6,6 +6,7 @@ import { extraDay, isExtraDay } from './extra.ts'
 import type { AccessoryPick, WeekType } from './plan.ts'
 import type { Program, ProgramDay } from './program.ts'
 import { DELOAD_SETS, type PercentSet, type SchemeLookup } from './schemes.ts'
+import type { DayStatus } from './week.ts'
 
 export type DeloadStyle = 'forever' | 'classic' | 'tens'
 
@@ -97,6 +98,30 @@ export function deloadGroups<T>(days: ReadonlyArray<T>, count: number): T[][] {
 const DEFAULT_DAY_NAME = /^Day \d+$/
 const COMBINED = '+'
 
+/**
+ * `deloadGroups`, except that a day already done or skipped stays put together
+ * as it was. Without that, adding or moving a day in the program halfway
+ * through the week would bring back lifts that have been done.
+ */
+function foldedDays(
+  days: ReadonlyArray<ProgramDay>,
+  count: number,
+  statuses: Readonly<Record<string, DayStatus>>,
+): ProgramDay[][] {
+  const settled = Object.keys(statuses)
+    .filter((id) => statuses[id] !== 'pending')
+    .map(dayParts)
+    // One from before a switch of program has nothing to do with these days.
+    .filter((ids) => days.some((d) => ids.includes(d.id)))
+  const left = days.filter((d) => !settled.some((ids) => ids.includes(d.id)))
+  const kept = settled
+    .map((ids) => ids.map((id) => days.find((d) => d.id === id)))
+    .filter((group): group is ProgramDay[] => group.every((d) => d !== undefined))
+  return [...kept, ...(left.length ? deloadGroups(left, count - settled.length) : [])].sort(
+    (a, b) => days.indexOf(a[0]!) - days.indexOf(b[0]!),
+  )
+}
+
 function combine(group: ReadonlyArray<ProgramDay>, name: string): ProgramDay {
   const first = group[0]!
   if (group.length === 1) return { ...first, name }
@@ -119,7 +144,7 @@ function combine(group: ReadonlyArray<ProgramDay>, name: string): ProgramDay {
  */
 export function weekProgram(
   program: Program,
-  week: { type: WeekType; deload?: DeloadChoice } | undefined,
+  week: { type: WeekType; deload?: DeloadChoice; days?: Readonly<Record<string, DayStatus>> } | undefined,
   schemes: SchemeLookup,
 ): Program {
   if (!week || week.type === 'normal' || !isFiveThreeOne(program, schemes)) return program
@@ -135,7 +160,7 @@ export function weekProgram(
   const plain = lifts.every((d) => DEFAULT_DAY_NAME.test(d.name))
   return {
     ...program,
-    days: deloadGroups(lifts, days).map((group, i) => {
+    days: foldedDays(lifts, days, week.days ?? {}).map((group, i) => {
       const day = combine(group, plain ? `Day ${i + 1}` : group.map((d) => d.name).join(' + '))
       return style === 'forever' ? { ...day, accessories: [] } : day
     }),

@@ -9,7 +9,7 @@ import { setRating } from '../../db/library.ts'
 import { cycleStepFor, progressionTableFor } from '../../db/profiles.ts'
 import { deleteSession, rateEntry, reopenSession } from '../../db/sessions.ts'
 import { isExtraDay } from '../../engine/extra.ts'
-import { change, workoutStats, type WorkoutStats } from '../../engine/metrics.ts'
+import { change, type WorkoutStats } from '../../engine/metrics.ts'
 import { increaseFor } from '../../engine/progression.ts'
 import { TM_TEST_BORDERLINE_REPS, TM_TEST_PASS_REPS } from '../../engine/schemes.ts'
 import { prChecks, prKind, type PrKind } from '../../engine/session.ts'
@@ -24,6 +24,7 @@ import { Icon } from '../icons.tsx'
 import { PastSets } from '../PastSets.tsx'
 import { Tile, Tiles } from '../Tiles.tsx'
 import { useLive } from '../hooks.ts'
+import { weightText } from '../workout/text.ts'
 
 const PR_LABEL: Record<PrKind, string> = { e1rm: 'e1RM PR', reps: 'rep PR', heaviest: 'heaviest ever' }
 const PR_BADGE: Record<PrKind, string> = { e1rm: 'PR', reps: 'Rep PR', heaviest: 'Heaviest' }
@@ -75,8 +76,7 @@ function AccessoryRatings(props: { profileId: string; exerciseIds: string[]; rat
         return (
           <div key={id} className="acc-rating">
             <span className="grow">
-              {exerciseName(id)}
-              {!rating?.stars && <span className="badge"> new</span>}
+              {exerciseName(id)} {!rating?.stars && <span className="badge">new</span>}
             </span>
             <StarPicker
               label={`Rate ${exerciseName(id)}`}
@@ -141,15 +141,13 @@ export function SessionSummary() {
       <BackupReminder only="weekDone" />
 
       {data.people.map((person) => {
-        const { entry, profile, week, history, ratings, lastTime } = person
+        const { entry, profile, week, history, ratings } = person
         const sets = history.filter((s) => s.sessionId === id && !s.warmup).sort((a, b) => a.at - b.at)
         const prs = prChecks(history, person.deloads)
         const highlights = sets.flatMap((s) => {
           const kind = prKind(prs.get(s.id))
           return kind ? [{ set: s, kind }] : []
         })
-        // This workout was the one that finished their week.
-        const weekDone = week?.completedAt !== undefined && week.completedAt >= session.startedAt
 
         return (
           <section key={entry.id} className="card">
@@ -173,15 +171,7 @@ export function SessionSummary() {
             ) : (
               <>
                 <WorkoutRating entry={entry} />
-                <WorkoutNumbers
-                  stats={workoutStats({
-                    today: sets,
-                    lastTime: lastTime ? history.filter((s) => s.sessionId === lastTime && !s.warmup) : undefined,
-                    earlier: history.filter((s) => s.at < session.startedAt && s.sessionId !== id),
-                    mainLifts: [...new Set(sets.filter((s) => s.role === 'main').map((s) => s.exerciseId))],
-                    load: person.load,
-                  })}
-                />
+                <WorkoutNumbers stats={person.stats} />
                 {person.race && (
                   <p className="no-margin">
                     Against {person.race.cycle ? 'last cycle' : 'last time'}, set by set:{' '}
@@ -198,7 +188,7 @@ export function SessionSummary() {
                     .
                   </p>
                 )}
-                {weekDone && <p className="no-margin">That finishes Week {week!.number}.</p>}
+                {person.finishedWeek && <p className="no-margin">That finishes Week {week!.number}.</p>}
                 {sets.map((s) => {
                   const line = tmLine(s, person)
                   return line ? (
@@ -226,7 +216,7 @@ export function SessionSummary() {
                         </span>{' '}
                         {exerciseName(set.exerciseId)}{' '}
                         <span className="set-text">
-                          {set.weight} × {set.reps}
+                          {weightText(set.weight, findExercise(set.exerciseId))} × {set.reps}
                         </span>{' '}
                         ({PR_LABEL[kind]})
                       </li>

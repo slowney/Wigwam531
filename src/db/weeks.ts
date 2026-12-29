@@ -73,7 +73,12 @@ async function nextWeekId(profileId: string, number: number, db: WigwamDb): Prom
   return weekId(profileId, number, await db.weeks.where('[profileId+number]').equals([profileId, number]).count())
 }
 
-/** A new profile's Week 1 starts on its own at their first workout: there's nothing to review yet. */
+/**
+ * A new profile's Week 1 starts on its own at their first workout: there's
+ * nothing to review yet. Call it before a bigger save, never inside one: if
+ * another phone of theirs started Week 1 already, the server turns this one
+ * down along with everything saved with it.
+ */
 export async function ensureFirstWeek(profileId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<WeekRow> {
   return db.transaction('rw', db.weeks, async () => {
     const existing = await currentWeek(profileId, db)
@@ -128,7 +133,8 @@ export async function setDayStatus(
 ): Promise<void> {
   await db.transaction('rw', [db.weeks, db.programs], async () => {
     const week = await db.weeks.get(weekId)
-    if (week) await changeDays(week, { [dayId]: status }, db, now)
+    // To-do is no status at all, so a deload week goes back to not being under way.
+    if (week) await changeDays(week, { [dayId]: status === 'pending' ? undefined : status }, db, now)
   })
 }
 
@@ -148,15 +154,16 @@ function completedAtFor(
   now: number,
 ): number | undefined {
   if (!program) return week.completedAt
-  const done = isWeekComplete(programFor(program, week), { number: week.number, type: week.type, days })
-  return done ? (week.completedAt ?? now) : undefined
+  const then = { ...weekState(week), days }
+  return isWeekComplete(programFor(program, then), then) ? (week.completedAt ?? now) : undefined
 }
 
 /** Skips whatever is left, so the week can be reviewed and the next one started. */
 export async function endWeek(weekId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
-  await db.transaction('rw', [db.weeks, db.programs], async () => {
+  await db.transaction('rw', [db.weeks, db.programs, db.sessions], async () => {
     const week = await db.weeks.get(weekId)
     if (!week) return
+    await guardMidWorkout(week.profileId, db)
     await closeWeek(week, db, now)
   })
 }
@@ -196,8 +203,9 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
   const all = await db.weeks.where('profileId').equals(profileId).toArray()
   const weeks = liveWeeks(all)
   const counted = new Set(weeks.map((w) => w.id))
+  const history = await db.sets.where('profileId').equals(profileId).toArray()
   // A restarted week's sets stay in history, but its 1+ sets aren't "last week".
-  const sets = (await db.sets.where('profileId').equals(profileId).toArray()).filter((s) => counted.has(s.weekId))
+  const sets = history.filter((s) => counted.has(s.weekId))
   const thisWeek = sets.filter((s) => s.weekId === week.id)
   const proposals = proposeTmChanges({
     cycles: cycleResults(program, findScheme, weeks, week, sets),
@@ -210,16 +218,22 @@ export async function loadWeekReview(profileId: string, db: WigwamDb = defaultDb
     previous: progressionReps(sets.filter((s) => s.weekId !== week.id)),
     tables: (id) => progressionTableFor(profile, id),
   })
-  const before = weeks.find((w) => w.number === week.number - 1)
-  const prs = prChecks(await db.sets.where('profileId').equals(profileId).toArray(), deloadWeekIds(all))
+  // Only normal weeks are held against each other: next to one, a deload reads
+  // as a crash, and the week after it as a miracle.
+  const before =
+    week.type === 'normal'
+      ? weeks.filter((w) => w.type === 'normal' && w.number < week.number).sort((a, b) => a.number - b.number).at(-1)
+      : undefined
+  const prs = prChecks(history, deloadWeekIds(all))
   const recap = weekRecap({
     week: thisWeek.filter((s) => !s.warmup),
-    previousWeek: before ? sets.filter((s) => s.weekId === before.id && !s.warmup) : undefined,
+    against: before && { week: before.number, sets: sets.filter((s) => s.weekId === before.id && !s.warmup) },
     prs: thisWeek.filter((s) => !s.warmup && prKind(prs.get(s.id)) !== undefined).length,
     // A deload isn't meant to hit weekly targets.
     targets: week.type === 'deload' ? {} : await loadTargets(profileId, db),
     lookup: findExercise,
-    mainLifts: requiredTms(program, findScheme),
+    // Its light sets say nothing about anyone's strength.
+    mainLifts: week.type === 'deload' ? [] : requiredTms(program, findScheme),
     load: loadOf(await db.bodyweights.where('profileId').equals(profileId).toArray(), findExercise),
   })
   const stalled = stalledLifts(proposals)
@@ -241,6 +255,8 @@ export async function loadWorkoutRatings(profileId: string, db: WigwamDb = defau
 
 export interface WeekStart {
   profileId: string
+  /** The week that was looked over. Refused if it isn't their latest any more, so a second tap can't skip a week. */
+  after?: string
   type: WeekType
   /** The TMs as confirmed at Start Week. Only ones that changed are written. */
   tms: Array<{ exerciseId: string; lb: number; reason: TmChangeReason }>
@@ -259,10 +275,12 @@ export function expectedWave(weeks: ReadonlyArray<WeekRow>, program: Program): n
 }
 
 export async function startWeeks(starts: WeekStart[], db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
-  await db.transaction('rw', [db.weeks, db.trainingMaxes, db.programs, db.entries], async () => {
+  await db.transaction('rw', [db.weeks, db.trainingMaxes, db.programs, db.entries, db.sessions], async () => {
     for (const start of starts) {
-      await dropPlans(start.profileId, db)
       const current = await currentWeek(start.profileId, db)
+      if (start.after !== undefined && current?.id !== start.after) throw new Error('The next week has been started already.')
+      await guardMidWorkout(start.profileId, db)
+      await dropPlans(start.profileId, db)
       if (current) await closeWeek(current, db, now)
       const number = (current?.number ?? 0) + 1
       const id = await nextWeekId(start.profileId, number, db)
@@ -343,7 +361,7 @@ export async function setDeloadChoice(weekId: string, choice: DeloadChoice, db: 
 }
 
 /** Deletes a person's plans: those for a week that's over, or days that are no longer the same. */
-async function dropPlans(profileId: string, db: WigwamDb, { keepExtra = false } = {}): Promise<void> {
+export async function dropPlans(profileId: string, db: WigwamDb, { keepExtra = false } = {}): Promise<void> {
   await db.entries
     .where('profileId')
     .equals(profileId)
@@ -351,10 +369,10 @@ async function dropPlans(profileId: string, db: WigwamDb, { keepExtra = false } 
     .delete()
 }
 
-/** Whether this person is in the workout going on now. */
-async function inWorkout(profileId: string, db: WigwamDb): Promise<boolean> {
+/** A workout belongs to its week: moved on from halfway through, its + sets would never reach a TM. */
+async function guardMidWorkout(profileId: string, db: WigwamDb): Promise<void> {
   const session = await db.sessions.where('status').equals('active').first()
-  return session?.participants.includes(profileId) ?? false
+  if (session?.participants.includes(profileId)) throw new Error('Finish or cancel the workout first.')
 }
 
 /**
@@ -372,7 +390,7 @@ export async function restartWeek(
     const week = await db.weeks.get(weekId)
     if (!week || week.restartedAt !== undefined) throw new Error('That week has already been restarted.')
     if ((await currentWeek(week.profileId, db))?.id !== week.id) throw new Error('Only the current week can be restarted.')
-    if (await inWorkout(week.profileId, db)) throw new Error('Finish or cancel the workout first.')
+    await guardMidWorkout(week.profileId, db)
     await dropPlans(week.profileId, db)
     await db.weeks.update(week.id, { restartedAt: now, endedAt: week.endedAt ?? now })
     const previous = (await loadWeeks(week.profileId, db)).at(-1)
@@ -406,7 +424,7 @@ export async function setPlace(weekId: string, place: Place, db: WigwamDb = defa
   await db.transaction('rw', [db.weeks, db.programs, db.sessions], async () => {
     const week = await db.weeks.get(weekId)
     if (!week || week.restartedAt !== undefined || week.endedAt !== undefined) throw new Error('That week is over.')
-    if (await inWorkout(week.profileId, db)) throw new Error('Finish or cancel the workout first.')
+    await guardMidWorkout(week.profileId, db)
     const program = await loadProgram(week.profileId, db)
     if (!program) return
     if (place.wave !== undefined) {

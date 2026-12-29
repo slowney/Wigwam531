@@ -4,7 +4,7 @@ import { dayKey } from '../engine/calendar.ts'
 import { findDay } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
 import { ghostFor, race, type Race } from '../engine/ghost.ts'
-import { loadOf, type LoadOf } from '../engine/metrics.ts'
+import { loadOf, workoutStats, type WorkoutStats } from '../engine/metrics.ts'
 import { cycleWeeks } from '../engine/plan.ts'
 import { dayLabel, type Program } from '../engine/program.ts'
 import { cycleResults, type CycleState } from '../engine/progression.ts'
@@ -65,12 +65,12 @@ export interface PastPerson {
   history: SetRow[]
   deloads: ReadonlySet<string>
   ratings: Map<string, Rating>
-  /** The last earlier workout on the same day, by session id, for comparison. */
-  lastTime?: string
+  /** The workout in numbers, against the last one like it. */
+  stats: WorkoutStats
+  /** This was the workout that finished its week. */
+  finishedWeek: boolean
   /** How this week left each TM a 5/3/1 cycle runs. */
   cycles: Record<string, CycleState>
-  /** What a set of theirs counts as in weight moved. */
-  load: LoadOf
   /** This workout's main lifts against the same week of last cycle, or last time without one. */
   race?: Race & { cycle: boolean }
   /** Round numbers this workout reached. */
@@ -90,18 +90,22 @@ export async function loadPastWorkout(
     const entry = entries.find((e) => e.profileId === profileId)
     const profile = await db.profiles.get(profileId)
     if (!entry || !profile) continue
-    let lastTime: string | undefined
-    let lastAt = -Infinity
-    for (const other of await db.entries.where('profileId').equals(profileId).toArray()) {
-      // Each extra day has its own id; the same saved day is what makes two alike.
-      const alike = entry.extra?.savedId ? other.extra?.savedId === entry.extra.savedId : other.dayId === entry.dayId
-      if (!alike || other.status !== 'done' || other.sessionId === sessionId) continue
-      const at = (await db.sessions.get(other.sessionId))?.startedAt ?? -Infinity
-      if (at < session.startedAt && at > lastAt) [lastTime, lastAt] = [other.sessionId, at]
-    }
     const program = await loadProgram(profileId, db)
     const weeks = await db.weeks.where('profileId').equals(profileId).toArray()
     const week = weeks.find((w) => w.id === entry.weekId)
+    const deloads = deloadWeekIds(weeks)
+    const special = new Set(weeks.filter((w) => w.type !== 'normal').map((w) => w.id))
+    // Only days of normal weeks are held against each other: next to one, a
+    // deload reads as a crash, and the week after it as a miracle.
+    let lastTime: string | undefined
+    let lastAt = -Infinity
+    for (const other of special.has(entry.weekId) ? [] : await db.entries.where('profileId').equals(profileId).toArray()) {
+      // Each extra day has its own id; the same saved day is what makes two alike.
+      const alike = entry.extra?.savedId ? other.extra?.savedId === entry.extra.savedId : other.dayId === entry.dayId
+      if (!alike || other.status !== 'done' || other.sessionId === sessionId || special.has(other.weekId)) continue
+      const at = (await db.sessions.get(other.sessionId))?.startedAt ?? -Infinity
+      if (at < session.startedAt && at > lastAt) [lastTime, lastAt] = [other.sessionId, at]
+    }
     const history = await db.sets.where('profileId').equals(profileId).toArray()
     const written = program && programFor(program, week)
     const today = history.filter((s) => s.sessionId === sessionId && !s.warmup)
@@ -123,14 +127,22 @@ export async function loadPastWorkout(
       name: workoutName(entry, written, mainLiftsOf(history.filter((s) => s.sessionId === sessionId))),
       week,
       history,
-      deloads: deloadWeekIds(weeks),
+      deloads,
       ratings: await loadRatings(profileId, db),
-      lastTime,
+      stats: workoutStats({
+        today,
+        lastTime: lastTime ? history.filter((s) => s.sessionId === lastTime && !s.warmup) : undefined,
+        earlier: history.filter((s) => s.at < session.startedAt && s.sessionId !== sessionId && !deloads.has(s.weekId)),
+        // A deload's light sets say nothing about anyone's strength.
+        mainLifts: deloads.has(entry.weekId) ? [] : [...new Set(today.filter((s) => s.role === 'main').map((s) => s.exerciseId))],
+        load: loadOf(await db.bodyweights.where('profileId').equals(profileId).toArray(), findExercise),
+      }),
+      // Both are stamped in the same moment, and only for the last one.
+      finishedWeek: week?.completedAt !== undefined && week.completedAt === session.endedAt,
       cycles:
         program && week?.type === 'normal' && week.restartedAt === undefined
           ? cycleResults(program, findScheme, liveWeeks(weeks), week, history)
           : {},
-      load: loadOf(await db.bodyweights.where('profileId').equals(profileId).toArray(), findExercise),
       ...(raced ? { race: { ...raced, cycle: ghost.cycle } } : {}),
       milestones: (await loadMilestones(profileId, db, session.startedAt, history)).reached.filter((m) => m.sessionId === sessionId),
     })

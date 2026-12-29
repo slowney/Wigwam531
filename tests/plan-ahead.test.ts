@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addAccessory, rememberedPick, updateAccessory } from '../src/db/accessories.ts'
+import { loadWeekPage } from '../src/db/overview.ts'
 import { discardPlan, loadPlans, planDay } from '../src/db/plans.ts'
 import { discardSession, startSession } from '../src/db/sessions.ts'
 import { canChangeDeload, currentWeek, endWeek, restartWeek, setDeloadChoice, startWeeks } from '../src/db/weeks.ts'
@@ -7,6 +8,21 @@ import type { WigwamDb } from '../src/db/db.ts'
 import { addFollower, addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
 
 const DAY = 86_400_000
+
+describe('the week page', () => {
+  it('knows the day being trained, whichever of theirs it is', async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(200, 250, 120, 300))
+    const training = async () => (await loadWeekPage(lead, db))!.training
+    expect(await training()).toBeUndefined()
+    const session = await startSession([{ profileId: lead, dayId: 'd2' }], 'home', db, 10)
+    expect(await training()).toBe('d2')
+    await discardSession(session, db)
+    expect(await training()).toBeUndefined()
+    await startSession([{ profileId: lead, extra: {} }], 'home', db, 20)
+    expect(await training()).toMatch(/^extra:/)
+  })
+})
 
 describe('planning a day ahead', () => {
   it('keeps the picks, and the workout starts with them', async () => {

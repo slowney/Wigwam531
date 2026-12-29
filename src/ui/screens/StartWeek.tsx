@@ -10,7 +10,7 @@ import { defaultDeload, isFiveThreeOne, type DeloadChoice } from '../../engine/d
 import { cycleWeeks, type WeekType } from '../../engine/plan.ts'
 import { dayLabel } from '../../engine/program.ts'
 import type { TmProposal } from '../../engine/progression.ts'
-import type { WeekRecap } from '../../engine/metrics.ts'
+import { change, type WeekRecap } from '../../engine/metrics.ts'
 import { DeloadPicker } from '../components/DeloadPicker.tsx'
 import { BackLink, Segmented } from '../components/forms.tsx'
 import { signed } from '../format.ts'
@@ -19,9 +19,9 @@ import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
 
 /** The week that's ending, in a few lines: PRs, weight moved, muscles on target and e1RMs. */
-function Recap({ n, recap, conditioning }: { n: number; recap: WeekRecap; conditioning?: Conditioning }) {
+function Recap({ recap, conditioning }: { recap: WeekRecap; conditioning?: Conditioning }) {
   if (recap.tonnage === 0) return null
-  const vs = recap.lastWeek ? (recap.tonnage - recap.lastWeek) / recap.lastWeek : undefined
+  const vs = change(recap.tonnage, recap.against?.tonnage)
   const cardio = [...(conditioning?.slots.flatMap((s) => (s.done ? [s.done] : [])) ?? []), ...(conditioning?.extra ?? [])]
   return (
     <div className="recap">
@@ -30,7 +30,7 @@ function Recap({ n, recap, conditioning }: { n: number; recap: WeekRecap; condit
         <Tile
           value={Math.round(recap.tonnage).toLocaleString()}
           label="lb moved"
-          change={vs !== undefined ? { by: vs, since: `Week ${n - 1}` } : undefined}
+          change={vs !== undefined ? { by: vs, since: `Week ${recap.against!.week}` } : undefined}
         />
         {recap.musclesWithTarget > 0 && (
           <Tile value={`${recap.musclesOnTarget}/${recap.musclesWithTarget}`} label="muscles on target" />
@@ -140,6 +140,7 @@ const NEEDS_A_LOOK: ReadonlySet<TmProposal['reason']> = new Set(['stall', 'tmTes
 function Review({ profileId, item }: { profileId: string; item: WeekToStart }) {
   const navigate = useNavigate()
   const [choice, setChoice] = useState<Choice>(() => initialChoice(item))
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const { program, review } = item
   // Updater form, so quick taps on a stepper each count.
@@ -152,10 +153,12 @@ function Review({ profileId, item }: { profileId: string; item: WeekToStart }) {
 
   async function start() {
     const { type, deload, wave, tms } = choice
+    setSaving(true)
     try {
       await startWeeks([
         {
           profileId,
+          after: review.week.id,
           type,
           ...(type === 'deload' && deload ? { deload } : {}),
           ...(type === 'normal' && wave !== undefined ? { wave } : {}),
@@ -165,6 +168,7 @@ function Review({ profileId, item }: { profileId: string; item: WeekToStart }) {
       navigate('/', { replace: true })
     } catch (e) {
       setError((e as Error).message)
+      setSaving(false)
     }
   }
 
@@ -176,7 +180,7 @@ function Review({ profileId, item }: { profileId: string; item: WeekToStart }) {
       {review.recap.tonnage > 0 && (
         <section className="card">
           <h2>Week {n}</h2>
-          <Recap n={n} recap={review.recap} conditioning={item.conditioning} />
+          <Recap recap={review.recap} conditioning={item.conditioning} />
           {item.reviewReady && (
             <Link to="/review" className="btn btn-quiet btn-wide review-link">
               See how these weeks went
@@ -283,7 +287,7 @@ function Review({ profileId, item }: { profileId: string; item: WeekToStart }) {
       )}
 
       {error && <p className="error">{error}</p>}
-      <button type="button" className="btn btn-big" onClick={() => void start()}>
+      <button type="button" className="btn btn-big" disabled={saving} onClick={() => void start()}>
         Start Week {n + 1}
       </button>
     </>

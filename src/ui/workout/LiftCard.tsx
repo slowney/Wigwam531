@@ -5,7 +5,7 @@ import type { SetRow } from '../../db/db.ts'
 import { setLighter, setSlotWeight, skipSet, swapExercise } from '../../db/logging.ts'
 import { setCollapsed } from '../../db/screen.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
-import { dayProgress, lastNotes, lastSessionSets, offerLighter, prKind, type Lighter } from '../../engine/session.ts'
+import { dayProgress, lastNotes, lastSessionSets, offerLighter, prKind, setAt, type Lighter } from '../../engine/session.ts'
 import { restricts } from '../../engine/suggest.ts'
 import type { Exercise, Gym } from '../../engine/types.ts'
 import { nextLoad, previousLoad } from '../../engine/weights.ts'
@@ -15,7 +15,7 @@ import { Icon } from '../icons.tsx'
 import { NEXT_CARD_ID } from './keepInPlace.ts'
 import { SetLine } from './SetLine.tsx'
 import type { SheetState } from './sheets.tsx'
-import { exerciseOf, isBodyweight, plannedLineOf, platesText, sizeText, targetText, weightText } from './text.ts'
+import { exerciseOf, isBodyweight, plannedLineOf, plannedSummary, platesText, sizeText, targetText, weightText } from './text.ts'
 import { hintsFor, isFolded, lastLogged, programSlotOf, readyWeight, setsOf, type View } from './view.ts'
 
 interface LiftProps {
@@ -230,14 +230,15 @@ function SlotSets(
   const last = working.at(-1)
   const canUndo = last !== undefined && lastLogged(view)?.id === last.id
 
-  const line = (planned: PlannedSet, index: number) => {
+  const line = (asPlanned: PlannedSet, index: number) => {
     const weight = readyWeight(view, slot, index)
+    const logged = working.find((s) => s.index === index)
+    const planned = (!logged && setAt(slot, index, weight)) || asPlanned
     const load = exercise?.load
     const nudge =
       index === ready && (slot.kind === 'range' || planned.maxOut === 'attempt') && weight !== undefined && load
         ? { down: previousLoad(weight, load, gym), up: nextLoad(weight, load, gym) }
         : undefined
-    const logged = working.find((s) => s.index === index)
     const sheet = (kind: 'edit' | 'reps', short?: boolean) =>
       props.onSheet({ kind, profileId: profile.id, slotId: slot.slotId, index, ...(short ? { short } : {}) } as SheetState)
     return (
@@ -254,7 +255,7 @@ function SlotSets(
         exercise={exercise}
         pr={logged ? prKind(view.prs.get(logged.id)) : undefined}
         onQuick={(reps) =>
-          weight !== undefined && props.onLog(slot, index, planned, { weight, reps: reps ?? planned.repsMax ?? planned.reps })
+          weight !== undefined && props.onLog(slot, index, planned, { weight, reps: reps ?? planned.reps })
         }
         onReps={() => sheet('reps')}
         onMissed={() => sheet('reps', true)}
@@ -395,15 +396,6 @@ function MissingTm({ slot }: { slot: PlannedSlot }) {
       lift.
     </p>
   )
-}
-
-/** "150×5 · 170×3 · 190×1+", or "4 × 6–8" when the weight is picked at the workout. */
-function plannedSummary(slot: PlannedSlot, exercise?: Exercise): string {
-  const sets = slot.sets.filter((s) => !s.skipped)
-  const first = sets[0]
-  if (!first) return ''
-  if (sets.every((s) => s.weight === undefined)) return `${sets.length} × ${targetText(first, exercise)}, weight picked on the day`
-  return sets.map((s) => `${weightText(s.weight, exercise)}×${targetText(s, exercise)}`).join(' · ')
 }
 
 /** A planned day's sets, to look at: logging waits for the workout. */

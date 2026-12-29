@@ -10,16 +10,9 @@ import { BackupSection } from '../BackupSection.tsx'
 import { OthersSection } from '../OthersSection.tsx'
 import { RepeatsSection } from '../RepeatsSection.tsx'
 import { SpreadsheetSection } from '../SpreadsheetSection.tsx'
+import { InstallSteps, isStandalone } from '../components/InstallSteps.tsx'
 import { restText } from '../format.ts'
 import { useLive } from '../hooks.ts'
-
-function isStandalone(): boolean {
-  // navigator.standalone is the iOS-only flag; the media query covers the rest.
-  return (
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  )
-}
 
 function storageLabel(persisted: boolean | undefined | null): string {
   if (persisted === null) return 'Checking…'
@@ -122,11 +115,7 @@ export function Settings() {
       {!standalone && (
         <section className="card">
           <h2>Install on iPhone</h2>
-          <ol className="steps">
-            <li>Open this page in Safari.</li>
-            <li>Tap Share, then Add to Home Screen.</li>
-            <li>Open Wigwam531 from the home screen from now on.</li>
-          </ol>
+          <InstallSteps />
         </section>
       )}
     </>

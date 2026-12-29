@@ -1,30 +1,21 @@
 import { findExercise } from '../data/exercises.ts'
 import { findScheme } from '../data/schemes.ts'
+import { dayParts } from '../engine/deload.ts'
 import type { Program, ProgramOverrides } from '../engine/program.ts'
-import { requiredTms, resolveProgram } from '../engine/program.ts'
-import { cloneProgram, overridesFrom, pruneOverrides } from '../engine/programEdit.ts'
+import { exercisesIn, requiredTms, resolveProgram } from '../engine/program.ts'
+import { cloneProgram, overridesFrom, pruneOverrides, sameProgram } from '../engine/programEdit.ts'
 import { programChanges, type ProgramChange } from '../engine/programDiff.ts'
 import { same } from '../engine/same.ts'
-import { db as defaultDb, newId, ownFields, ownTable, type SharedProgramRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, items, newId, ownFields, ownTable, type SharedProgramRow, type WigwamDb } from './db.ts'
 import { loadProgram, loadTms } from './profiles.ts'
 import { dropLostPlans, guardNotTraining, programTables } from './programs.ts'
 import { activeSession } from './sessions.ts'
+import { currentWeek, dropPlans } from './weeks.ts'
 
 // Following a group's program from your own phone. The phone keeps its own copy
 // of it and trains from that. A new version is taken over between workouts, so
 // it can never change one that's under way, and someone who leaves, or whose
 // group ends, still has the program they were running.
-
-/** Every exercise a program names, whatever for. */
-function exercisesIn(program: Program): Set<string> {
-  const ids = new Set<string>()
-  for (const day of program.days) {
-    for (const slot of day.mains) for (const id of [slot.exerciseId, slot.tmExerciseId, ...(slot.alternates ?? [])]) if (id) ids.add(id)
-    for (const slot of day.accessories) if (slot.kind === 'pinned') ids.add(slot.exerciseId)
-    for (const group of day.groups ?? []) for (const item of group.items) ids.add(item.exerciseId)
-  }
-  return ids
-}
 
 const schemesIn = (program: Program) => new Set(program.days.flatMap((d) => d.mains.map((m) => m.schemeId)))
 
@@ -88,10 +79,24 @@ export async function loadFollowPreview(profileId: string, groupId: string, db: 
   const schemes = (id: string) => shared.schemes.find((s) => s.id === id) ?? findScheme(id)
   return {
     program: shared.program,
-    own: mine ? overridesFrom(shared.program, mine) : { slots: {} },
+    own: mine && sameProgram(shared.program, mine) ? overridesFrom(shared.program, mine) : { slots: {} },
     saves: mine !== undefined && !same(mine, shared.program),
     missing: requiredTms(shared.program, schemes).filter((id) => tms[id] === undefined),
     canRun: canRun(shared),
+  }
+}
+
+/**
+ * This week's days in a different program are all still to do, even ones that
+ * go by the same id as a day they've done.
+ */
+async function startOver(profileId: string, program: Program, db: WigwamDb): Promise<void> {
+  await dropPlans(profileId, db, { keepExtra: true })
+  const week = await currentWeek(profileId, db)
+  const ids = new Set(program.days.map((d) => d.id))
+  const taken = Object.keys(week?.days ?? {}).filter((id) => dayParts(id).some((part) => ids.has(part)))
+  if (week && taken.length) {
+    await db.weeks.update(week.id, { ...items('days', Object.fromEntries(taken.map((id) => [id, undefined]))), completedAt: week.endedAt })
   }
 }
 
@@ -113,6 +118,7 @@ export async function followGroup(
     if (!canRun(shared)) throw new Error("The group's program needs a newer version of the app. Close and reopen it to update.")
     await guardNotTraining([profileId], db)
     const mine = await loadProgram(profileId, db)
+    const copy = mine !== undefined && sameProgram(shared.program, mine)
     if (mine && !same(mine, shared.program)) {
       await ownTable(db, 'templates').add({ ...cloneProgram(mine, mine.name, newId), createdAt: now })
     }
@@ -121,11 +127,12 @@ export async function followGroup(
       profileId,
       followsGroup: groupId,
       program: shared.program,
-      overrides: keepOwn && mine ? overridesFrom(shared.program, mine) : { slots: {} },
+      overrides: keepOwn && copy ? overridesFrom(shared.program, mine) : { slots: {} },
       takenAt: shared.at,
       updatedAt: now,
     })
-    await dropLostPlans([profileId], db)
+    if (copy) await dropLostPlans([profileId], db)
+    else await startOver(profileId, shared.program, db)
   })
 }
 

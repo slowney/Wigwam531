@@ -122,7 +122,8 @@ function WeightsCard(props: { title: string; list: number[]; onChange: (list: nu
     <section className="card">
       <h2>{props.title}</h2>
       <div className="steppers">
-        <Stepper label="Lightest, lb" value={from} min={2.5} max={to} step={step} onChange={(n) => set({ from: n })} />
+        {/* Never less than a step, or 5, 10, 15 would turn into 2.5, 7.5, 12.5. */}
+        <Stepper label="Lightest, lb" value={from} min={Math.min(from, step)} max={to} step={step} onChange={(n) => set({ from: n })} />
         <Stepper label="Heaviest, lb" value={to} min={from} max={200} step={step} onChange={(n) => set({ to: n })} />
       </div>
       <span className="label">Steps between, lb</span>

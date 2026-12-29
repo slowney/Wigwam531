@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { stepsTo } from '../format.ts'
 import { ConfirmButton } from './forms.tsx'
 import { Sheet } from './Sheet.tsx'
 
@@ -53,7 +54,7 @@ export function SetEditor(props: {
       <div className="stepper">
         <span className="label">{props.bodyweight ? 'Added weight (lb)' : 'Weight (lb)'}</span>
         <div className="stepper-row">
-          <button type="button" className="btn btn-quiet step" onClick={() => bump(-props.weightStep)}>
+          <button type="button" className="btn btn-quiet step" aria-label="Lighter" onClick={() => bump(-props.weightStep)}>
             −
           </button>
           <input
@@ -64,7 +65,7 @@ export function SetEditor(props: {
             placeholder="lb"
             onChange={(e) => setWeightText(e.target.value.replace(/[^0-9.]/g, ''))}
           />
-          <button type="button" className="btn btn-quiet step" onClick={() => bump(props.weightStep)}>
+          <button type="button" className="btn btn-quiet step" aria-label="Heavier" onClick={() => bump(props.weightStep)}>
             +
           </button>
         </div>
@@ -73,11 +74,21 @@ export function SetEditor(props: {
       <div className="stepper">
         <span className="label">{props.seconds ? 'Seconds' : 'Reps'}</span>
         <div className="stepper-row">
-          <button type="button" className="btn btn-quiet step" onClick={() => setReps((r) => Math.max(0, r - repStep))}>
+          <button
+            type="button"
+            className="btn btn-quiet step"
+            aria-label={props.seconds ? 'Shorter' : 'Fewer reps'}
+            onClick={() => setReps((r) => Math.max(0, r - repStep))}
+          >
             −
           </button>
           <output className="stepper-value stepper-number">{reps}</output>
-          <button type="button" className="btn btn-quiet step" onClick={() => setReps((r) => r + repStep)}>
+          <button
+            type="button"
+            className="btn btn-quiet step"
+            aria-label={props.seconds ? 'Longer' : 'More reps'}
+            onClick={() => setReps((r) => r + repStep)}
+          >
             +
           </button>
         </div>
@@ -86,11 +97,17 @@ export function SetEditor(props: {
       <div className="field">
         <span className="label">RPE</span>
         <div className="chips">
-          <button type="button" className={rpe === undefined ? 'chip chip-on' : 'chip'} onClick={() => setRpe(undefined)}>
+          <button
+            type="button"
+            aria-label="No RPE"
+            aria-pressed={rpe === undefined}
+            className={rpe === undefined ? 'chip chip-on' : 'chip'}
+            onClick={() => setRpe(undefined)}
+          >
             –
           </button>
           {RPES.map((r) => (
-            <button key={r} type="button" className={rpe === r ? 'chip chip-on' : 'chip'} onClick={() => setRpe(r)}>
+            <button key={r} type="button" aria-pressed={rpe === r} className={rpe === r ? 'chip chip-on' : 'chip'} onClick={() => setRpe(r)}>
               {r}
             </button>
           ))}
@@ -146,20 +163,25 @@ export function RepPicker(props: {
   high?: number
   /** The most reps offered. A missed set only needs up to the target. */
   max?: number
+  /** Held for time: seconds, in fives. */
+  seconds?: boolean
   onPick: (reps: number) => void
   onClose: () => void
 }) {
-  const max = props.max ?? Math.max(20, (props.high ?? props.low) + 5)
+  const top = props.high ?? props.low
+  const max = props.max ?? Math.max(20, top + (props.seconds ? 30 : 5))
   return (
     <Sheet title={props.title} onClose={props.onClose}>
-      <p className="muted small no-margin">Target: {props.target}. Tap the reps you got.</p>
+      <p className="muted small no-margin">
+        Target: {props.target}. Tap {props.seconds ? 'the seconds you held it' : 'the reps you got'}.
+      </p>
       {props.hints?.map((hint) => (
         <p key={hint} className="small no-margin">
           {hint}
         </p>
       ))}
       <div className="rep-grid">
-        {Array.from({ length: max + 1 }, (_, reps) => {
+        {stepsTo(0, max, props.seconds === true).map((reps) => {
           const inTarget = reps >= props.low && reps <= (props.high ?? Infinity)
           return (
             <button

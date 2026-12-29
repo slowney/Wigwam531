@@ -23,6 +23,12 @@ export function setsLine(
   return sets.map((s) => `${weight(s.weight)}×${s.reps}${opts.seconds ? ' s' : ''}`).join(' · ')
 }
 
+/** Everything there is to tap from one number to another: reps one by one, seconds in fives. The last is always there. */
+export function stepsTo(from: number, to: number, seconds: boolean): number[] {
+  const step = seconds ? 5 : 1
+  return [...Array.from({ length: Math.ceil((to - from) / step) }, (_, i) => from + i * step), to]
+}
+
 export function formatDate(ms: number, now = Date.now()): string {
   const date = new Date(ms)
   const sameYear = date.getFullYear() === new Date(now).getFullYear()

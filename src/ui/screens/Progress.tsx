@@ -27,6 +27,7 @@ import { ChallengeLink } from '../ChallengeSection.tsx'
 import { formatDate, signed } from '../format.ts'
 import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
+import { weightText } from '../workout/text.ts'
 
 const RANGES: ReadonlyArray<{ value: Range; label: string }> = [
   { value: '3M', label: '3M' },
@@ -163,6 +164,13 @@ function ReviewLink({ profileId }: { profileId: string }) {
   )
 }
 
+/** "heaviest 225 × 3", or "best set BW × 12" for something never done with weight. */
+function bestSetText(set: { weight: number; reps: number }, exerciseId: string): string {
+  const exercise = findExercise(exerciseId)
+  const seconds = exercise?.unit === 'seconds' ? ' s' : ''
+  return `${set.weight > 0 ? 'heaviest' : 'best set'} ${weightText(set.weight, exercise)} × ${set.reps}${seconds}`
+}
+
 /** Best sets by lift. Each part is kept whole, so a line never breaks inside "245 × 1". */
 function PrBoard({ training }: { training: Training }) {
   const { sets } = training
@@ -197,7 +205,7 @@ function PrBoard({ training }: { training: Training }) {
                     )}
                     {best.heaviest && (
                       <span>
-                        heaviest {best.heaviest.weight} × {best.heaviest.reps}
+                        {bestSetText(best.heaviest, id)}
                       </span>
                     )}
                   </span>
@@ -221,7 +229,7 @@ function PrBoard({ training }: { training: Training }) {
                       <span>{exerciseName(id)}</span>
                       {best.heaviest && (
                         <span className="muted small">
-                          Heaviest {best.heaviest.weight} × {best.heaviest.reps}, {formatDate(best.heaviest.at)}
+                          {bestSetText(best.heaviest, id).replace(/^./, (c) => c.toUpperCase())}, {formatDate(best.heaviest.at)}
                         </span>
                       )}
                     </span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyTrim, deleteSets, logSet, setFromPlan, setLighter, skipSet, swapExercise, undoTrim } from '../src/db/logging.ts'
+import { applyTrim, deleteSets, leaveOut, logSet, setFromPlan, setLighter, skipSet, swapExercise, undoTrim } from '../src/db/logging.ts'
 import { addAccessory, addToSuperset } from '../src/db/accessories.ts'
 import { discardSession, finishSession, startSession } from '../src/db/sessions.ts'
 import { planDay } from '../src/db/plans.ts'
@@ -121,6 +121,21 @@ describe('short on time', () => {
     expect(back.skips).toEqual({ [pull!]: [2] })
     expect(back.supersets).toEqual([])
     expect(back.trim).toBeUndefined()
+  })
+
+  it('leaves a lift alone that was then left out by hand, all of it that was left', async () => {
+    const { db, entry, main, log } = await started()
+    const { id } = await entry()
+    const { slotId, sets } = await main()
+    await applyTrim(id, { skips: { [slotId]: [7, 8], other: [1] }, supersets: [] }, 40, db)
+    await log(0, 5)
+    await leaveOut(id, slotId, sets.map((_, i) => i), db)
+    const rest = sets.map((_, i) => i).slice(1)
+    expect((await entry()).skips).toEqual({ [slotId]: rest, other: [1] })
+    await undoTrim(id, db)
+    expect((await entry()).skips).toEqual({ [slotId]: rest })
+    await leaveOut(id, slotId, [], db)
+    expect((await entry()).skips).toEqual({})
   })
 
   it('works a new time out from the whole workout', async () => {

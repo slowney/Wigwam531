@@ -123,6 +123,17 @@ export function dayLabel(day: ProgramDay, lookup: ExerciseLookup): string {
   return names.length ? `${day.name}: ${names.join('/')}` : day.name
 }
 
+/** Every exercise a program names, whatever for: its lifts, their TMs, what they can swap to, and its accessories. */
+export function exercisesIn(program: Pick<Program, 'days'>): Set<string> {
+  const ids = new Set<string>()
+  for (const day of program.days) {
+    for (const slot of day.mains) for (const id of [slot.exerciseId, slot.tmExerciseId, ...(slot.alternates ?? [])]) if (id) ids.add(id)
+    for (const slot of day.accessories) if (slot.kind === 'pinned') ids.add(slot.exerciseId)
+    for (const group of day.groups ?? []) for (const item of group.items) ids.add(item.exerciseId)
+  }
+  return ids
+}
+
 /** The TMs of the percentage slots `keep` wants, in the order they first come up. */
 function tmsWhere(program: Program, schemes: SchemeLookup, keep: (scheme: PercentScheme) => boolean): string[] {
   const ids = new Set<string>()

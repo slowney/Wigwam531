@@ -3,7 +3,7 @@ import { findExercise } from '../src/data/exercises.ts'
 import { HOME_GYM } from '../src/data/gym.ts'
 import type { PlannedSet } from '../src/engine/plan.ts'
 import { scrollFor } from '../src/ui/workout/keepInPlace.ts'
-import { plannedLineOf, platesText } from '../src/ui/workout/text.ts'
+import { plannedLineOf, plannedSummary, platesText, quickAmounts, restLeft, shiftRest } from '../src/ui/workout/text.ts'
 
 describe('keeping the next set in place', () => {
   // What the screen would show after scrolling: where the set's top ends up.
@@ -66,5 +66,47 @@ describe('the sets still to come, in a line', () => {
 
   it('goes by reps alone when the weight is still to be picked', () => {
     expect(plannedLineOf([{ planned: set(8, { repsMax: 12 }) }, { planned: set(8, { repsMax: 12 }) }])).toBe('8–12 (×2)')
+  })
+
+  it('says so for a whole lift with no weight yet, no TM, or nothing left of it', () => {
+    const range = [set(6, { repsMax: 8 }), set(6, { repsMax: 8 })]
+    const text = (sets: PlannedSet[], missingTm = false) => plannedSummary({ sets, missingTm })
+    expect(text(range)).toBe('2 × 6–8, weight picked on the day')
+    expect(text(range.map((s) => ({ ...s, weight: 95 })))).toBe('95×6–8 (×2)')
+    expect(text([set(5)], true)).toBe('No TM entered yet')
+    expect(text(range.map((s) => ({ ...s, skipped: true })))).toBe('Left out today')
+  })
+})
+
+describe('what one tap can log', () => {
+  const quick = (id: string, reps: number, repsMax?: number) => quickAmounts({ reps, repsMax }, findExercise(id))
+
+  it('is every rep count of a range, up to ten of them', () => {
+    expect(quick('db-row', 8, 12)).toEqual([8, 9, 10, 11, 12])
+    expect(quick('db-row', 8, 17)).toHaveLength(10)
+    expect(quick('db-row', 8, 20)).toBeUndefined()
+    expect(quick('db-row', 5)).toBeUndefined()
+  })
+
+  it('is a hold in fives, not its longest time', () => {
+    expect(quick('plank', 30, 60)).toEqual([30, 35, 40, 45, 50, 55, 60])
+    expect(quick('plank', 20, 32)).toEqual([20, 25, 30, 32])
+    expect(quick('plank', 30, 120)).toBeUndefined()
+  })
+})
+
+describe('a rest made longer', () => {
+  const rest = { restEndsAt: 100_000, restSeconds: 90 }
+
+  it('keeps counting down from the new time', () => {
+    const longer = shiftRest(rest, 30, 10_000)
+    expect(longer).toEqual({ endsAt: 130_000, seconds: 120 })
+    const left = (now: number) => restLeft({ restEndsAt: longer.endsAt, restSeconds: longer.seconds }, now)
+    expect([10_000, 11_000, 40_000].map(left)).toEqual([120, 119, 90])
+  })
+
+  it('keeps its length when there was time to spare, or when it is made shorter', () => {
+    expect(shiftRest(rest, 30, 70_000)).toEqual({ endsAt: 130_000, seconds: 90 })
+    expect(shiftRest(rest, -30, 10_000)).toEqual({ endsAt: 70_000, seconds: 90 })
   })
 })

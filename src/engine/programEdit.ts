@@ -305,6 +305,18 @@ export function overrideDiff(leader: MainSlot, mine: SlotFields): Partial<SlotFi
 }
 
 /**
+ * Whether two programs are versions of the same one, rather than two whose
+ * days happen to share ids: every preset calls its days d1 to d4, and nSuns
+ * benches on the d1 where 5/3/1 has OHP. The lift each day starts with tells.
+ */
+export function sameProgram(a: Program, b: Program): boolean {
+  const lifts = new Map(b.days.map((d) => [d.id, d.mains[0]?.exerciseId]))
+  const shared = a.days.filter((d) => lifts.has(d.id))
+  const alike = shared.filter((d) => d.mains[0]?.exerciseId === lifts.get(d.id))
+  return shared.length > 0 && alike.length * 2 >= shared.length
+}
+
+/**
  * The changes that turn someone's group's program into the one they have, for
  * when they start following it. They often have a copy of it already, from
  * when one phone logged everyone, with a lift or two of their own.

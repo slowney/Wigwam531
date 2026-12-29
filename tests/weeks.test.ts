@@ -8,7 +8,10 @@ import {
   setDayStatus,
   startWeeks,
 } from '../src/db/weeks.ts'
-import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
+import { logSet, setFromPlan } from '../src/db/logging.ts'
+import { finishSession, startSession } from '../src/db/sessions.ts'
+import { currentWeek } from '../src/db/weeks.ts'
+import { addLeader, doWorkout, freshDb, lifts, planFor } from './helpers.ts'
 
 describe('weeks', () => {
   it("start a new profile's Week 1 once, on its own", async () => {
@@ -45,6 +48,37 @@ describe('weeks', () => {
       days: { d1: 'done', d2: 'skipped', d3: 'skipped', d4: 'skipped' },
     })
     expect((await loadWeekOverview(id, db)).complete).toBe(true)
+  })
+})
+
+describe('a week with a workout going', () => {
+  it("can't be ended or moved on from, so its 1+ set still reaches the TM", async () => {
+    const db = freshDb()
+    const id = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    const session = await startSession([{ profileId: id, dayId: 'd1' }], 'home', db, 1_000)
+    const week = (await currentWeek(id, db))!
+    await expect(endWeek(week.id, db)).rejects.toThrow('Finish or cancel the workout')
+    await expect(startWeeks([{ profileId: id, type: 'normal', tms: [] }], db)).rejects.toThrow('Finish or cancel the workout')
+
+    const entry = (await db.entries.where('sessionId').equals(session).first())!
+    const bench = (await planFor(db, id, entry.id)).slots[0]!
+    const star = bench.sets.findIndex((s) => s.progression)
+    await logSet(setFromPlan(entry, bench, star, bench.sets[star]!, { weight: 215, reps: 6 }), undefined, db, 1_001)
+    await finishSession(session, db, 2_000)
+    await endWeek(week.id, db, 3_000)
+    expect((await loadWeekReview(id, db))!.proposals.find((p) => p.exerciseId === 'bench-press')!.proposed).toBe(235)
+  })
+
+  it('starts the next one once, however often the button is tapped', async () => {
+    const db = freshDb()
+    const id = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    await doWorkout(db, [{ profileId: id, dayId: 'd1', star: 4, startWeight: 135 }], 1_000)
+    const after = (await currentWeek(id, db))!.id
+    const tap = () => startWeeks([{ profileId: id, after, type: 'normal', tms: [{ exerciseId: 'bench-press', lb: 230, reason: 'progression' }] }], db)
+    const taps = await Promise.allSettled([tap(), tap()])
+    expect(taps.map((t) => t.status)).toEqual(['fulfilled', 'rejected'])
+    expect((await currentWeek(id, db))!.number).toBe(2)
+    expect((await loadTms(id, db))['bench-press']).toBe(230)
   })
 })
 

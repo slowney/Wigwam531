@@ -33,6 +33,7 @@ export interface ConditioningEntry {
 /** Logs a session to this week, or saves changes to one already logged. */
 export async function saveConditioning(profileId: string, entry: ConditioningEntry, db: WigwamDb = defaultDb): Promise<void> {
   if (!(Number.isFinite(entry.minutes) && entry.minutes > 0)) throw new Error('How many minutes was it?')
+  await ensureFirstWeek(profileId, db, entry.at)
   await db.transaction('rw', [db.conditioning, db.weeks], async () => {
     const before = await db.conditioning.get(entry.id)
     const weekId = before?.weekId ?? (await ensureFirstWeek(profileId, db, entry.at)).id
@@ -46,9 +47,12 @@ export async function deleteConditioning(id: string, db: WigwamDb = defaultDb): 
 }
 
 export async function setConditioningPrefs(profileId: string, changes: Partial<ConditioningPrefs>, db: WigwamDb = defaultDb): Promise<void> {
-  await db.transaction('rw', db.profiles, async () => {
-    const profile = await db.profiles.get(profileId)
-    if (profile) await db.profiles.update(profileId, { conditioning: { ...DEFAULT_CONDITIONING, ...profile.conditioning, ...changes } })
+  const { kinds, easy, hard } = changes
+  // Only what changed: whatever's missing is the app's own (see `loadConditioning`).
+  await db.profiles.update(profileId, {
+    ...(kinds ? { 'conditioning.kinds': kinds } : {}),
+    ...(easy !== undefined ? { 'conditioning.easy': easy } : {}),
+    ...(hard !== undefined ? { 'conditioning.hard': hard } : {}),
   })
 }
 

@@ -14,10 +14,10 @@ import {
   updateCustomExercise,
   type NewExercise,
 } from '../src/db/library.ts'
-import { editProgram } from '../src/db/programs.ts'
+import { editProgram, saveAccessoryGroup } from '../src/db/programs.ts'
 import { addAccessory } from '../src/db/accessories.ts'
 import { startSession } from '../src/db/sessions.ts'
-import { addPinned, removeAccessorySlot } from '../src/engine/programEdit.ts'
+import { addPinned, removeAccessorySlot, updateMainSlot } from '../src/engine/programEdit.ts'
 import {
   addFocus,
   loadTargets,
@@ -202,5 +202,16 @@ describe('editing custom exercises', () => {
     const entry = (await db.entries.where('sessionId').equals(session).first())!
     await addAccessory(entry.id, logged.id, { forFollowers: false }, db)
     await expect(deleteCustomExercise(logged.id, db)).rejects.toThrow('history')
+
+    // Something a lift can swap to, or in a group, is part of the program too.
+    const spare = await addCustomExercise({ ...yRaise, name: 'Spare' }, db)
+    const before = (await db.programs.get(lead))!.program!
+    await editProgram(lead, (p) => updateMainSlot(p, 'd1-t2', { alternates: [spare.id] }), db)
+    await expect(deleteCustomExercise(spare.id, db)).rejects.toThrow("It's in Lead's program")
+    await editProgram(lead, () => before, db)
+    await saveAccessoryGroup(lead, 'd1', { name: 'Arms', items: [{ exerciseId: spare.id, sets: 3, reps: [10, 12] }] }, db)
+    await expect(deleteCustomExercise(spare.id, db)).rejects.toThrow("It's in Lead's program")
+    await editProgram(lead, () => before, db)
+    await deleteCustomExercise(spare.id, db)
   })
 })

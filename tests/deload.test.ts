@@ -5,7 +5,9 @@ import { HOME_GYM } from '../src/data/gym.ts'
 import { FIVE_THREE_ONE_BBB, NSUNS_4DAY } from '../src/data/presets.ts'
 import { findScheme } from '../src/data/schemes.ts'
 import { rememberedPick } from '../src/db/accessories.ts'
-import { startSession } from '../src/db/sessions.ts'
+import { planDay } from '../src/db/plans.ts'
+import { editProgram, saveAccessoryGroup } from '../src/db/programs.ts'
+import { discardSession, reopenSession, startSession } from '../src/db/sessions.ts'
 import {
   canChangeDeload,
   currentWeek,
@@ -26,6 +28,7 @@ import {
 } from '../src/engine/deload.ts'
 import { e1rmSeries, outsideWeeks, weeklyVolume } from '../src/engine/metrics.ts'
 import { planSlot, type PlanContext } from '../src/engine/plan.ts'
+import { addDay, moveDay, removeDay } from '../src/engine/programEdit.ts'
 import { planEntry, prChecks, type HistorySet } from '../src/engine/session.ts'
 import { lighterLoad } from '../src/engine/weights.ts'
 import type { WigwamDb } from '../src/db/db.ts'
@@ -249,6 +252,50 @@ describe('deload weeks in the log', () => {
     expect((await rememberedPick(lead, 'db-row', db))?.sets).toBe(3)
   })
 
+  it('keep the days that are done as they were when the program changes, and fold the rest again', async () => {
+    const db = freshDb()
+    const lead = await toDeload(db, { style: 'classic', days: 2 })
+    const days = async () => {
+      const { week, program, pending } = await loadWeekOverview(lead, db)
+      return { all: ids(program!), left: pending.map((d) => d.id), done: week!.days }
+    }
+    const session = await doWorkout(db, [{ profileId: lead, dayId: 'd3+d4' }], 4 * DAY)
+    await planDay(lead, 'd1+d2', db, 5 * DAY)
+    let n = 0
+    await editProgram(lead, (p) => addDay(p, () => `new${++n}`), db)
+    const added = (await db.programs.get(lead))!.program!.days.at(-1)!.id
+    expect(await days()).toEqual({ all: ['d3+d4', `d1+d2+${added}`], left: [`d1+d2+${added}`], done: { 'd3+d4': 'done' } })
+    // The plan was for a day that's gone.
+    expect((await db.entries.toArray()).filter((e) => e.status === 'planned')).toEqual([])
+    // Reopened, the days would be put together some other way, without this one.
+    await expect(reopenSession(session, db)).rejects.toThrow("isn't in Lead's program")
+    // Moved past each other, and with one of them gone, what was done stays done.
+    await editProgram(lead, (p) => moveDay(p, 'd4', -1), db)
+    expect(await days()).toMatchObject({ all: ['d3+d4', `d1+d2+${added}`], left: [`d1+d2+${added}`] })
+    await editProgram(lead, (p) => removeDay(p, 'd4'), db)
+    expect((await days()).left).toEqual([`d1+d2+${added}`])
+  })
+
+  it("won't let a program change pull a folded day out from under the workout", async () => {
+    const db = freshDb()
+    const lead = await toDeload(db, { style: 'classic', days: 2 })
+    const session = await startSession([{ profileId: lead, dayId: 'd1+d2' }], 'home', db, 4 * DAY)
+    let n = 0
+    const add = () => editProgram(lead, (p) => addDay(p, () => `new${++n}`), db)
+    await expect(add()).rejects.toThrow('partway through that day')
+    await discardSession(session, db)
+    await add()
+    expect((await loadWeekOverview(lead, db)).pending).toHaveLength(2)
+  })
+
+  it('save accessories from a folded day as a group on one of its days', async () => {
+    const db = freshDb()
+    const lead = await toDeload(db, { style: 'classic', days: 2 })
+    const group = { name: 'Easy arms', items: [{ exerciseId: 'db-curl', sets: 2, reps: [8, 12] as [number, number] }] }
+    const id = await saveAccessoryGroup(lead, 'd3+d4', group, db)
+    expect((await loadWeekOverview(lead, db)).program!.days[0]!.groups).toEqual([{ ...group, id }])
+  })
+
   it('can change style and days until the week is under way', async () => {
     const db = freshDb()
     const lead = await toDeload(db, { style: 'forever', days: 4 })
@@ -258,6 +305,11 @@ describe('deload weeks in the log', () => {
     expect((await currentWeek(lead, db))?.deload).toEqual({ style: 'classic', days: 2 })
     await setDeloadChoice(week.id, { style: 'classic', days: 9 }, db)
     expect((await currentWeek(lead, db))?.deload?.days).toBe(4) // not an option: the program's own
+    // Skipped, then not after all, is where it started.
+    await setDayStatus(week.id, 'd3', 'skipped', db)
+    expect(await canChangeDeload((await currentWeek(lead, db))!, db)).toBe(false)
+    await setDayStatus(week.id, 'd3', 'pending', db)
+    expect(await canChangeDeload((await currentWeek(lead, db))!, db)).toBe(true)
     await startSession([{ profileId: lead, dayId: 'd3' }], 'home', db, 4 * DAY)
     await expect(setDeloadChoice(week.id, { style: 'tens', days: 4 }, db)).rejects.toThrow('under way')
   })

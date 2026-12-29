@@ -1,9 +1,9 @@
 import { findExercise } from '../data/exercises.ts'
 import { findDay } from '../engine/deload.ts'
 import { isExtraDay } from '../engine/extra.ts'
-import { dayLabel } from '../engine/program.ts'
+import { dayLabel, type ProgramDay } from '../engine/program.ts'
 import type { Stars } from '../engine/types.ts'
-import { db as defaultDb, items, newId, type SessionRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, items, newId, type EntryRow, type SessionRow, type SetRow, type WigwamDb } from './db.ts'
 import { freshEntry, freshExtra, openDay, plannedEntry } from './plans.ts'
 import { changeDays, currentWeek, ensureFirstWeek, loadWeekProgram } from './weeks.ts'
 
@@ -33,6 +33,7 @@ export async function startSession(
   const first = participants[0]
   if (!first) throw new Error('Pick at least one person.')
   const sessionId = newId()
+  for (const p of participants) await ensureFirstWeek(p.profileId, db, now)
   await db.transaction('rw', [db.sessions, db.entries, db.weeks, db.programs, db.profiles, db.savedDays], async () => {
     if (await activeSession(db)) throw new Error('A workout is already going. Finish it first.')
     for (const p of participants) {
@@ -179,14 +180,24 @@ export async function deleteSession(sessionId: string, db: WigwamDb = defaultDb,
   })
 }
 
+/** Whether the lifts these sets were logged on are still in the day, with the same sets and reps. */
+function stillFits(day: ProgramDay, entry: EntryRow, sets: ReadonlyArray<SetRow>): boolean {
+  return sets.every((s) => {
+    if (s.warmup || s.role !== 'main') return true
+    const slot = day.mains.find((m) => m.id === s.slotId)
+    if (!slot || entry.swaps[s.slotId] !== undefined) return slot !== undefined
+    return slot.exerciseId === s.exerciseId && (s.schemeId === undefined || s.schemeId === slot.schemeId)
+  })
+}
+
 /**
  * Puts a finished workout back in progress with everything logged kept,
  * for one finished too early. Its days go back to to-do until it's
- * finished again. Not once anyone in it has moved on to a later week, and
- * not while another workout is going.
+ * finished again. Not once anyone in it has moved on to a later week, or
+ * changed a lift they did in it, and not while another workout is going.
  */
 export async function reopenSession(sessionId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<void> {
-  await db.transaction('rw', [db.sessions, db.entries, db.weeks, db.programs, db.profiles], async () => {
+  await db.transaction('rw', [db.sessions, db.entries, db.sets, db.weeks, db.programs, db.profiles], async () => {
     const session = await db.sessions.get(sessionId)
     if (!session || session.status === 'active') return
     if (await activeSession(db)) throw new Error('A workout is already going. Finish it first.')
@@ -200,8 +211,12 @@ export async function reopenSession(sessionId: string, db: WigwamDb = defaultDb,
         throw new Error(`${name}'s week has ended since, so this workout can't be reopened.`)
       }
       if (extra) continue
-      if (!(await loadWeekProgram(entry.profileId, week, db))?.days.some((d) => d.id === entry.dayId)) {
-        throw new Error(`That day isn't in ${name}'s program any more.`)
+      // As it'll be once the day is open again.
+      const program = await loadWeekProgram(entry.profileId, { ...week, days: { ...week.days, [entry.dayId]: 'pending' } }, db)
+      const day = program?.days.find((d) => d.id === entry.dayId)
+      if (!day) throw new Error(`That day isn't in ${name}'s program any more.`)
+      if (!stillFits(day, entry, await db.sets.where('entryId').equals(entry.id).toArray())) {
+        throw new Error(`A lift from this workout has changed in ${name}'s program since, so it can't be reopened. Its sets can still be corrected.`)
       }
       // Logged nothing here, then did the day in another workout since.
       if (entry.status === 'empty' && week.days[entry.dayId] === 'done') {

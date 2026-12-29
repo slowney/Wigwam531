@@ -1,6 +1,6 @@
 import { HOME_GYM } from '../data/gym.ts'
 import { restTimes, warmupPlan, type RestTimes, type WarmupPlan } from '../engine/defaults.ts'
-import { db as defaultDb, getSetting, ownTable, type GymRow, type WigwamDb } from './db.ts'
+import { db as defaultDb, getSetting, items, ownTable, type GymRow, type WigwamDb } from './db.ts'
 
 /** Where each was kept before the garage's row had them: where a phone or a backup from then still does. */
 export const OLD_SETTING = { rest: 'restTimes', warmups: 'warmups' } as const
@@ -31,7 +31,14 @@ async function keep(which: keyof typeof OLD_SETTING, change: (now: Defaults) => 
 }
 
 export async function saveRestTimes(changes: Partial<RestTimes>, db: WigwamDb = defaultDb): Promise<void> {
-  await keep('rest', (now) => restTimes({ ...now.rest, ...changes }), db)
+  await db.transaction('rw', [db.gyms, db.settings], async () => {
+    const gyms = ownTable(db, 'gyms')
+    const next = restTimes({ ...(await loadDefaults(db)).rest, ...changes })
+    // One at a time once there's a set of them, so two phones can each change one.
+    if ((await gyms.get(HOME_GYM.id))?.rest) {
+      await gyms.update(HOME_GYM.id, items('rest', Object.fromEntries(Object.entries(next).filter(([kind]) => kind in changes))))
+    } else await keep('rest', () => next, db)
+  })
 }
 
 /** Changes the warm-ups as stored, not as last shown, so quick taps each count. */

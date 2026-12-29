@@ -5,10 +5,7 @@ import type { PrKind } from '../../engine/session.ts'
 import type { Exercise } from '../../engine/types.ts'
 import { Icon } from '../icons.tsx'
 import { NEXT_SET_ID } from './keepInPlace.ts'
-import { PR_LABEL, targetText, weightText } from './text.ts'
-
-// Past this, a row of rep buttons stops being quicker than the rep picker.
-const MAX_QUICK_REPS = 10
+import { PR_LABEL, quickAmounts, targetText, weightText } from './text.ts'
 
 export function SetLine(props: {
   number: number
@@ -115,11 +112,7 @@ export function SetLine(props: {
     )
   }
 
-  // Rep ranges get a button per rep count, one tap to log; timed holds don't.
-  const quick =
-    planned.repsMax !== undefined && exercise?.unit !== 'seconds'
-      ? Array.from({ length: planned.repsMax - planned.reps + 1 }, (_, i) => planned.reps + i)
-      : undefined
+  const quick = quickAmounts(planned, exercise)
   const nudge = props.nudge && (
     <span className="nudge">
       <NudgeButton sign="−" name="Lighter" to={props.nudge.down} set={props.nudge.set} />
@@ -135,17 +128,29 @@ export function SetLine(props: {
         Pick weight
       </button>
     )
-  } else if (planned.amrap || (quick && quick.length > MAX_QUICK_REPS)) {
+  } else if (planned.amrap || (planned.repsMax !== undefined && !quick)) {
     controls = (
-      <button type="button" className="btn log-btn" onClick={props.onReps}>
-        Reps
-      </button>
+      <>
+        {nudge}
+        <button type="button" className="btn log-btn" onClick={props.onReps}>
+          {exercise?.unit === 'seconds' ? 'Time' : 'Reps'}
+        </button>
+      </>
     )
   } else if (quick) {
     // One row of them, or two even ones for a long range.
-    const columns = quick.length > 5 ? Math.ceil(quick.length / 2) : quick.length
+    const count = quick.length + 1
+    const columns = count > 6 ? Math.ceil(count / 2) : count
     const buttons = (
       <span className="quick-reps" style={{ '--columns': columns } as CSSProperties}>
+        <button
+          type="button"
+          className="btn btn-quiet quick-rep quick-fewer"
+          aria-label={`Fewer than ${planned.reps}`}
+          onClick={props.onMissed}
+        >
+          &lt;{planned.reps}
+        </button>
         {quick.map((reps) => (
           <button key={reps} type="button" className="btn quick-rep" onClick={() => props.onQuick(reps)}>
             {reps}
@@ -163,15 +168,13 @@ export function SetLine(props: {
       <>
         {/* − / + and Missed / ✓ share the line under the weight, each its own share of it. */}
         {nudge}
-        {exercise?.unit !== 'seconds' && (
-          <button
-            type="button"
-            className="btn btn-quiet miss-btn"
-            onClick={attempt ? () => props.onQuick(0) : props.onMissed}
-          >
-            Missed
-          </button>
-        )}
+        <button
+          type="button"
+          className="btn btn-quiet miss-btn"
+          onClick={attempt ? () => props.onQuick(0) : props.onMissed}
+        >
+          Missed
+        </button>
         <button type="button" className="btn log-btn" aria-label="Log set as planned" onClick={() => props.onQuick()}>
           ✓
         </button>

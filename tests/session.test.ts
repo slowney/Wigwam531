@@ -17,6 +17,7 @@ import {
   prChecks,
   prKind,
   restSeconds,
+  setAt,
   slotCollapsed,
   workingWeight,
 } from '../src/engine/session.ts'
@@ -264,7 +265,10 @@ describe('carrying working weights over', () => {
         schemes: findScheme,
       })!.slots.at(-1)!
     expect(plan('normal').carried).toEqual({ weight: 10, reason: 'hold', last: 10, reach: { reps: 20, weight: 15 } })
-    expect(plan('normal').sets.map((s) => [s.weight, s.reps, s.repsMax])).toEqual(Array(3).fill([10, 12, 20]))
+    // The extra reps are only for the 10s: once at 15, it's back to the range.
+    const slot = plan('normal')
+    expect(slot.sets.map((s) => [s.weight, s.reps, s.repsMax])).toEqual(Array(3).fill([10, 12, 15]))
+    expect([10, 15, 5, undefined].map((weight) => setAt(slot, 0, weight)!.repsMax)).toEqual([20, 15, 15, 15])
     expect(plan('deload').sets.map((s) => [s.weight, s.reps, s.repsMax])).toEqual(Array(2).fill([10, 12, undefined]))
   })
 })

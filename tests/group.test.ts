@@ -24,7 +24,9 @@ import { exportPerson } from '../src/db/owner.ts'
 import { addBodyweight, detachFollower, loadProgram, loadTms, setTm, updateProfile } from '../src/db/profiles.ts'
 import { applyProgram, dropOwnGroup, editProgram, loadTemplates, makeSwapPermanent, overrideSlot, saveAccessoryGroup } from '../src/db/programs.ts'
 import { saveScheme } from '../src/db/schemes.ts'
+import { planDay } from '../src/db/plans.ts'
 import { finishSession, startSession } from '../src/db/sessions.ts'
+import { loadWeekOverview } from '../src/db/weeks.ts'
 import { PRESETS } from '../src/data/presets.ts'
 import { addPinned, renameDay, updateMainSlot } from '../src/engine/programEdit.ts'
 import { Garage, type GaragePhone } from './garage.ts'
@@ -393,6 +395,32 @@ describe("following the group's program", () => {
     expect((await loadFollowPreview(bo.me, id, bo.db))!.saves).toBe(false)
     await follow(false)
     expect(await loadTemplates(bo.db)).toHaveLength(saved)
+  })
+
+  it("takes the whole program when theirs is another one, even where the days go by the same ids", async () => {
+    // Both straight from a preset: nSuns benches on d1, where 5/3/1 has OHP.
+    const dee = await garage.person('Dee', lifts(200, 250, 120, 300), '531-bbb-4day')
+    await invite(id, { name: 'Dee', email: 'dee@example.com' }, ann.db)
+    await garage.meet(3, ann, dee)
+    await acceptInvitation(id, dee.db)
+    await garage.meet(4, ann, dee)
+    await doWorkout(dee.db, [{ profileId: dee.me, dayId: 'd3', top: 6 }], DAY)
+    await planDay(dee.me, 'd4', dee.db, 2 * DAY)
+
+    expect((await loadFollowPreview(dee.me, id, dee.db))!.own).toEqual({ slots: {} })
+    await followGroup(dee.me, id, true, dee.db, 3 * DAY)
+    expect(await programOf(dee)).toEqual(await programOf(ann))
+    const { week, pending } = await loadWeekOverview(dee.me, dee.db)
+    expect(pending.map((d) => d.id)).toEqual(['d1', 'd2', 'd3', 'd4'])
+    expect(week!.days).toEqual({})
+    // The plan's gone, and the bench day they did is still in their history.
+    expect((await dee.db.entries.toArray()).map((e) => [e.status, e.label])).toEqual([['done', 'Day 1: Bench']])
+  })
+
+  it('keeps the days they have done when theirs is a copy of it', async () => {
+    await doWorkout(bo.db, [{ profileId: bo.me, dayId: 'd1', star: 3, startWeight: 95 }], DAY)
+    await follow(true)
+    expect((await loadWeekOverview(bo.me, bo.db)).pending.map((d) => d.id)).toEqual(['d2', 'd3', 'd4'])
   })
 
   it('brings the exercises and schemes the program needs', async () => {

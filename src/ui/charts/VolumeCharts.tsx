@@ -13,12 +13,11 @@ export function TargetBars(props: {
 }) {
   const max = Math.max(1, ...props.rows.flatMap((r) => [r.value, r.target]))
   return (
-    <div className="target-bars" role="list">
+    <div className="target-bars">
       {props.rows.map((r) => (
         <button
           key={r.key}
           type="button"
-          role="listitem"
           aria-pressed={props.selected === r.key}
           className={props.selected === r.key ? 'target-bar target-bar-on' : 'target-bar'}
           onClick={() => props.onSelect(r.key)}

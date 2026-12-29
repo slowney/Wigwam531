@@ -108,6 +108,23 @@ export async function skipSet(
   })
 }
 
+/**
+ * Leaves out whatever's left of a lift today, or puts it back (with no sets
+ * given). By hand, so putting the time cuts back leaves it alone.
+ */
+export async function leaveOut(entryId: string, slotId: string, sets: readonly number[], db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', [db.entries, db.sets], async () => {
+    const entry = await db.entries.get(entryId)
+    if (!entry) return
+    const done = await savedKeys(entryId, db)
+    const left = sets.filter((index) => !done.has(setKey({ slotId, index, warmup: false })))
+    await db.entries.update(entryId, {
+      ...items('skips', { [slotId]: left.length ? left : undefined }),
+      ...(entry.trim?.skips[slotId] ? items('trim.skips', { [slotId]: undefined }) : {}),
+    })
+  })
+}
+
 /** Today's weight for a rep-range exercise, nudged before the next set. Undefined goes back to the plan's. */
 export async function setSlotWeight(
   entryId: string,
@@ -209,11 +226,17 @@ export async function deleteSets(ids: string[], db: WigwamDb = defaultDb): Promi
   await db.sets.bulkDelete(ids)
 }
 
-/** Takes back a set that was just logged, and the rest it started. */
+/**
+ * Takes back a set that was just logged, and the rest it started. A weight
+ * they'd picked for it stays picked, since logging it used the nudge up.
+ */
 export async function undoSet(set: Pick<SetRow, 'id' | 'entryId'>, db: WigwamDb = defaultDb): Promise<void> {
   await db.transaction('rw', [db.sets, db.entries], async () => {
+    const row = await db.sets.get(set.id)
     await db.sets.delete(set.id)
-    await db.entries.update(set.entryId, NO_REST)
+    // Sets at a percentage only ever have the plan's weight, 1RM attempts aside.
+    const picked = row && !row.warmup && (row.pct === undefined || row.maxOut === 'attempt')
+    await db.entries.update(set.entryId, { ...NO_REST, ...(picked ? items('weights', { [row.slotId]: row.weight }) : {}) })
   })
 }
 
@@ -307,9 +330,14 @@ export async function swapExercise(
   await db.transaction('rw', [db.entries, db.sets], async () => {
     // Half a slot logged as one lift and half as another would be nonsense.
     if (await workingSetsLogged(entryId, slotId, db)) throw new Error('Sets are already logged for that lift.')
+    const goal = (await db.entries.get(entryId))?.maxOut?.[slotId]?.goal
+    const gone = { [slotId]: undefined }
     await db.entries.update(entryId, {
       ...items('swaps', { [slotId]: exerciseId || undefined }),
-      ...items('lighter', { [slotId]: undefined }),
+      // A weight nudged, a cut or a goal was for the other lift.
+      ...items('weights', gone),
+      ...items('lighter', gone),
+      ...(goal !== undefined ? items('maxOut', { [slotId]: {} }) : {}),
     })
   })
 }

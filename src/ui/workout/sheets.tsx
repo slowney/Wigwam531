@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { exerciseName } from '../../data/exercises.ts'
 import { addAccessory, addToSuperset, leaveSuperset, removeAccessory, swapAccessory, updateAccessory } from '../../db/accessories.ts'
 import type { SetRow } from '../../db/db.ts'
-import { setMaxOut, skipSet, swapExercise, updateSet } from '../../db/logging.ts'
+import { leaveOut, setMaxOut, skipSet, swapExercise, updateSet } from '../../db/logging.ts'
 import { makeSwapPermanent, saveAccessoryGroup } from '../../db/programs.ts'
 import { saveDay } from '../../db/savedDays.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
 import type { AccessoryGroup } from '../../engine/program.ts'
-import { supersetOf } from '../../engine/session.ts'
+import { setAt, supersetOf } from '../../engine/session.ts'
 import { restricts } from '../../engine/suggest.ts'
 import { primaryMuscle, type Exercise, type Gym } from '../../engine/types.ts'
 import { AccessoryPicker } from '../components/AccessoryPicker.tsx'
@@ -216,16 +216,18 @@ export function WorkoutSheet(props: {
   const title = `${exercise?.name ?? ''} · set ${sheet.index + 1}`
 
   if (sheet.kind === 'reps' && prefill !== undefined) {
+    const now = setAt(slot, sheet.index, prefill) ?? planned
     return (
       <RepPicker
         title={title}
-        target={`${weightText(prefill, exercise)} × ${targetText(planned, exercise)}`}
+        target={`${weightText(prefill, exercise)} × ${targetText(now, exercise)}`}
         hints={sheet.short ? undefined : hintsFor(view, slot, sheet.index, prefill)}
-        low={planned.reps}
-        high={planned.repsMax}
-        max={sheet.short ? planned.reps : undefined}
+        low={now.reps}
+        high={now.repsMax}
+        max={sheet.short ? now.reps : undefined}
+        seconds={exercise?.unit === 'seconds'}
         onClose={props.onClose}
-        onPick={(reps) => props.onLog(slot, sheet.index, planned, { weight: prefill, reps })}
+        onPick={(reps) => props.onLog(slot, sheet.index, now, { weight: prefill, reps })}
       />
     )
   }
@@ -244,7 +246,7 @@ export function WorkoutSheet(props: {
       saveLabel={logged ? 'Save' : 'Log set'}
       onClose={props.onClose}
       onSave={(values) => {
-        if (!logged) return props.onLog(slot, sheet.index, planned, values)
+        if (!logged) return props.onLog(slot, sheet.index, setAt(slot, sheet.index, values.weight) ?? planned, values)
         attempt(updateSet(logged.id, values))
       }}
       onDelete={logged ? () => props.onDelete(logged) : undefined}
@@ -275,6 +277,9 @@ function LiftMenu(props: {
   const swapped = slot.role === 'main' && programmed !== undefined && programmed !== slot.exerciseId
   const pick = entry.accessories.find((a) => a.id === slotId)
   const { maxOut } = slot
+  const done = new Set(setsOf(view, slotId).map((s) => s.index))
+  const left = slot.sets.flatMap((s, index) => (done.has(index) ? [] : [{ ...s, index }]))
+  const leftOut = left.length > 0 && left.every((s) => s.skipped)
   return (
     <Sheet title={exerciseName(slot.exerciseId)} onClose={props.onClose}>
       <div className="menu">
@@ -341,6 +346,18 @@ function LiftMenu(props: {
           <MenuItem label="Take out of the superset" onClick={() => attempt(leaveSuperset(entry.id, slotId))} />
         )}
         {pick && !started && <MenuItem label="Remove from today" onClick={() => attempt(removeAccessory(entry.id, slotId))} />}
+        {leftOut ? (
+          <MenuItem label={started ? 'Put the rest back' : 'Put it back'} onClick={() => attempt(leaveOut(entry.id, slotId, []))} />
+        ) : (
+          (started || !pick) &&
+          left.length > 0 && (
+            <MenuItem
+              label={started ? 'Leave out the rest' : 'Leave it out today'}
+              hint={`Skips ${left.length === 1 ? 'its last set' : `the ${left.length} sets left`}.${left.some((s) => s.progression || s.tmTest) ? ' Its TM holds.' : ''}`}
+              onClick={() => attempt(leaveOut(entry.id, slotId, left.map((s) => s.index)))}
+            />
+          )
+        )}
         {slot.role === 'main' && started && !swapped && !maxOut && (
           <p className="muted small">Sets are logged for this lift, so it can't be swapped now. To change or skip a set, tap the line of sets.</p>
         )}

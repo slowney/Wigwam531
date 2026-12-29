@@ -196,6 +196,18 @@ export function nextInSlot(slot: PlannedSlot, logged: ReadonlyArray<SetRef>): Pl
   return next && slot.sets[next.index]
 }
 
+/**
+ * A set at the weight about to be lifted. An accessory waiting for a big step
+ * (see `reach`) goes past the top of its range, but only at the weight it's
+ * waiting at: at any other, the range is the one it was given.
+ */
+export function setAt(slot: PlannedSlot, index: number, weight: number | undefined): PlannedSet | undefined {
+  const planned = slot.sets[index]
+  const { carried } = slot
+  if (!planned || !carried?.reach || weight !== carried.weight) return planned
+  return { ...planned, repsMax: carried.reach.reps }
+}
+
 /** Who's up next on a shared bar: the next person in tab order with sets left. */
 export function nextLifter(
   order: ReadonlyArray<string>,
@@ -475,13 +487,7 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
   const withCarried = (slot: PlannedSlot): PlannedSlot => {
     const carried = progressions.get(slot.slotId)
     const skips = input.skips?.[slot.slotId]
-    // The next weight can take more reps than the range asks for. Not on a deload, which stops at the bottom of it.
-    const top = input.weekType === 'deload' ? undefined : carried?.reach?.reps
-    const sets = slot.sets.map((s, i) => ({
-      ...s,
-      ...(top !== undefined ? { repsMax: top } : {}),
-      ...(skips?.includes(i) ? { skipped: true } : {}),
-    }))
+    const sets = skips?.length ? slot.sets.map((s, i) => (skips.includes(i) ? { ...s, skipped: true } : s)) : slot.sets
     return { ...slot, sets, ...(carried ? { carried } : {}) }
   }
   const planned = planDay(day, ctx)

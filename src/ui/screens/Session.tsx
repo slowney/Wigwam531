@@ -11,7 +11,7 @@ import { tellBests } from '../../db/notices.ts'
 import { discardSession, finishSession, skipEntry, startSession } from '../../db/sessions.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
 import { DAY_FOCUS_LABELS } from '../../engine/program.ts'
-import { backToBack, nextInSlot, nextLifter, restSeconds } from '../../engine/session.ts'
+import { backToBack, nextInSlot, nextLifter, restSeconds, setAt } from '../../engine/session.ts'
 import { progressOf, type NowTraining } from '../../engine/together.ts'
 import { fillSlots } from '../../engine/suggest.ts'
 import type { Gym, Muscle } from '../../engine/types.ts'
@@ -587,7 +587,13 @@ export function Session({ planId }: { planId?: string } = {}) {
             {canCancel && (
               <MenuItem
                 label="Cancel the workout"
-                hint="Nothing's logged, so the day stays to do"
+                hint={
+                  entry.plannedAt !== undefined
+                    ? "Nothing's logged, so it goes back to being a plan"
+                    : active.extra
+                      ? "Nothing's logged, so this extra day goes, exercises and all"
+                      : "Nothing's logged, so the day stays to do"
+                }
                 confirm="Tap again to cancel it"
                 onClick={() => {
                   setSheet(undefined)
@@ -658,10 +664,11 @@ export function Session({ planId }: { planId?: string } = {}) {
 function UpNext({ view, gym, besides }: { view: View; gym: Gym; besides?: string }) {
   const { next } = view
   const slot = view.slots.find((s) => s.slotId === next?.slotId)
-  const planned = next && slot?.sets[next.index]
-  if (!next || !slot || !planned) return null
+  if (!next || !slot) return null
   const exercise = exerciseOf(slot.exerciseId)
   const weight = readyWeight(view, slot, next.index)
+  const planned = setAt(slot, next.index, weight)
+  if (!planned) return null
   const plates = platesText(weight, exercise, gym)
   return (
     <div className="card up-next">

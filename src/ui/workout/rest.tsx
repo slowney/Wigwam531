@@ -3,7 +3,7 @@ import { useNow } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import type { EntryRow } from '../../db/db.ts'
 import { mmss } from '../format.ts'
-import { clock, restLeft } from './text.ts'
+import { clock, restLeft, shiftRest } from './text.ts'
 import type { View } from './view.ts'
 
 // The parts that count down. They keep their own clock, so a second passing
@@ -118,16 +118,20 @@ export function RestBar(props: { entry: EntryRow; onChange: (endsAt: number | un
     )
   }
   const pct = total ? Math.min(100, (left / total) * 100) : 0
+  const shift = (by: number) => {
+    const { endsAt, seconds } = shiftRest(props.entry, by, Date.now())
+    props.onChange(endsAt, seconds)
+  }
   return (
     <div className="restbar" style={{ '--rest-left': `${pct}%` } as CSSProperties}>
       <span className="grow stack">
         <strong className="rest-time num">{mmss(left)}</strong>
         <span className="muted small">Rest, until {clock(restEndsAt)}</span>
       </span>
-      <button type="button" className="btn btn-quiet btn-small" onClick={() => props.onChange(restEndsAt - 30_000, total)}>
+      <button type="button" className="btn btn-quiet btn-small" onClick={() => shift(-30)}>
         −30
       </button>
-      <button type="button" className="btn btn-quiet btn-small" onClick={() => props.onChange(restEndsAt + 30_000, total)}>
+      <button type="button" className="btn btn-quiet btn-small" onClick={() => shift(30)}>
         +30
       </button>
       <button type="button" className="btn btn-quiet btn-small" onClick={() => props.onChange(undefined, undefined)}>

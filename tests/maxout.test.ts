@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findScheme } from '../src/data/schemes.ts'
-import { logSet, setFromPlan, setMaxOut } from '../src/db/logging.ts'
-import { startSession } from '../src/db/sessions.ts'
+import { logSet, setFromPlan, setMaxOut, swapExercise } from '../src/db/logging.ts'
+import { finishSession, startSession } from '../src/db/sessions.ts'
 import { currentWeek, endWeek, loadWeekReview, startWeeks } from '../src/db/weeks.ts'
 import { bestRecentE1rm, drivesTm, maxOutSets, maxResults, maxTarget } from '../src/engine/maxout.ts'
 import { beatPrescription } from '../src/engine/session.ts'
@@ -107,6 +107,18 @@ describe('making a day a 1RM day', () => {
     await expect(setMaxOut(entry.id, 'd1-t1', {}, db)).rejects.toThrow('normal week')
   })
 
+  it('stays one when the lift is swapped, but the goal was for the other lift', async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(200, 250, 120, 300))
+    const sessionId = await startSession([{ profileId: lead, dayId: 'd1' }], 'home', db, DAY)
+    const entry = (await db.entries.where('sessionId').equals(sessionId).first())!
+    await setMaxOut(entry.id, 'd1-t1', { goal: 245 }, db)
+    await swapExercise(entry.id, 'd1-t1', 'overhead-press', db)
+    expect((await db.entries.get(entry.id))!.maxOut).toEqual({ 'd1-t1': {} })
+    const press = (await planFor(db, lead, entry.id)).slots[0]!
+    expect([press.exerciseId, press.sets.at(-1)!.weight]).toEqual(['overhead-press', 135]) // 120 is 90% of it
+  })
+
   it('only brings the TM down at Start Week', async () => {
     const db = freshDb()
     const lead = await addLeader(db, 'Lead', lifts(200, 250, 120, 300))
@@ -120,6 +132,7 @@ describe('making a day a 1RM day', () => {
       const reps = set.weight! <= 200 ? set.reps : 0
       await logSet(setFromPlan(entry, bench, index, set, { weight: set.weight!, reps }), undefined, db, ++at)
     }
+    await finishSession(sessionId, db, ++at)
     await endWeek((await currentWeek(lead, db))!.id, db, 3 * DAY)
     const review = (await loadWeekReview(lead, db))!
     // 90% of 200.

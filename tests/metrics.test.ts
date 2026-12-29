@@ -123,6 +123,9 @@ describe('rep maxes and bests', () => {
     const best = bests(sets, 'bench-press')
     expect(best.heaviest).toEqual({ weight: 235, reps: 1, at: 4 })
     expect(best.e1rm).toMatchObject({ weight: 205, reps: 8 })
+    // The same weight for more reps is the better set: all that counts when there's no weight at all.
+    const pullUps = [8, 11, 10].map((reps, i) => set('p', i, 0, reps, { exerciseId: 'pull-up' }))
+    expect(bests(pullUps, 'pull-up').heaviest).toEqual({ weight: 0, reps: 11, at: 1 })
   })
 })
 
@@ -214,16 +217,28 @@ describe('workout and week numbers', () => {
     expect(swapped!.before).toBeCloseTo(170 * (1 + 3 / 30))
   })
 
-  it('sum up a week against the one before, with muscles on target', () => {
+  it('sum up a week against an earlier one, with muscles on target', () => {
     const recap = weekRecap({
       week: [set('a', 1, 200, 5), set('a', 2, 200, 5)],
-      previousWeek: [set('p', 0, 190, 5)],
+      against: { week: 4, sets: [set('p', 0, 190, 5)] },
       prs: 1,
       targets: { chest: 2, biceps: 4, calves: 0 },
       lookup: findExercise,
       mainLifts: ['bench-press'],
       load,
     })
-    expect(recap).toMatchObject({ tonnage: 2000, lastWeek: 950, prs: 1, musclesOnTarget: 1, musclesWithTarget: 2 })
+    expect(recap).toMatchObject({ tonnage: 2000, against: { week: 4, tonnage: 950 }, prs: 1, musclesOnTarget: 1, musclesWithTarget: 2 })
+  })
+
+  it('leave out a lift whose heavy day was skipped, and never hold a light day against a heavy one', () => {
+    const heavy = [set('a', 1, 200, 3, { pct: 95, amrap: true })]
+    const light = [set('b', 2, 130, 8, { pct: 70 })]
+    const lifts = (week: MetricSet[], before: MetricSet[]) =>
+      weekRecap({ week, against: { week: 1, sets: before }, prs: 0, targets: {}, lookup: findExercise, mainLifts: ['bench-press'], load })
+        .lifts.map((l) => [Math.round(l.e1rm), l.before && Math.round(l.before)])
+    expect(lifts(light, heavy)).toEqual([])
+    expect(lifts(heavy, light)).toEqual([[220, undefined]])
+    expect(lifts(heavy, heavy)).toEqual([[220, 220]])
+    expect(lifts(light, light)).toEqual([[165, 165]])
   })
 })

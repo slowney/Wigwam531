@@ -75,7 +75,8 @@ export interface WeekPage {
   gym: Gym
   warmups: WarmupPlan
   canChangeDeload: boolean
-  inWorkout: boolean
+  /** The day of the workout that's going, if one is. */
+  training?: string
   conditioning?: Conditioning
 }
 
@@ -86,6 +87,8 @@ export async function loadWeekPage(profileId: string, db: WigwamDb = defaultDb):
   const { week } = overview
   const doneIn: Record<string, string> = {}
   const extras: EntryRow[] = []
+  const active = await activeSession(db)
+  const training = active && (await db.entries.where('sessionId').equals(active.id).toArray()).find((e) => e.profileId === profileId)
   for (const entry of week ? await db.entries.where('weekId').equals(week.id).toArray() : []) {
     if (isExtraDay(entry.dayId)) {
       if (entry.status === 'done' || entry.status === 'planned') extras.push(entry)
@@ -105,7 +108,7 @@ export async function loadWeekPage(profileId: string, db: WigwamDb = defaultDb):
     gym: await loadGym(undefined, db),
     warmups: (await loadDefaults(db)).warmups,
     canChangeDeload: week ? await canChangeDeload(week, db) : false,
-    inWorkout: (await activeSession(db))?.participants.includes(profileId) ?? false,
+    ...(training ? { training: training.dayId } : {}),
     conditioning: await loadConditioning(profileId, db),
   }
 }

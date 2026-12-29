@@ -557,7 +557,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: var(--tap);
 }
 
 .toggle input {
@@ -567,7 +567,6 @@ h2 {
 }
 
 .notice-kind {
-  min-height: 48px;
   padding: var(--s2) 0;
   gap: var(--s3);
 }
@@ -1077,10 +1076,16 @@ h2 {
 }
 
 .quick-rep {
-  min-width: 48px;
-  min-height: 48px;
+  min-width: var(--tap);
+  min-height: var(--tap);
   padding: 0;
   font-size: var(--fs-title);
+}
+
+/* Fewer than the range asks for: as quiet as Missed, and as easy to see. */
+.quick-fewer {
+  border: 1px solid var(--border);
+  background: var(--bg);
 }
 
 /* A failed set: logged, but short of the target. */
@@ -1102,11 +1107,19 @@ h2 {
   flex-wrap: wrap;
 }
 
+/* Six full-size buttons have to fit on the narrowest iPhone, so they run closer
+   to the edge than the text above them. Anything narrower shrinks them. */
 .set-wide .quick-reps {
   display: grid;
-  grid-template-columns: repeat(var(--columns), 1fr);
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 2px;
   flex-basis: 100%;
+  margin-left: -6px;
   padding: 0 0 4px;
+}
+
+.set-wide .quick-rep {
+  min-width: 0;
 }
 
 /* The person's next set is the hero: raised, with the weight large. */
@@ -1136,7 +1149,8 @@ h2 {
 }
 
 .set-current:not(.set-ready) > .quick-reps {
-  flex: 1 0 100%;
+  flex: 1 0 calc(100% + 10px);
+  margin-right: -4px;
 }
 
 .set-current:not(.set-ready) > .log-btn {
@@ -1479,7 +1493,7 @@ h2 {
 }
 
 .star {
-  min-width: 44px;
+  min-width: var(--tap);
   min-height: var(--tap);
   border: 0;
   background: transparent;
@@ -1643,16 +1657,18 @@ h2 {
   margin-top: 12px;
 }
 
+/* The stars go under the name when both don't fit on a line. */
 .acc-rating {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  column-gap: 6px;
   min-height: var(--tap);
 }
 
-.acc-rating .star {
-  min-width: 34px;
-  font-size: var(--fs-large);
+.acc-rating .grow {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 
 /* Focus */

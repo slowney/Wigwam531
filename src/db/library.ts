@@ -1,7 +1,8 @@
 import { setCustomExercises } from '../data/exercises.ts'
-import type { Program } from '../engine/program.ts'
+import { exercisesIn } from '../engine/program.ts'
 import type { Equipment, Exercise, LoadType, Muscle, Pattern, Rating, Stars, Tag } from '../engine/types.ts'
 import { db as defaultDb, newId, ownTable, type CustomExerciseRow, type WigwamDb } from './db.ts'
+import { loadProgram } from './profiles.ts'
 
 export async function loadCustomExercises(db: WigwamDb = defaultDb): Promise<CustomExerciseRow[]> {
   return ownTable(db, 'exercises').toArray()
@@ -123,22 +124,16 @@ export interface ExerciseUse {
   history: boolean
 }
 
-const inDays = (days: Program['days'], id: string) =>
-  days.some(
-    (d) =>
-      d.mains.some((m) => m.exerciseId === id || m.tmExerciseId === id) ||
-      d.accessories.some((a) => a.kind === 'pinned' && a.exerciseId === id),
-  )
-
 export async function exerciseUse(id: string, db: WigwamDb = defaultDb): Promise<ExerciseUse> {
   const programs: string[] = []
   for (const row of await db.programs.toArray()) {
-    const overridden = Object.values(row.overrides?.slots ?? {}).some((o) => o.exerciseId === id || o.tmExerciseId === id)
-    if ((row.program && inDays(row.program.days, id)) || overridden) {
+    // With their own changes, and without: taking one back would need it again.
+    const versions = [row.program, await loadProgram(row.profileId, db)]
+    if (versions.some((p) => p && exercisesIn(p).has(id))) {
       programs.push(`${(await db.profiles.get(row.profileId))?.name ?? 'Someone'}'s program`)
     }
   }
-  for (const t of await ownTable(db, 'templates').toArray()) if (inDays(t.days, id)) programs.push(t.name)
+  for (const t of await ownTable(db, 'templates').toArray()) if (exercisesIn(t).has(id)) programs.push(t.name)
   for (const d of await ownTable(db, 'savedDays').toArray()) if (d.items.some((i) => i.exerciseId === id)) programs.push(d.name)
   let history = false
   for (const profile of await db.profiles.toArray()) {

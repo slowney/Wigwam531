@@ -36,7 +36,11 @@ export function outsideWeeks<S extends { weekId?: string }>(sets: ReadonlyArray<
 }
 
 const working = <S extends MetricSet>(sets: ReadonlyArray<S>, exerciseId: string) =>
-  sets.filter((s) => s.exerciseId === exerciseId && !s.warmup && s.reps > 0 && s.weight > 0)
+  sets.filter((s) => s.exerciseId === exerciseId && !s.warmup && s.reps > 0)
+
+/** Whether a set shows how strong someone is on a lift. A + set that got no reps does too: it says plenty. */
+const tests = (s: MetricSet, exerciseId: string) => s.exerciseId === exerciseId && !s.warmup && testsStrength(s)
+const isTested = (sets: ReadonlyArray<MetricSet>, exerciseId: string) => sets.some((s) => tests(s, exerciseId))
 
 /**
  * The best e1RM from each workout, oldest first, or from each program
@@ -56,7 +60,8 @@ export function e1rmSeries(
   const best = new Map<string, E1rmPoint>()
   const keyOf = (s: MetricSet) => (by === 'week' ? (s.weekId ?? s.sessionId) : s.sessionId)
   for (const s of working(sets, exerciseId)) {
-    const value = e1rm(s.weight, s.reps)
+    // Bodyweight alone is logged as 0 lb, which says nothing about a 1RM.
+    const value = s.weight > 0 ? e1rm(s.weight, s.reps) : undefined
     if (value === undefined) continue
     const key = keyOf(s)
     const seen = best.get(key)
@@ -64,8 +69,7 @@ export function e1rmSeries(
       best.set(key, { at: s.at, sessionId: s.sessionId, e1rm: value, weight: s.weight, reps: s.reps, setId: s.id })
     }
   }
-  // A + set that got no reps counts here too: it says plenty.
-  const tested = new Set(sets.filter((s) => s.exerciseId === exerciseId && !s.warmup && testsStrength(s)).map(keyOf))
+  const tested = new Set(sets.filter((s) => tests(s, exerciseId)).map(keyOf))
   return [...best]
     .sort(([, a], [, b]) => a.at - b.at)
     .filter(([key, p], i, points) => {
@@ -130,13 +134,14 @@ export interface Bests {
   heaviest?: { weight: number; reps: number; at: number }
 }
 
-/** The best e1RM and the heaviest weight ever lifted, each from its earliest set. */
+/** The best e1RM, from the first set to reach it, and the heaviest weight ever lifted, for the most reps it's gone for. */
 export function bests(sets: ReadonlyArray<MetricSet>, exerciseId: string): Bests {
   const series = e1rmSeries(sets, exerciseId)
   const top = series.reduce<E1rmPoint | undefined>((a, b) => (!a || b.e1rm > a.e1rm + 1e-9 ? b : a), undefined)
   let heaviest: Bests['heaviest']
   for (const s of working(sets, exerciseId).sort((a, b) => a.at - b.at)) {
-    if (!heaviest || s.weight > heaviest.weight) heaviest = { weight: s.weight, reps: s.reps, at: s.at }
+    const better = !heaviest || s.weight > heaviest.weight || (s.weight === heaviest.weight && s.reps > heaviest.reps)
+    if (better) heaviest = { weight: s.weight, reps: s.reps, at: s.at }
   }
   return { e1rm: top, heaviest }
 }
@@ -312,8 +317,8 @@ export function workoutStats(args: {
 
 export interface WeekRecap {
   tonnage: number
-  /** Weight moved the week before. */
-  lastWeek?: number
+  /** The earlier week it's held against, and what was moved in that. */
+  against?: { week: number; tonnage: number }
   prs: number
   /** Muscles at or over their weekly target, out of those with a target. */
   musclesOnTarget: number
@@ -321,10 +326,10 @@ export interface WeekRecap {
   lifts: LiftChange[]
 }
 
-/** A finished week, for Start Week: against the week before it. */
+/** A finished week, for Start Week: against an earlier one like it. */
 export function weekRecap(args: {
   week: ReadonlyArray<MetricSet & { weekId?: string }>
-  previousWeek?: ReadonlyArray<MetricSet>
+  against?: { week: number; sets: ReadonlyArray<MetricSet> }
   /** How many of the week's sets were PRs, worked out by the caller against everything earlier. */
   prs: number
   targets: Readonly<Record<string, number>>
@@ -338,11 +343,15 @@ export function weekRecap(args: {
   for (const id of args.mainLifts) {
     const e1rm = bestE1rm(args.week, id)
     if (e1rm === undefined) continue
-    lifts.push({ exerciseId: id, e1rm, before: args.previousWeek && bestE1rm(args.previousWeek, id) })
+    const tested = isTested(args.week, id)
+    const testedThen = args.against !== undefined && isTested(args.against.sets, id)
+    // Its heavy day was skipped, which leaves the light one: no measure of strength.
+    if (testedThen && !tested) continue
+    lifts.push({ exerciseId: id, e1rm, before: args.against && tested === testedThen ? bestE1rm(args.against.sets, id) : undefined })
   }
   return {
     tonnage: tonnage(args.week, args.load),
-    lastWeek: args.previousWeek ? tonnage(args.previousWeek, args.load) : undefined,
+    ...(args.against ? { against: { week: args.against.week, tonnage: tonnage(args.against.sets, args.load) } } : {}),
     prs: args.prs,
     musclesOnTarget: muscles.filter(([m, target]) => (volume[m] ?? 0) >= target).length,
     musclesWithTarget: muscles.length,

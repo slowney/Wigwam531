@@ -3,11 +3,16 @@ import { EXERCISES } from '../src/data/exercises.ts'
 import { PRESETS } from '../src/data/presets.ts'
 import { addAccessory } from '../src/db/accessories.ts'
 import { GROUP_TABLES, TABLES, type WigwamDb } from '../src/db/db.ts'
+import { setConditioningPrefs } from '../src/db/conditioning.ts'
+import { loadDefaults, saveRestTimes } from '../src/db/defaults.ts'
 import { setGoal } from '../src/db/goals.ts'
+import { loadGym, setPlates } from '../src/db/gyms.ts'
+import { planDay } from '../src/db/plans.ts'
 import { deleteSets, logSet, setFromPlan, setLighter, setSlotWeight, skipSet, swapExercise, undoSet } from '../src/db/logging.ts'
 import { addBodyweight, loadTms, setMuscleTarget } from '../src/db/profiles.ts'
 import { setCycleStep } from '../src/db/programs.ts'
 import { setActiveProfile, setCollapsed, setRotate } from '../src/db/screen.ts'
+import { ensureSeeded } from '../src/db/seed.ts'
 import { finishSession, startSession } from '../src/db/sessions.ts'
 import { currentWeek, loadWeeks, restartWeek, skipDay, startWeeks } from '../src/db/weeks.ts'
 import { weekId } from '../src/engine/week.ts'
@@ -58,6 +63,40 @@ describe('two phones, apart and then back together', () => {
     const two = await week(a)
     expect(two.days).toEqual({ d1: 'done', d2: 'done' })
     expect(new Set((await a.db.sets.toArray()).map((s) => s.weekId))).toEqual(new Set([two.id]))
+  })
+
+  it("keeps a first ever workout, when their other phone had started Week 1 already", async () => {
+    const [a, b, server] = [new Phone(), new Phone(), new Server()]
+    const me = await addLeader(a.db, 'Lead', lifts(200, 250, 120, 300))
+    await server.sync(a)
+    await server.sync(b)
+    await planDay(me, 'd2', a.db, 1)
+    await server.sync(a)
+    // The phone in the garage hasn't heard.
+    await doWorkout(b.db, [{ profileId: me, dayId: 'd1', star: 2 }], DAY)
+    const sets = await b.db.sets.count()
+    await meet(server, a, b)
+    expect(server.refused).toBe(1) // the second Week 1, and nothing else
+    expect(await b.db.sets.count()).toBe(sets)
+    expect(await b.db.sessions.count()).toBe(1)
+    expect((await loadWeeks(me, b.db)).map((w) => w.number)).toEqual([1])
+    expect((await b.db.entries.toArray()).map((e) => [e.dayId, e.status]).sort()).toEqual([['d1', 'done'], ['d2', 'planned']])
+  })
+
+  it('merges the garage and the conditioning set on each', async () => {
+    const { a, b, server, me } = await onePerson()
+    await ensureSeeded(a.db)
+    await saveRestTimes({ heavy: 200 }, a.db)
+    await meet(server, a, b)
+    await saveRestTimes({ accessory: 60 }, b.db)
+    await setConditioningPrefs(me, { easy: 3 }, b.db)
+    await setPlates(35, 3, a.db)
+    await saveRestTimes({ main: 150 }, a.db)
+    await setConditioningPrefs(me, { hard: 2 }, a.db)
+    await meet(server, b, a)
+    expect((await loadDefaults(b.db)).rest).toEqual({ heavy: 200, main: 150, accessory: 60 })
+    expect((await loadGym(undefined, b.db)).plates.find((p) => p.weight === 35)?.pairs).toBe(3)
+    expect((await b.db.profiles.get(me))!.conditioning).toMatchObject({ easy: 3, hard: 2 })
   })
 
   it('never drops a set or half of a change, in any order', async () => {

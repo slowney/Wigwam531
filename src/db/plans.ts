@@ -1,7 +1,6 @@
 import { extraDayId, isExtraDay } from '../engine/extra.ts'
-import type { AccessoryPick } from '../engine/plan.ts'
 import type { ProgramDay } from '../engine/program.ts'
-import { deloadPreset, pickFor, setsCap, withGroup } from './accessories.ts'
+import { deloadPreset, picksFor, setsCap, withGroup } from './accessories.ts'
 import { db as defaultDb, newId, ownTable, type EntryRow, type WeekRow, type WigwamDb } from './db.ts'
 import { ensureFirstWeek, loadWeekOverview } from './weeks.ts'
 
@@ -35,12 +34,8 @@ export async function freshEntry(
 ): Promise<EntryRow> {
   // Pinned accessories become today's picks like any other, so they can
   // be resized or dropped for today without touching the program.
-  const pinned: AccessoryPick[] = []
-  for (const slot of day.accessories) {
-    if (slot.kind !== 'pinned') continue
-    const pick = await pickFor(profileId, slot.exerciseId, db, week)
-    if (pick) pinned.push({ ...pick, pinned: true })
-  }
+  const ids = day.accessories.flatMap((slot) => (slot.kind === 'pinned' ? [slot.exerciseId] : []))
+  const pinned = (await picksFor(profileId, ids, db, week)).map((pick) => ({ ...pick, pinned: true }))
   const preset = await deloadPreset(profileId, week, day, db)
   return {
     id: newId(),
@@ -91,8 +86,8 @@ export async function planExtraDay(
   db: WigwamDb = defaultDb,
   now = Date.now(),
 ): Promise<string> {
+  const week = await ensureFirstWeek(profileId, db, now)
   return db.transaction('rw', [db.entries, db.weeks, db.savedDays], async () => {
-    const week = await ensureFirstWeek(profileId, db, now)
     const empty = Object.values(await loadPlans(profileId, week.id, db)).find(
       (e) => isExtraDay(e.dayId) && e.accessories.length === 0 && !e.notes,
     )
@@ -146,6 +141,7 @@ export async function loadPlans(profileId: string, weekId: string, db: WigwamDb 
  * Planning a day that already has a plan opens that plan.
  */
 export async function planDay(profileId: string, dayId: string, db: WigwamDb = defaultDb, now = Date.now()): Promise<string> {
+  await ensureFirstWeek(profileId, db, now)
   return db.transaction('rw', [db.entries, db.weeks, db.programs, db.profiles, db.sessions], async () => {
     const { week, day } = await openDay(profileId, dayId, db, now)
     const existing = await plannedEntry(profileId, week.id, dayId, db)

@@ -10,7 +10,9 @@ import {
   setSlotWeight,
   skipSet,
   swapExercise,
+  undoSet,
 } from '../src/db/logging.ts'
+import { editProgram } from '../src/db/programs.ts'
 import {
   activeSession,
   deleteSession,
@@ -24,6 +26,8 @@ import {
 import { setActiveProfile, setCollapsed } from '../src/db/screen.ts'
 import { loadWorkout } from '../src/db/workout.ts'
 import { endWeek, ensureFirstWeek, loadWeekOverview, setDayStatus, skipDay } from '../src/db/weeks.ts'
+import type { MainSlot } from '../src/engine/program.ts'
+import { removeMainSlot, updateMainSlot } from '../src/engine/programEdit.ts'
 import { dayProgress, nextSet } from '../src/engine/session.ts'
 import { addFollower, addLeader, doWorkout, freshDb, lifts, planFor } from './helpers.ts'
 
@@ -365,6 +369,34 @@ describe('fixing a finished workout', () => {
     expect((await loadWeekOverview(lead, db)).week?.days).toEqual({ d1: 'done' })
   })
 
+  it("can't reopen one whose lift has changed in the program since, but can if it was only swapped that day", async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    const session = await doWorkout(db, [{ profileId: lead, dayId: 'd1', startWeight: 135 }], 1_000)
+    const before = (await db.programs.get(lead))!.program!
+    const change = (fields: Partial<MainSlot>) => editProgram(lead, () => updateMainSlot(before, 'd1-t2', fields), db)
+    for (const fields of [{ exerciseId: 'landmine-press', tmExerciseId: 'overhead-press' }, { schemeId: 'range-3x8-12' }]) {
+      await change(fields)
+      await expect(reopenSession(session, db)).rejects.toThrow('has changed')
+      expect((await db.sessions.get(session))!.status).toBe('done')
+    }
+    await editProgram(lead, () => removeMainSlot(before, 'd1-t2'), db)
+    await expect(reopenSession(session, db)).rejects.toThrow('has changed')
+    // Another day's lift is nothing to do with it.
+    await editProgram(lead, () => removeMainSlot(before, 'd2-t2'), db)
+    await reopenSession(session, db)
+    await finishSession(session, db)
+
+    const swapped = await startSession([{ profileId: lead, dayId: 'd3' }], 'home', db, 9_000)
+    const entry = await entryOf(db, swapped, lead)
+    await swapExercise(entry.id, 'd3-t2', 'db-incline-press', db)
+    const slot = (await planFor(db, lead, entry.id)).slots.find((s) => s.slotId === 'd3-t2')!
+    await logSet(setFromPlan(entry, slot, 0, slot.sets[0]!, { weight: 40, reps: 8 }), undefined, db)
+    await finishSession(swapped, db)
+    await reopenSession(swapped, db)
+    expect((await activeSession(db))?.id).toBe(swapped)
+  })
+
   it("can't reopen one while another workout is going, or once the week has ended", async () => {
     const db = freshDb()
     const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
@@ -403,7 +435,25 @@ describe('nudging a weight', () => {
     await setSlotWeight(entry.id, pick.id, 55, db)
     expect((await db.entries.get(entry.id))?.weights).toEqual({ [pick.id]: 55 })
     const slot = (await planFor(db, lead, entry.id)).slots.find((s) => s.slotId === pick.id)!
-    await logSet(setFromPlan(entry, slot, 0, slot.sets[0]!, { weight: 55, reps: 10 }), undefined, db)
+    const id = await logSet(setFromPlan(entry, slot, 0, slot.sets[0]!, { weight: 55, reps: 10 }), undefined, db)
+    expect((await db.entries.get(entry.id))?.weights).toEqual({})
+    // Taken back, it's still the weight they'd picked.
+    await undoSet({ id: id!, entryId: entry.id }, db)
+    expect((await db.entries.get(entry.id))?.weights).toEqual({ [pick.id]: 55 })
+    // A set at a percentage only ever has the plan's.
+    const bench = (await planFor(db, lead, entry.id)).slots[0]!
+    const first = await logSet(setFromPlan(entry, bench, 0, bench.sets[0]!, { weight: 170, reps: 8 }), undefined, db)
+    await undoSet({ id: first!, entryId: entry.id }, db)
+    expect((await db.entries.get(entry.id))?.weights).toEqual({ [pick.id]: 55 })
+  })
+
+  it("goes when the lift is swapped, because it was for the other one", async () => {
+    const db = freshDb()
+    const lead = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+    const session = await startSession([{ profileId: lead, dayId: 'd1' }], 'home', db)
+    const entry = await entryOf(db, session, lead)
+    await setSlotWeight(entry.id, 'd1-t3', 155, db)
+    await swapExercise(entry.id, 'd1-t3', 'db-row', db)
     expect((await db.entries.get(entry.id))?.weights).toEqual({})
   })
 })

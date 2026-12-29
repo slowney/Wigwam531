@@ -16,16 +16,18 @@ const weights = (list: ReadonlyArray<number>) =>
  */
 export async function updateGym(change: (gym: Gym) => Partial<Gym>, db: WigwamDb = defaultDb, id = HOME_GYM.id): Promise<void> {
   await db.transaction('rw', db.gyms, async () => {
-    const gym = await loadGym(id, db)
-    const next = { ...gym, ...change(gym), id: gym.id, edited: true }
-    if (!(next.bars.barbell > 0)) throw new Error('The bar has to weigh something.')
-    if (!(next.cableStep > 0)) throw new Error('The cable stack needs a step.')
-    await ownTable(db, 'gyms').put({
-      ...next,
-      plates: next.plates.filter((p) => p.weight > 0 && p.pairs > 0).sort((a, b) => b.weight - a.weight),
-      dumbbells: weights(next.dumbbells),
-      kettlebells: weights(next.kettlebells),
-    })
+    const gyms = ownTable(db, 'gyms')
+    const kept = await gyms.get(id)
+    const gym = kept ?? HOME_GYM
+    const { id: _, ...changes } = change(gym)
+    if (changes.bars && !(changes.bars.barbell > 0)) throw new Error('The bar has to weigh something.')
+    if (changes.cableStep !== undefined && !(changes.cableStep > 0)) throw new Error('The cable stack needs a step.')
+    if (changes.plates) changes.plates = changes.plates.filter((p) => p.weight > 0 && p.pairs > 0).sort((a, b) => b.weight - a.weight)
+    if (changes.dumbbells) changes.dumbbells = weights(changes.dumbbells)
+    if (changes.kettlebells) changes.kettlebells = weights(changes.kettlebells)
+    // Only what changed, or the rest times set on another phone meanwhile would go back.
+    if (kept) await gyms.update(id, { ...changes, edited: true })
+    else await gyms.add({ ...gym, ...changes, edited: true })
   })
 }
 

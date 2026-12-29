@@ -100,7 +100,8 @@ export function LineChart(props: {
   // Choosing the moment nearest the tap, among the points with dots.
   const targets = shown.filter((s) => s.dots).flatMap((s) => s.points)
   const choices = targets.length ? targets : all
-  const selected = picked ?? choices.reduce((m, p) => (p.x > m ? p.x : m), -Infinity)
+  // A pick that a shorter range has left behind isn't on the chart any more.
+  const selected = picked !== undefined && choices.some((p) => p.x === picked) ? picked : choices.reduce((m, p) => (p.x > m ? p.x : m), -Infinity)
   const pick = (e: PointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     const vx = ((e.clientX - rect.left) / rect.width) * W
