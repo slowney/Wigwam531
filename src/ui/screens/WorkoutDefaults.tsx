@@ -7,7 +7,7 @@ import { restText } from '../format.ts'
 import { useLive } from '../hooks.ts'
 
 const RESTS: ReadonlyArray<{ key: keyof RestTimes; label: string; hint: string }> = [
-  { key: 'heavy', label: 'Heavy main lift sets', hint: '1–3 reps at 80% of the TM or more' },
+  { key: 'heavy', label: 'Heavy main lift sets', hint: '1–3 reps at 80% of the TM or more, and before a heavy + set' },
   { key: 'main', label: 'Other main lift sets', hint: 'Everything lighter or longer' },
   { key: 'accessory', label: 'Accessories', hint: 'After each round, in a superset' },
 ]

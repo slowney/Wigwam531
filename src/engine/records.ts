@@ -7,6 +7,20 @@ export function e1rm(weight: number, reps: number): number | undefined {
   return weight * (1 + reps / 30)
 }
 
+export interface TestedSet {
+  pct?: number
+  amrap?: boolean
+  tmTest?: boolean
+  maxOut?: 'build' | 'attempt'
+}
+
+/**
+ * Whether a set's reps say how strong someone is: a + set at 80% of the TM or
+ * more, a TM test or a 1RM attempt. Any other stops where the plan does.
+ */
+export const testsStrength = (set: TestedSet): boolean =>
+  Boolean(set.tmTest) || set.maxOut === 'attempt' || (Boolean(set.amrap) && (set.pct ?? 0) >= 80)
+
 interface SetLike {
   weight: number
   reps: number

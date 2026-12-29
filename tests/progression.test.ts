@@ -169,6 +169,29 @@ describe('double progression', () => {
     })
   })
 
+  describe('a big step up on an accessory waits for 20 reps', () => {
+    const step = (weight: number, reps: number, range: [number, number], rule: 'any' | 'every' = 'any') =>
+      nextWorkingWeight(sets(weight, [reps]), range, 1, dumbbell, rule)
+
+    it('from 5 lb to 10 and from 10 to 15, and says so', () => {
+      expect(step(10, 15, [10, 15])).toEqual({ weight: 10, reason: 'hold', last: 10, reach: { reps: 20, weight: 15 } })
+      expect(step(10, 20, [10, 15])).toEqual({ weight: 15, reason: 'increase', last: 10 })
+      // Up from the 5s, the 10s have a big step of their own ahead.
+      expect(step(5, 20, [8, 12])).toEqual({ weight: 10, reason: 'increase', last: 5, reach: { reps: 20, weight: 15 } })
+    })
+
+    it('leaves every smaller step to the range', () => {
+      expect(step(15, 12, [8, 12])).toEqual({ weight: 20, reason: 'increase', last: 15 })
+      expect(step(30, 10, [6, 10])).toEqual({ weight: 35, reason: 'increase', last: 30 })
+    })
+
+    it('changes nothing for a range that goes that high, a timed carry or work judged on every set', () => {
+      expect(step(10, 20, [15, 20])).toEqual({ weight: 15, reason: 'increase', last: 10 })
+      expect(step(10, 45, [30, 45])).toEqual({ weight: 15, reason: 'increase', last: 10 })
+      expect(step(10, 10, [10, 10], 'every')).toEqual({ weight: 15, reason: 'increase', last: 10 })
+    })
+  })
+
   it('leaves a failed set out when finding the working weight', () => {
     const session = [...sets(30, [10, 9]), { weight: 35, reps: 0 }]
     expect(nextWorkingWeight(session, [6, 10], 3, dumbbell, 'any')).toMatchObject({ weight: 35, reason: 'increase', last: 30 })

@@ -11,7 +11,7 @@ import { tellBests } from '../../db/notices.ts'
 import { discardSession, finishSession, skipEntry, startSession } from '../../db/sessions.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
 import { DAY_FOCUS_LABELS } from '../../engine/program.ts'
-import { backToBack, nextLifter, restSeconds } from '../../engine/session.ts'
+import { backToBack, nextInSlot, nextLifter, restSeconds } from '../../engine/session.ts'
 import { progressOf, type NowTraining } from '../../engine/together.ts'
 import { fillSlots } from '../../engine/suggest.ts'
 import type { Gym, Muscle } from '../../engine/types.ts'
@@ -153,7 +153,7 @@ export function Session({ planId }: { planId?: string } = {}) {
     const onwards = straightOn(v, set)
     const setId = await logSet(
       setFromPlan(v.person.entry, slot, index, planned, values),
-      onwards ? 0 : restSeconds(planned, slot.role, defaults.rest),
+      onwards ? 0 : restSeconds(planned, slot.role, defaults.rest, nextInSlot(slot, [...v.logged, { ...set, warmup: false }])),
     ).catch((e: unknown) => {
       throw new Error(`That set wasn't saved. Try again. (${(e as Error).message})`)
     })

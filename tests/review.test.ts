@@ -58,6 +58,7 @@ describe('how it went', () => {
   const base = {
     before: [week(1), week(2)],
     block: [week(3), week(4)],
+    cycle: false,
     lifts: ['squat', 'bench-press', 'deadlift', 'overhead-press'],
     tmHistory: [
       { exerciseId: 'squat', lb: 300, at: 1 },
@@ -93,6 +94,14 @@ describe('how it went', () => {
     // Already brought down: dealt with.
     const lowered = [...base.tmHistory, { exerciseId: 'bench-press', lb: 180, at: 400 }]
     expect(reviewCycle({ ...base, sets, tmHistory: lowered }).changes).toEqual([])
+  })
+
+  it('waits for a second cycle without a raise before calling it a stall, as Start Week does', () => {
+    const bench = (tmHistory = base.tmHistory) =>
+      reviewCycle({ ...base, cycle: true, sets, tmHistory }).lifts.find((l) => l.exerciseId === 'bench-press')!.verdict
+    expect(bench()).toBe('stalled') // 200 going into the last cycle too
+    expect(bench([{ exerciseId: 'bench-press', lb: 195, at: 1 }, { exerciseId: 'bench-press', lb: 200, at: 250 }])).toBe('level')
+    expect(reviewCycle({ ...base, cycle: true, sets, before: undefined }).changes).toEqual([])
   })
 
   it('uses what Start Week will suggest while the TM has not moved yet', () => {

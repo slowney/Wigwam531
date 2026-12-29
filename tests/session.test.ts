@@ -10,6 +10,7 @@ import {
   dayProgress,
   lastNotes,
   lastSessionSets,
+  nextInSlot,
   nextLifter,
   nextSet,
   planEntry,
@@ -132,6 +133,25 @@ describe('rest', () => {
     expect(restSeconds({ reps: 6 }, 'main')).toBe(120) // heavy row, rep range
     expect(restSeconds({ reps: 12 }, 'accessory')).toBe(90)
   })
+
+  it('gives the set before one that decides a TM the long rest', () => {
+    const before = (next?: { pct?: number; amrap?: boolean; tmTest?: boolean }) => restSeconds({ reps: 5, pct: 75 }, 'main', undefined, next)
+    expect(before({ pct: 85, amrap: true })).toBe(180) // the 5s week's 85% × 5+
+    expect(before({ pct: 100, tmTest: true })).toBe(180)
+    // nSuns's last set at 65% is there for the volume, and another plain set is just another set.
+    expect(before({ pct: 65, amrap: true })).toBe(120)
+    expect(before({ pct: 85 })).toBe(120)
+    expect(before(undefined)).toBe(120)
+  })
+
+  it('looks at the next set still to do in the same lift', () => {
+    const bench = planDay(NSUNS_4DAY.days[0]!, ctx()).mains[0]!
+    const done = (...indexes: number[]) => indexes.map((index) => ({ slotId: bench.slotId, index, warmup: false }))
+    expect(nextInSlot(bench, done(0))).toMatchObject({ pct: 85, reps: 3 })
+    expect(nextInSlot(bench, done(0, 1))).toMatchObject({ pct: 95, amrap: true })
+    expect(nextInSlot({ ...bench, sets: bench.sets.map((s, i) => (i === 1 ? { ...s, skipped: true } : s)) }, done(0))).toMatchObject({ pct: 95 })
+    expect(nextInSlot(bench, done(...bench.sets.keys()))).toBeUndefined()
+  })
 })
 
 describe('who lifts next', () => {
@@ -226,6 +246,26 @@ describe('carrying working weights over', () => {
     expect(row.carried).toMatchObject({ reason: 'hold', last: 135 })
     expect(dbRow.sets[0]?.weight).toBe(55)
     expect(dbRow.carried).toMatchObject({ reason: 'increase', last: 50 })
+  })
+
+  it('aims an accessory past its range when the next weight is a big step', () => {
+    const plan = (weekType: 'normal' | 'deload') =>
+      planEntry({
+        program: NSUNS_4DAY,
+        dayId: 'd1',
+        swaps: {},
+        accessories: [{ id: 'pick', exerciseId: 'db-lateral-raise', sets: 3, reps: [12, 15] }],
+        weekType,
+        tms: TMS,
+        history: [{ ...set('raise', 'last', 1, 10, 15), exerciseId: 'db-lateral-raise' }],
+        sessionId: 'today',
+        gym: HOME_GYM,
+        lookup: findExercise,
+        schemes: findScheme,
+      })!.slots.at(-1)!
+    expect(plan('normal').carried).toEqual({ weight: 10, reason: 'hold', last: 10, reach: { reps: 20, weight: 15 } })
+    expect(plan('normal').sets.map((s) => [s.weight, s.reps, s.repsMax])).toEqual(Array(3).fill([10, 12, 20]))
+    expect(plan('deload').sets.map((s) => [s.weight, s.reps, s.repsMax])).toEqual(Array(2).fill([10, 12, undefined]))
   })
 })
 

@@ -36,6 +36,8 @@ interface TimedSet {
   reps: number
   prescribedReps?: number
   pct?: number
+  amrap?: boolean
+  tmTest?: boolean
   at: number
 }
 
@@ -69,7 +71,7 @@ export function paceFrom(history: ReadonlyArray<TimedSet>): Partial<Pace> {
       if (gap < SHORTEST_GAP || gap > LONGEST_GAP) continue
       if (set.slotId === before.slotId) {
         // Planned reps, not the ones done: that's what the rest was set by.
-        gaps[restKind({ reps: before.prescribedReps ?? before.reps, pct: before.pct }, before.role)].push(gap)
+        gaps[restKind({ reps: before.prescribedReps ?? before.reps, pct: before.pct }, before.role, set)].push(gap)
       } else if (set.role === 'main') gaps.change.push(gap)
     }
   }
@@ -113,7 +115,7 @@ export function timeLeft({ slots, logged, supersets, pace }: Doing): number {
     if (slot.role === 'main' && before?.slotId !== set.slotId) seconds += pace.change
     else if (!before || !from || !planned) seconds += pace.accessory
     else if (backToBack(slots, sofar, supersets, before)) seconds += STRAIGHT_ON
-    else seconds += pace[restKind(planned, from.role)]
+    else seconds += pace[restKind(planned, from.role, before.slotId === set.slotId ? slot.sets[set.index] : undefined)]
     before = set
     sofar.push({ ...set, warmup: false })
   }

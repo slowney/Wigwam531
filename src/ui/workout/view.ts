@@ -202,12 +202,15 @@ export function readyWeight(view: View, slot: PlannedSlot, index: number): numbe
 const repsText = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`
 
 /**
- * Worth knowing before a set: how many reps a + set needs for a PR, and
- * what this same set did last cycle.
+ * Worth knowing before a set: how many reps a + set needs for a PR, what this
+ * same set did last cycle, and why an accessory goes past its usual range.
  */
 export function hintsFor(view: View, slot: PlannedSlot, index: number, weight: number | undefined): string[] {
   const planned = slot.sets[index]
-  if (!planned || weight === undefined || slot.role !== 'main') return []
+  if (!planned || weight === undefined) return []
+  const reach = slot.carried?.reach
+  if (reach && planned.repsMax === reach.reps && weight === slot.carried?.weight) return [`${reach.weight} lb after a set of ${reach.reps}`]
+  if (slot.role !== 'main') return []
   const hints: string[] = []
   // Light on purpose, so nothing on a deload is a PR.
   if (planned.amrap && view.person.week?.type !== 'deload') {

@@ -59,6 +59,27 @@ describe('e1RM over time', () => {
     expect(series.filter((p) => prs.has(p.setId)).map((p) => p.sessionId)).toEqual(['b'])
   })
 
+  it("has no point for a lift's light day, or for a week with only that in it", () => {
+    const star = { pct: 95, amrap: true }
+    const light = set('w2-day1', 10, 125, 8, { weekId: 'w2', pct: 70 })
+    const weeks = [
+      set('w1-day1', 1, 125, 8, { weekId: 'w1', pct: 70 }),
+      set('w1-day3', 3, 170, 2, { weekId: 'w1', ...star }),
+      light,
+    ]
+    const best = (sets: MetricSet[], by?: 'workout') => e1rmSeries(sets, 'bench-press', by ?? 'week').map((p) => `${p.weight}x${p.reps}`)
+    // Day 1 of week 2 is done, and its heavy day is still to come.
+    expect(best(weeks)).toEqual(['170x2'])
+    expect(best([...weeks, set('w2-day3', 12, 170, 1, { weekId: 'w2', ...star })])).toEqual(['170x2', '170x1'])
+    // Workout by workout, the light days between the heavy ones would zigzag.
+    expect(best([...weeks, set('w2-day3', 12, 170, 1, { weekId: 'w2', ...star })], 'workout')).toEqual(['125x8', '170x2', '170x1'])
+    // A + set that got nothing is news, and so is a T2 that beats the week before.
+    expect(best([...weeks, set('w2-day3', 12, 170, 0, { weekId: 'w2', ...star })])).toEqual(['170x2', '125x8'])
+    expect(best([...weeks.slice(0, 2), { ...light, weight: 150 }])).toEqual(['170x2', '150x8'])
+    // A program without + sets (or two weeks without the heavy day) draws every week.
+    expect(best([light, set('w3', 20, 120, 8, { weekId: 'w3' })])).toEqual(['125x8', '120x8'])
+  })
+
   it("can take each week's best instead, so a lift done heavy and light reads as one trend", () => {
     const weekly = [
       set('t1', 1, 225, 3, { weekId: 'w1' }),
@@ -180,6 +201,17 @@ describe('workout and week numbers', () => {
     expect(stats.lifts[0]!.e1rm).toBeGreaterThan(stats.lifts[0]!.before!)
     expect(change(110, 100)).toBeCloseTo(0.1)
     expect(change(110, undefined)).toBeUndefined()
+  })
+
+  it('compare a lift with the same day last time, not with its heavy day in between', () => {
+    const lastDay1 = [set('d1', 1, 125, 8)]
+    const heavyDay3 = [set('d3', 2, 170, 3)]
+    const today = [set('today', 3, 130, 8)]
+    const [bench] = workoutStats({ today, lastTime: lastDay1, earlier: [...lastDay1, ...heavyDay3], mainLifts: ['bench-press'], load }).lifts
+    expect(bench!.before).toBeCloseTo(125 * (1 + 8 / 30))
+    // Swapped in today, say, so it wasn't in the day last time: its last workout is all there is.
+    const [swapped] = workoutStats({ today, lastTime: [set('d1', 1, 200, 5, { exerciseId: 'squat' })], earlier: heavyDay3, mainLifts: ['bench-press'], load }).lifts
+    expect(swapped!.before).toBeCloseTo(170 * (1 + 3 / 30))
   })
 
   it('sum up a week against the one before, with muscles on target', () => {

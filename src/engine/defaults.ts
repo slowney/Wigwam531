@@ -3,7 +3,7 @@
 
 /** Seconds. 0 is no rest at all. */
 export interface RestTimes {
-  /** Singles, doubles and triples at 80% of TM or more. */
+  /** Singles, doubles and triples at 80% of TM or more, and whatever comes before a set that decides a TM. */
   heavy: number
   /** Every other main-lift set. */
   main: number

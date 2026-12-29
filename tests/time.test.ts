@@ -45,6 +45,16 @@ describe('pace', () => {
     expect(pace).toEqual({ heavy: 210, accessory: 100 })
   })
 
+  it('counts the rest before a heavy + set with the long ones', () => {
+    // 5s week: 65 and 75% × 5, then 85% × 5+. Six cycles' worth of the gap before it.
+    const sets = Array.from({ length: 6 }, (_, i) => [
+      at(`m${i}`, i * 1000),
+      at(`m${i}`, i * 1000 + 200, { pct: 85, amrap: true }),
+    ]).flat()
+    expect(paceFrom(sets)).toMatchObject({ heavy: 200 })
+    expect(paceFrom(sets).main).toBeUndefined()
+  })
+
   it('ignores sets logged together and long breaks, and needs a few to go by', () => {
     expect(paceFrom([at('t1', 0), at('t1', 1), at('t1', 2), at('t1', 3), at('t1', 4), at('t1', 5), at('t1', 6)])).toEqual({})
     expect(paceFrom([at('t1', 0), at('t1', 150)])).toEqual({})
@@ -59,6 +69,11 @@ describe('timeLeft', () => {
   it('adds a change of lift and the rest after each set', () => {
     // Change, 3 × main rests between 4... sets 1–3 of T2: change + 2 rests.
     expect(timeLeft({ slots: [T2], logged: [], pace: PACE })).toBe(400 + 2 * 150)
+  })
+
+  it('allows for the long rest before a heavy + set', () => {
+    const fives = slot('m', 'squat', '531-main', [set({ pct: 65 }), set({ pct: 75 }), set({ pct: 85, amrap: true })])
+    expect(timeLeft({ slots: [fives], logged: [], pace: PACE })).toBe(400 + 150 + 200)
   })
 
   it('leaves out what is done or skipped', () => {

@@ -19,9 +19,7 @@ export interface FatigueSet extends MetricSet {
   weekId: string
   role: 'main' | 'accessory'
   prescribedReps: number
-  pct?: number
   rpe?: number
-  maxOut?: unknown
 }
 
 /** Fewer normal weeks in a row than this say nothing yet. */

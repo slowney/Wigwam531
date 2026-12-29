@@ -167,6 +167,8 @@ export interface DoubleProgression {
   reason: 'start' | 'hold' | 'increase' | 'maxed'
   /** The heaviest weight lifted last time, when there was a last time. */
   last?: number
+  /** The next weight is a big step from this one, so it waits for more reps than the range asks for (see `BIG_STEP`): how many, and what they lead to. */
+  reach?: { reps: number; weight: number }
 }
 
 /**
@@ -176,6 +178,15 @@ export interface DoubleProgression {
  * top before fatigue sets in.
  */
 export type RangeRule = 'every' | 'any'
+
+/**
+ * Going from 10 lb dumbbells to 15s is half as much again: someone who has
+ * just made 12 reps with the 10s might get two. A step that big waits for this
+ * many reps, wherever the range ends. More reps at a light weight cost nothing
+ * (anything from about 5 to 30 builds the same if it's hard); sets of two do.
+ */
+const BIG_STEP = 1.4
+const BIG_STEP_REPS = 20
 
 /**
  * Holds the working weight until the range is beaten, then steps up.
@@ -195,13 +206,25 @@ export function nextWorkingWeight(
   if (counted.length === 0) return { reason: 'start' }
   const top = Math.max(...counted.map((s) => s.weight))
   const atTop = counted.filter((s) => s.weight >= top)
+  const stepFrom = (weight: number) => {
+    const up = next(weight)
+    const big = rule === 'any' && up !== undefined && weight > 0 && up / weight >= BIG_STEP
+    return { up, reps: big ? Math.max(reps[1], BIG_STEP_REPS) : reps[1] }
+  }
+  const step = stepFrom(top)
   const earned =
     rule === 'any'
-      ? atTop.some((s) => s.reps >= reps[1])
-      : atTop.length >= sets && atTop.slice(0, sets).every((s) => s.reps >= reps[1])
-  if (!earned) return { weight: top, reason: 'hold', last: top }
-  const up = next(top)
-  return up === undefined ? { weight: top, reason: 'maxed', last: top } : { weight: up, reason: 'increase', last: top }
+      ? atTop.some((s) => s.reps >= step.reps)
+      : atTop.length >= sets && atTop.slice(0, sets).every((s) => s.reps >= step.reps)
+  if (earned && step.up === undefined) return { weight: top, reason: 'maxed', last: top }
+  const weight = earned && step.up !== undefined ? step.up : top
+  const ahead = earned ? stepFrom(weight) : step
+  return {
+    weight,
+    reason: earned ? 'increase' : 'hold',
+    last: top,
+    ...(ahead.up !== undefined && ahead.reps > reps[1] ? { reach: { reps: ahead.reps, weight: ahead.up } } : {}),
+  }
 }
 
 export interface WeekTypeSuggestion {

@@ -43,10 +43,12 @@ export async function loadReview(profileId: string, back = 0, db: WigwamDb = def
   const checks = prChecks(all, deloadWeekIds(await db.weeks.where('profileId').equals(profileId).toArray()))
   const conditioning = (await db.conditioning.where('profileId').equals(profileId).toArray()).filter((c) => ids.has(c.weekId))
   const suggested = next ? undefined : (await loadWeekReview(profileId, db))?.proposals
+  const cycle = cycleWeeks(program, findScheme).length > 0
   return {
     review: reviewCycle({
       block,
       before: blocks[at - 1],
+      cycle,
       sets: all,
       lifts: progressedTms(program, findScheme),
       tmHistory: await db.trainingMaxes.where('profileId').equals(profileId).toArray(),
@@ -59,7 +61,7 @@ export async function loadReview(profileId: string, back = 0, db: WigwamDb = def
     }),
     back,
     count: blocks.length,
-    cycle: cycleWeeks(program, findScheme).length > 0,
+    cycle,
     prs: all.filter((s) => ids.has(s.weekId) && !s.warmup && prKind(checks.get(s.id)) !== undefined).length,
     conditioning: { sessions: conditioning.length, minutes: conditioning.reduce((sum, c) => sum + c.minutes, 0) },
     pending: next === undefined,

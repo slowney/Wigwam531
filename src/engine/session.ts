@@ -9,6 +9,7 @@ import {
   type AccessoryPick,
   type PlanContext,
   type PlannedDay,
+  type PlannedSet,
   type PlannedSlot,
   type WeekType,
 } from './plan.ts'
@@ -18,7 +19,7 @@ import { bestRecentE1rm, drivesTm, maxOutSets, maxTarget, type MaxOut } from './
 import { extraDay, isExtraDay } from './extra.ts'
 import type { Program, ProgramDay } from './program.ts'
 import { nextWorkingWeight, type DoubleProgression, type RangeRule } from './progression.ts'
-import { addToRecords, checkAgainst, noRecords, type PrCheck, type Records } from './records.ts'
+import { addToRecords, checkAgainst, noRecords, testsStrength, type PrCheck, type Records, type TestedSet } from './records.ts'
 import { rangeSchemeId, schemeShape, type SchemeLookup } from './schemes.ts'
 import type { ExerciseLookup, Gym } from './types.ts'
 import { gymChecks, lighterLoad, nextLoad, percentOf } from './weights.ts'
@@ -170,10 +171,12 @@ export function slotCollapsed(choice: boolean | undefined, progress: { done: num
 /**
  * Singles, doubles and triples at 80% of TM or more get the long rest. A T2
  * triple at 70% is the easiest set of its slot, so the percentage matters as
- * much as the reps.
+ * much as the reps. The set before one that decides a TM gets it too: cut that
+ * rest short and the reps say how tired the lifter is, not how strong.
  */
-export function restKind(set: { reps: number; pct?: number }, role: 'main' | 'accessory'): keyof RestTimes {
+export function restKind(set: { reps: number; pct?: number }, role: 'main' | 'accessory', next?: TestedSet): keyof RestTimes {
   if (role === 'accessory') return 'accessory'
+  if (next && testsStrength(next)) return 'heavy'
   return set.reps <= 3 && (set.pct ?? 100) >= 80 ? 'heavy' : 'main'
 }
 
@@ -181,8 +184,16 @@ export function restSeconds(
   set: { reps: number; pct?: number },
   role: 'main' | 'accessory',
   rest: RestTimes = DEFAULT_REST,
+  /** The lift's next set, if it has one left (see `nextInSlot`). */
+  next?: TestedSet,
 ): number {
-  return rest[restKind(set, role)]
+  return rest[restKind(set, role, next)]
+}
+
+/** A lift's own next set, whatever else is up in between. */
+export function nextInSlot(slot: PlannedSlot, logged: ReadonlyArray<SetRef>): PlannedSet | undefined {
+  const next = nextSet([slot], logged)
+  return next && slot.sets[next.index]
 }
 
 /** Who's up next on a shared bar: the next person in tab order with sets left. */
@@ -464,7 +475,13 @@ export function planEntry(input: EntryPlanInput): { day: PlannedDay; slots: Plan
   const withCarried = (slot: PlannedSlot): PlannedSlot => {
     const carried = progressions.get(slot.slotId)
     const skips = input.skips?.[slot.slotId]
-    const sets = skips?.length ? slot.sets.map((s, i) => (skips.includes(i) ? { ...s, skipped: true } : s)) : slot.sets
+    // The next weight can take more reps than the range asks for. Not on a deload, which stops at the bottom of it.
+    const top = input.weekType === 'deload' ? undefined : carried?.reach?.reps
+    const sets = slot.sets.map((s, i) => ({
+      ...s,
+      ...(top !== undefined ? { repsMax: top } : {}),
+      ...(skips?.includes(i) ? { skipped: true } : {}),
+    }))
     return { ...slot, sets, ...(carried ? { carried } : {}) }
   }
   const planned = planDay(day, ctx)

@@ -94,6 +94,8 @@ const LOW_RATING = 2.5
 export function reviewCycle(input: {
   block: ReadonlyArray<ReviewWeek>
   before?: ReadonlyArray<ReviewWeek>
+  /** The block is a 5/3/1 cycle, whose TMs move once, at its end. */
+  cycle: boolean
   /** Everything logged, warm-ups included or not. */
   sets: ReadonlyArray<ReviewSet>
   lifts: ReadonlyArray<string>
@@ -128,12 +130,16 @@ export function reviewCycle(input: {
     const tmTo = input.nextStartedAt !== undefined ? tmAt(exerciseId, input.nextStartedAt) : (input.proposed?.[exerciseId] ?? tmAt(exerciseId, Infinity))
     const missed = now.filter((s) => s.amrap && (s.tmExerciseId ?? s.exerciseId) === exerciseId && s.reps < s.prescribedReps).length
     const by = change(top?.e1rm ?? 0, previous) ?? 0
+    // One cycle without a raise is a single miss, which only holds the TM. It
+    // takes a second to be a stall, the same as at Start Week.
+    const stuck =
+      tmFrom !== undefined && tmTo === tmFrom && (!input.cycle || (before?.[0] !== undefined && tmAt(exerciseId, before[0].startedAt) === tmFrom))
     const verdict =
       !top ? 'skipped'
       : previous === undefined ? 'new'
       : by > LEVEL ? 'up'
       // Neither the TM nor the best set has moved.
-      : tmFrom !== undefined && tmTo === tmFrom ? 'stalled'
+      : stuck ? 'stalled'
       : by < -LEVEL ? 'down'
       : 'level'
     return {

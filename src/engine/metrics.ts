@@ -1,10 +1,10 @@
 // What the Progress screens show, worked out from logged sets and TM
 // history. Nothing here is stored: it's all recalculated when read.
-import { e1rm } from './records.ts'
+import { e1rm, testsStrength, type TestedSet } from './records.ts'
 import type { ExerciseLookup } from './types.ts'
 import { loggedVolume, type MuscleCounts } from './volume.ts'
 
-export interface MetricSet {
+export interface MetricSet extends TestedSet {
   id: string
   exerciseId: string
   sessionId: string
@@ -40,9 +40,13 @@ const working = <S extends MetricSet>(sets: ReadonlyArray<S>, exerciseId: string
 
 /**
  * The best e1RM from each workout, oldest first, or from each program
- * week with `by: 'week'`. A main lift done heavy one day and light (as a T2)
- * another zigzags workout by workout; its weekly best is the trend. Sets past
- * 10 reps give no estimate, so a workout of only those has no point.
+ * week with `by: 'week'`. Sets past 10 reps give no estimate, so a workout of
+ * only those has no point.
+ *
+ * Nor does the light day (a T2) of a lift that has a heavy one: its sets stop at
+ * a number, so they don't say how strong someone is, and every one would read as
+ * a drop. Unless it went up anyway. The same goes for a week whose heavy day is
+ * still to come, or was skipped.
  */
 export function e1rmSeries(
   sets: ReadonlyArray<MetricSet>,
@@ -50,16 +54,25 @@ export function e1rmSeries(
   by: 'workout' | 'week' = 'workout',
 ): E1rmPoint[] {
   const best = new Map<string, E1rmPoint>()
+  const keyOf = (s: MetricSet) => (by === 'week' ? (s.weekId ?? s.sessionId) : s.sessionId)
   for (const s of working(sets, exerciseId)) {
     const value = e1rm(s.weight, s.reps)
     if (value === undefined) continue
-    const key = by === 'week' ? (s.weekId ?? s.sessionId) : s.sessionId
+    const key = keyOf(s)
     const seen = best.get(key)
     if (!seen || value > seen.e1rm) {
       best.set(key, { at: s.at, sessionId: s.sessionId, e1rm: value, weight: s.weight, reps: s.reps, setId: s.id })
     }
   }
-  return [...best.values()].sort((a, b) => a.at - b.at)
+  // A + set that got no reps counts here too: it says plenty.
+  const tested = new Set(sets.filter((s) => s.exerciseId === exerciseId && !s.warmup && testsStrength(s)).map(keyOf))
+  return [...best]
+    .sort(([, a], [, b]) => a.at - b.at)
+    .filter(([key, p], i, points) => {
+      const [keyBefore, before] = points[i - 1] ?? []
+      return !before || tested.has(key) || !tested.has(keyBefore!) || p.e1rm > before.e1rm
+    })
+    .map(([, p]) => p)
 }
 
 /** The points (by set id) that beat every earlier one: the e1RM PRs along the line. */
@@ -264,7 +277,9 @@ export interface WorkoutStats {
 
 /**
  * One workout in numbers, against the last time its program day was done
- * (`lastTime`) and, lift by lift, the last earlier workout with that lift.
+ * (`lastTime`). A lift that wasn't in that goes against its last workout
+ * instead. Only then: a lift is heavy one day of the week and a T2 on another,
+ * and a T2 next to the heavy day always looks like a bad drop.
  */
 export function workoutStats(args: {
   today: ReadonlyArray<MetricSet>
@@ -279,10 +294,12 @@ export function workoutStats(args: {
   for (const id of args.mainLifts) {
     const e1rm = bestE1rm(working, id)
     if (e1rm === undefined) continue
-    const before = e1rmSeries(args.earlier, id).at(-1)
+    const latest = e1rmSeries(args.earlier, id).at(-1)
     // The previous workout's best, not the all-time best: "how did today go".
-    const last = before && bestE1rm(args.earlier.filter((s) => s.sessionId === before.sessionId), id)
-    lifts.push({ exerciseId: id, e1rm, before: last })
+    const before =
+      (args.lastTime && bestE1rm(args.lastTime, id)) ??
+      (latest && bestE1rm(args.earlier.filter((s) => s.sessionId === latest.sessionId), id))
+    lifts.push({ exerciseId: id, e1rm, before })
   }
   return {
     tonnage: tonnage(working, args.load),
