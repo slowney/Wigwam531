@@ -5,7 +5,7 @@ import { useBackupSaver } from './backupFile.ts'
 import { useLive } from './hooks.ts'
 
 const MESSAGE: Record<BackupReason, string> = {
-  weekDone: 'A week just finished. Save a backup to Files or iCloud Drive?',
+  weekDone: "A finished week isn't backed up yet.",
   never: 'No backup yet, and everything lives only on this phone.',
   stale: 'The last backup is more than a week old.',
   monthly: 'Your account has everything, but a mistake there is gone everywhere. Save a file too, about once a month.',

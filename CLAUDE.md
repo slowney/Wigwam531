@@ -4,40 +4,18 @@
 screen, and each phone logs one person. It starts from nSuns 4-day, but every
 part of the program can be edited.
 
-The design is in `docs/PLAN.md`. The build order and each phase's spec are in
-`docs/PHASES.md`. Read the spec for the phase you're working on before
-writing code.
+**The documents,** each worth reading before touching what it covers:
+- `docs/PLAN.md`: the design, feature by feature.
+- `docs/SYNC.md`: accounts, the group, training together, challenges, notifications.
+- `docs/ROADMAP.md`: what's next, what's undecided, what was turned down, and what still needs a try on a real phone.
+- `docs/LOOK.md`: the look. `docs/SCHEMES.md` and `docs/IPHONE.md`: plans that haven't started.
 
-**Status:**
-- Phase 0 is done and was verified on the phone.
-- Phase 1 (engine) is done. The user compared a printed week with their real TMs against the nSuns app and it matched.
-- Phase 2 (profiles, library, backup) is done. A backup was saved and restored on the phone.
-- Phase 3 (workout flow) is done. A real garage session went well.
-- Follow-ups from that session are built and pushed: day labels, foldable exercises, the workout rating, and the week-end backup prompt.
-- Phase 4 (accessory suggestions) is built and has had real use. A "focus" (extra accessory sets for chosen muscles) was added after it.
-- Phase 5 (program editor and custom programs) is built and was clicked through in the phone-size preview. It's waiting on the user restructuring something real and training a week on it.
-- Phase 5b (feedback from the garage) is built and was clicked through in the phone-size preview. On the phone, the user still needs to check that the tab bar stays put after a workout resumes, and that the set editor fits.
-- Phase 6 (progress and metrics) is built and was checked in the phone-size preview against six months of demo data. It's waiting on the user looking at their real data on the phone, plus the trimmed space under the tab bar.
-- Phase 7 (skipping sets, accessory groups, deload and TM-test suggestions, workout and weekly numbers, comparing on exercise pages) is built and was checked in the preview. It's waiting on real use. Phase 8 (5/3/1 waves with BBB and BBS) is built and tested, waiting on a real cycle.
-- Day focus (accessories follow each day's Upper/Lower/Posterior lean) is built and checked in the preview, waiting on a real week.
-- T2s are a ramp plus 3 × 6–8, PRs need a beaten prescription, and BBB has alternates and a build-up scheme. All checked in the preview, waiting on real use.
-- Supersets (accessories only), skipping a day, and goals (target e1RMs with on-plan and at-your-pace estimates) are built and checked in the preview, waiting on real use.
-- 5/3/1 deloads (Forever / 40/50/60 / 3 × 10 styles, 2–4 days, preset accessories) are built and checked in the preview, waiting on a real deload week.
-- Restart this week (undo Start Week), Line up (cycle week and next day) and the Start Week cycle picker are built and checked in the preview, waiting on real use.
-- Planning a day ahead (Plan on Home and the week page) is built and checked in the preview, waiting on real use.
-- 1RM days (a T1 / main lift swapped for a build-up to singles, for one day) and the stricter TM test pass mark (5 reps) are built and checked in the preview, waiting on real use.
-- Extra days (a workout on top of the program, with saved days to reuse) and the shorter 1RM build-up are built and checked in the preview, waiting on real use.
-- A full audit is in `docs/AUDIT.md`. Every gap in it is fixed and checked in the preview, except more than one gym, which the user put off. The last batch (5/3/1 cycles judged on every + set, fixing past sets, garage equipment, rest and warm-up settings, the shorter screens) is waiting on real use.
-- The workout screen rework (next set kept in place, plates per side, who's next, one ⋯ menu per exercise, Undo on the set, faster logging), day names on Home, and clearing old double-tap copies in Settings are built and checked in the preview, waiting on real use.
-- One person per phone (the several-profiles screens are gone; "Whose phone is this?", a file to move each partner to their own phone) is built and checked in the preview, waiting on the user's phone and a partner's.
-- The ten approved ideas (`docs/PHASES.md`) are built and checked in the preview, waiting on real use: the workout screen (reps to beat, lighter after a miss, the ghost, short on time), conditioning, and looking back (early deload hint, cycle review, milestones, calendar, spreadsheet). On the phone, the spreadsheet's share sheet still needs a try.
-- The server trial for `docs/SYNC.md` (a throwaway app in its own repo, `wigwam-trial`) passed, on two real iPhones too. Step 5, automatic backup (`dexie-cloud-addon`, approved), is built, checked in the preview against the trial server, and live on the real database. The user's phone is connected; it's waiting on a real workout or two before the partners' phones and step 6. The dev build only ever talks to the trial (`SERVER` in `src/db/connection.ts`), and the real database holds real people's training, so never test on it. Database keys are in `Documents/wigwam-trial` and `Documents/wigwam-cloud`, outside the repos: never print, copy or commit them.
-- Step 6, the garage's group (invite by email, everyone's numbers side by side, following the leader's program from another phone), is built and checked in the preview against the trial server, waiting on the partners' phones and a real invitation email.
-- Step 7, training together (join from Home or mid-workout, everyone's sets live, whose turn it is, shared picks), is built and checked in the preview against the trial server, waiting on two phones in the garage. The leader logging for others isn't built.
-- From using it in the garage: changed sets and reps reach everyone training along, accessories can be swapped for today (just for yourself), and the group has its own tab. Built and checked between two pretend phones on the trial server, waiting on a real workout together.
-- Step 8, challenges (goal duels, the group week, calling your shot, and a record against each friend), is built and checked in the preview against the trial server, waiting on the partners' phones. The leader's phone has to have the update and be opened first.
-- Step 9, notifications (challenges and new bests), is built and checked against the trial server with real push services and two throwaway browsers. It's hidden in the live app until the user has put the sender on Cloudflare (`node sender/setup.mjs`) and its address is in `SENDER` (`src/db/connection.ts`). Then an iPhone has to try one.
+**Status:** everything in PLAN and SYNC is built and live. When something is settled, delete its line in ROADMAP;
+don't keep a history of phases here or there. A bigger feature gets a short spec of its own in `docs/` first.
+
 - **Critical, before anyone but close friends uses the app:** the server doesn't keep private rows as private as it should. The user accepted this for now. If opening the app up comes up, raise it first; see the note at the top of `docs/SYNC.md`. The details never go in this public repo (Claude's memory has them).
+- **Two databases.** The dev build only ever talks to the trial one (`SERVER` in `src/db/connection.ts`). The real one holds real people's training, so never test on it. Their keys are in `Documents/wigwam-trial` and `Documents/wigwam-cloud`, outside the repos: never print, copy or commit them.
+- **Notifications are hidden** in the live app until the user has put the sender on Cloudflare (`node sender/setup.mjs`) and its address is in `SENDER` (`src/db/connection.ts`). Then an iPhone has to try one.
 - **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
 
 ## Hard rules
@@ -123,7 +101,7 @@ lifting numbers as fixtures; use made-up ones otherwise.
 
 ## Conventions
 
-- **TypeScript:** strict, with `noUncheckedIndexedAccess`. React function components. Dexie `useLiveQuery` for reactive reads; no state library.
+- **TypeScript:** strict, with `noUncheckedIndexedAccess`. React function components. `useLive` for reactive reads; no state library.
 - **Imports:** relative imports carry their `.ts`/`.tsx` extension, and type-only imports use `import type`. Node runs the engine directly by stripping types (`npm run week`), and `verbatimModuleSyntax` / `erasableSyntaxOnly` keep it that way. So no enums or namespaces.
 - **`npm run week -- bench=225 squat=275 ohp=135 deadlift=315`** prints a planned week. Add `row=135` for the heavy-row preset, and `deload` or `tmTest` for those week types. It renders the same way as `tests/fixtures/nsuns-4day-week.txt`.
 - **Weights:** pounds, stored as numbers. Round prescribed weights with the engine's rounding helper, never inline.
@@ -188,7 +166,12 @@ lifting numbers as fixtures; use made-up ones otherwise.
 - **Followers on the same phone (`followsProfileId`) and shared workouts** have no way in from the screens any more, but `followProfile`, `overrideSlot`, several participants in a session, and the workout screen's tabs and Rotate all stay: old backups hold them, and a group workout can be running when the update arrives. Training together from several phones uses the same tabs, but not several participants. The removed screens are in the `multi-profile` tag.
 - **Custom exercises** live in IndexedDB. `setCustomExercises` keeps a copy where `findExercise` sees it: `App` refreshes it on every change, and `addCustomExercise` does too. So use `findExercise` and `allExercises()`, never `EXERCISES` alone, anywhere a user's own exercise could turn up.
 - **Look:** the design tokens live at the top of `src/ui/styles.css`: type sizes in rem (`--fs-*`, which follow the iPhone's text size through Dynamic Type), spacing `--s1`–`--s5`, radii `--r-*`, surfaces up to `--surface-3`, and colour roles (amber `--accent` only for primary actions; `--warning` for warnings). Use them, not raw values. Numbers use `.num` / `--font-num` (SF Pro Rounded). Icons come from `src/ui/icons.tsx`; the mark from `src/ui/Mark.tsx`, which shares its shapes with `scripts/make-icons.mjs`. The dev build has a style page at `#/style`. The pre-redesign look is tagged `pre-redesign` (see `docs/LOOK.md`).
+- **Used all over,** so don't write another: `Back` / `BackLink`, `ToggleChips` (`src/ui/components/forms.tsx`), `StarPicker` (`RatingSheet.tsx`), `Chev` and `Fold` (`src/ui/icons.tsx`), `RangePicker` (`src/ui/charts/`), `clock` (`src/ui/format.ts`), `dayKey` (`src/engine/calendar.ts`). Things are only exported when another file uses them, so the build can point out unused code.
 - **Charts** are hand-drawn SVG (`src/ui/charts/`), no chart library. Series colours are `--chart-1` and `--chart-2`, validated for colour-blind separation on `--surface`; text stays in text colours.
 - **Custom schemes** work the same way: `setCustomSchemes`, `findScheme` and `allSchemes()`, never `SCHEMES` alone.
+- **What tests strength** (`testsStrength` in `src/engine/records.ts`) is a + set at 80% of the TM or more, a TM test or a 1RM attempt. It gets the long rest before it. The e1RM lines leave out a lighter day of a lift that has one of these, unless it went up anyway. In the same way, never compare a light day with a heavy one, or a deload with a normal week.
+- **Big steps:** a jump of 40% or more (light dumbbells) waits for a set of 20 (`BIG_STEP`). The slot then carries `reach`, and `setAt` gives the set as it is at the weight about to be lifted. Use it wherever a set still to do is shown.
+- **Week 1** starts with `ensureFirstWeek`, called before a bigger save and never inside one: if another phone started it already, the server turns down everything saved with it.
+- **Every preset calls its days d1 to d4,** with different lifts. `sameProgram` says whether two programs are versions of one, or a switch that starts the week over.
 - **Program edits** go through `editProgram` (it applies the change to the stored program inside a transaction, so quick taps can't undo each other) or `overrideSlot` for followers. Both check today's workout: nothing may remove a day someone is partway through, or drop or change a lift they've logged sets on.
 - **The garage** has one pair each of 45/35/25/15/10/5/2.5 plates, so 320 lb is the most a 45 lb barbell can hold.
