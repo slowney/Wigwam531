@@ -1,177 +1,53 @@
 # Wigwam531
 
-5/3/1 training log for a garage gym. It's a PWA installed on an iPhone home
-screen, and each phone logs one person. It starts from nSuns 4-day, but every
-part of the program can be edited.
+A 5/3/1 and nSuns training log for a garage gym. It's a PWA on an iPhone home screen: each phone logs one person, and the people who train together share a group. Every part of the program can be edited.
 
-**The documents,** each worth reading before touching what it covers:
-- `docs/PLAN.md`: the design, feature by feature.
-- `docs/SYNC.md`: accounts, the group, training together, challenges, notifications.
-- `docs/ROADMAP.md`: what's next, what's undecided, what was turned down, and what still needs a try on a real phone.
-- `docs/LOOK.md`: the look. `docs/SCHEMES.md` and `docs/IPHONE.md`: plans that haven't started.
+## Where things are written down
 
-**Status:** everything in PLAN and SYNC is built and live. When something is settled, delete its line in ROADMAP;
-don't keep a history of phases here or there. A bigger feature gets a short spec of its own in `docs/` first.
+- `docs/ROADMAP.md`: what's next, what's undecided, what was turned down, and what still needs a try on a real phone. Read it before anything bigger than a fix. When something is settled, delete its line; git keeps the history.
+- `docs/PLAN.md`: the design, feature by feature. `docs/SYNC.md`: accounts, the group, training together, challenges, notifications. `docs/LOOK.md`: the look. Read the part you're about to change.
+- `docs/SCHEMES.md` and `docs/IPHONE.md`: plans that haven't started.
+- `.claude/rules/`: what's easy to get wrong in each part of the code. A rule loads by itself when you open a file it covers. If you plan before opening one, read the rule for the part you'll touch first.
 
-- **Critical, before anyone but close friends uses the app:** the server doesn't keep private rows as private as it should. The user accepted this for now. If opening the app up comes up, raise it first; see the note at the top of `docs/SYNC.md`. The details never go in this public repo (Claude's memory has them).
-- **Two databases.** The dev build only ever talks to the trial one (`SERVER` in `src/db/connection.ts`). The real one holds real people's training, so never test on it. Their keys are in `Documents/wigwam-trial` and `Documents/wigwam-cloud`, outside the repos: never print, copy or commit them.
-- **Notifications are hidden** in the live app until the user has put the sender on Cloudflare (`node sender/setup.mjs`) and its address is in `SENDER` (`src/db/connection.ts`). Then an iPhone has to try one.
-- **Demo data:** in the dev build only, Progress and the first-run screen have "Load demo data" (`src/db/demo.ts`), six months of made-up training for a Demo profile, which takes over the phone. It's imported only behind `import.meta.env.DEV`, so it never ships.
+A bigger feature gets a short spec in `docs/` before any code.
 
-## Hard rules
+## Before you change anything
 
-**Plans are calculated, logs are stored.** Never save a day's prescribed
-sets ahead of time. Work them out from program + TMs + week type every time
-they're shown. A logged set stores both the prescribed and the actual
-numbers, so program edits never rewrite history. This is the core of the
-app, because the nSuns app's need to "start a new week before a change
-applies" is the main thing it fixes.
+- **Privacy comes up first if the app is ever opened to more than close friends.** The server doesn't keep private rows as private as it should. The user accepted that for now; see the note at the top of `docs/SYNC.md`. The details never go in this repo. They're in Claude's memory.
+- **There are two databases.** The dev build only ever talks to the trial one (`SERVER` in `src/db/connection.ts`). The real one holds real people's training, so never test on it. Their keys are in `~/Documents/wigwam-trial` and `~/Documents/wigwam-cloud`: never print, copy or commit them.
+- **A push to `main` goes live on everyone's phone** (https://slowney.github.io/Wigwam531/). The user's standing rule is to push when the check passes, and to say what went up.
+- **The repo is public.** No bodyweights, backup files, real lifting numbers or email addresses. Made-up numbers are fine.
 
-**`src/engine/` is pure.** No React, no Dexie, no `window`, no `Date.now()`
-inside logic; pass the time in. That's what lets the engine be tested in
-Node. If the engine needs data, the caller passes it in.
+## Rules that hold everywhere
 
-**`src/db/` is the only code that touches IndexedDB.** Screens never import
-`db` or read tables: each has a loader (`overview.ts` for Home, Start and the
-week pages, `progress.ts`, `history.ts`, `workout.ts`, `profiles.ts`, `conditioning.ts`, `review.ts`, `milestones.ts`, `spreadsheet.ts`, `challenges.ts`, `notices.ts`), and reads
-it with `useLive` from `src/ui/hooks.ts`, never `useLiveQuery`. Dexie only keeps
-track of a query across awaits when it's handed an `async` function; without
-that a screen silently stops updating. A new loader gets a line in
-`tests/live.test.ts`.
+- **Plans are calculated, logs are stored.** Work out a day's sets from the program, the TMs and the week type every time they're shown; never save them ahead of time. A logged set stores both the prescribed and the actual numbers, so editing a program never rewrites history. Changes that only applied from the next week were what was wrong with the nSuns app, and why this one exists.
+- **`src/engine/` is pure:** no React, Dexie, `window` or `Date.now()`. The caller passes data and the time in, which is what lets it be tested in Node.
+- **Only `src/db/` touches IndexedDB.** A screen gets a loader there and reads it with `useLive`.
+- **Never lose a logged set.** Each one is written the moment it's logged. A reload, a crash or an update mid-workout resumes exactly where it was, so an update is never forced.
+- **Nobody's training is deleted by itself.** Only the user starts it, after a file has been saved, and no crash may hide the backup button.
+- **What's stored only gets added to.** Never rename or repurpose a field, an id or a database version that has shipped: phones and old backups still have them.
+- **What the group shares is never saved together with someone's own rows,** because the server refuses a save whole.
+- **No sound,** by the user's choice, and no new dependency without asking. Versions are pinned exactly.
 
-**Never lose a logged set.** Write every set to IndexedDB the moment it's
-logged. Nothing about an in-progress workout lives only in React state. A
-reload, a crash or an update mid-workout must resume exactly where it was.
+## Commands and checks
 
-**Nobody's training is deleted by itself.** A phone can still hold other people
-from when one phone logged everyone. `removePerson` refuses until their file
-has been saved, and only the user starts it.
+- `npm run check`: every test, the types and the build at once, in about 20 seconds. Every push runs it too, and stops if it fails.
+- `npx vitest run tests/plan.test.ts`: one test file. `npm run dev`: the app, at http://localhost:5173/Wigwam531/. `npm run -s look -- progress`: a screen at iPhone size, as a picture.
+- `npm ci` first in a new worktree. It starts without `node_modules`.
 
-**Every set is saved once.** `logSet` refuses a second row for the same entry,
-slot and index, and returns undefined. Buttons that log, delete or confirm
-use `useTapGuard` (sheets and `ConfirmButton` already do), because the second
-half of a double tap lands on whatever just appeared.
+While you work, run the test files for what you changed. Run `npm run check` once at the end, and don't re-run what has passed. A new rule isn't done until a test covers it. If something looks wrong outside your task, say so instead of fixing it along the way.
 
-**A crash must never hide the backup button.** `ScreenGuard` wraps the screens
-and `AppGuard` the app (`src/ui/CrashScreen.tsx`). When a table or a field a
-screen can't do without is added, add it to `SHAPES` in `src/db/backup.ts`,
-but never one that older backups lack.
-
-**Schema changes add; they never rename or repurpose.**
-- Dexie versions only add tables or indexes. Never edit a version that has shipped; add a new one.
-- Exercise IDs are permanent once shipped, because logged sets reference them. Change the display name, never the ID.
-- Exports carry a schema version. Importing an older export must keep working.
-
-**Write so that two phones can merge.** Change one item of a map with
-`items('days', { d1: 'done' })` (`src/db/db.ts`), never by writing the whole map
-back. Everything one tap saves goes in one transaction. A server refuses a whole
-save over one id that's taken, and the phone then drops it, so an id must never
-be shared by two people. `tests/two-phones.test.ts` checks this with two pretend
-phones. Read "Before a phone connects" in `docs/SYNC.md` before changing how one does.
-
-**Never save something shared together with someone's own rows.** The group's
-tables (`GROUP_TABLES`: `cards`, `sharedPrograms`, `nowTraining`, `challenges`, `phones`, plus the add-on's `realms` and
-`members`) get transactions of their own, because the server refuses a save whole.
-What goes on a card, or in what someone's training right now (`src/ui/workout/now.ts`), is the table under "Who sees what" in `docs/SYNC.md`; a new
-field on it needs the user's yes. The tests check both.
-
-**Garages, custom exercises, schemes, saved programs and saved days go through
-`ownTable`** (`src/db/db.ts`), never `db.gyms` and so on. In an account their ids
-start with `#`, and one that doesn't can cost someone a whole save. A test checks.
-
-**Never force an update.** `registerType: 'prompt'` is deliberate. An update
-must not reload the page under someone mid-set.
-
-**Pushing deploys.** Every push to `main` goes live at
-https://slowney.github.io/Wigwam531/, and the repo is public. The user's
-standing rule is to push when a phase's tests pass, and to say what went up.
-Never commit anyone's bodyweight or export files. Ask before committing real
-lifting numbers as fixtures; use made-up ones otherwise.
-
-## Verification
-
-- `npm test` runs Vitest: engine tests, plus db tests on `fake-indexeddb`.
-- `npm run build` typechecks with `tsc` and builds.
-- Run both after every change. A new rule isn't done until a test covers it.
-- The desktop app's browser pane can run the dev server at phone size: `wigwam-dev` in `.claude/launch.json`, URL `http://localhost:5173/Wigwam531/`.
-  - If `preview_start` can't find that config (a session that began in another folder), run Vite in the background and open the URL with `preview_start`'s `url` instead.
-  - The pane has no share sheet. "Save a backup" falls back to a download there, so test restore by handing the file input a `File` through `DataTransfer`.
-- You can't test on the iPhone. That covers installing, launching offline, screen wake lock, sound, and the share sheet. When a change needs the phone, say so explicitly; don't claim it works.
-- The planning engine has been checked against the user's nSuns app, set by set. `tests/fixtures/nsuns-4day-week.txt` is now its correctness check, so treat a fixture mismatch as an engine bug, not a fixture to regenerate. The exception is a deliberate program change: the T2 lines were regenerated when the user moved the T2s to a ramp plus 3 × 6–8 (T1 lines unchanged).
+Installing, starting offline, keeping the screen awake and the share sheet only work on an iPhone, which you can't reach. When a change touches one of them, say it needs a try on the phone.
 
 ## Conventions
 
-- **TypeScript:** strict, with `noUncheckedIndexedAccess`. React function components. `useLive` for reactive reads; no state library.
-- **Imports:** relative imports carry their `.ts`/`.tsx` extension, and type-only imports use `import type`. Node runs the engine directly by stripping types (`npm run week`), and `verbatimModuleSyntax` / `erasableSyntaxOnly` keep it that way. So no enums or namespaces.
-- **`npm run week -- bench=225 squat=275 ohp=135 deadlift=315`** prints a planned week. Add `row=135` for the heavy-row preset, and `deload` or `tmTest` for those week types. It renders the same way as `tests/fixtures/nsuns-4day-week.txt`.
-- **Weights:** pounds, stored as numbers. Round prescribed weights with the engine's rounding helper, never inline.
-- **Comments:** explain *why*, not *what*.
-- **Dependencies:** none added without asking. Versions are pinned exactly (`npm install --save-exact`).
-- **Toolchain:** newer than you may expect: TypeScript 7 (native `tsc`), Vite 8, React 19.3, React Router 8, Vitest 5, vite-plugin-pwa 2. Check the typings in `node_modules` before assuming an API.
-- **Node:** installed in `C:\Program Files\nodejs`. A shell started before it was installed needs it added to PATH.
-- **Routing:** hash routing, because GitHub Pages has no fallback route for single-page apps.
-- **UI:** dark theme, touch targets of 48px or more, safe-area insets respected, nothing that only works on hover.
-- **Layout:** the page itself never scrolls. `.app` is pinned to the viewport and `.scroller` scrolls inside it, with the tab bar as an ordinary flex child. iOS misplaces `position: fixed` bars after the keyboard closes or the app resumes, so don't pin new bars to the screen; overlays (sheets, toasts) are the exception.
+- Relative imports carry their `.ts` or `.tsx`, and types come in with `import type`. No enums or namespaces: Node runs the engine directly by stripping types.
+- TypeScript 7, Vite 8, React 19, React Router 8 and Vitest 5 are newer than you may expect. Check the typings in `node_modules` before assuming an API.
+- Comments say why, not what.
+- Words on screen are short and plain, and name things the way a lifter would.
 
-## The workout screen
+## Working with the user
 
-- **Layout:** `src/ui/screens/Session.tsx` is the screen and what its buttons do; the pieces are in `src/ui/workout/`. `view.ts` works out what one person sees, `LiftCard.tsx` and `SetLine.tsx` draw it, `sheets.tsx` has every sheet, and rarely used actions go in its ⋯ menu, not on the card.
-- **One plan builder:** every screen gets a day's plan from `planFor` in `src/engine/planner.ts`. Don't assemble a plan context by hand.
-- **Logging stays fast** because reads are split in `src/db/workout.ts`: `loadWorkout` (today, reruns on every set) and `loadPast` (history, loaded once per workout). Don't read history in the first. Dexie counts a range's end as inside it even with `below` / `above`, which is why `loadPast` stops just short of the session's id.
-- **The next set stays put:** `useKeepInPlace` scrolls it to the same spot when the next set or lifter changes. Anything that changes height above it belongs above the `LIFTS_ID` marker, which is how it's scrolled back out. Something new to notice mid-workout goes in the header: the rest of the top is scrolled away. Only `RestBar` and the tabs tick every second, not the whole screen.
-- **Writes** are split by job: `sessions.ts` (start, finish, skip), `logging.ts` (sets, rest, swaps, 1RM), `accessories.ts`, `plans.ts` (planned and extra days).
-
-## iPhone PWA gotchas
-
-- **Separate storage.** Home-screen apps don't share storage with Safari, and deleting the icon deletes the data. That's why backups matter.
-- **Rest timer limits.** There are no background timers, no local notifications, and no `navigator.vibrate`. The rest timer can only alert while the app is open, so keep the screen awake with the Wake Lock API.
-- **No sound, by the user's choice.** The rest timer is visual only. Don't add audio.
-- **Icons.** iOS ignores SVG home-screen icons, so `scripts/make-icons.mjs` draws PNGs. Run `npm run icons` after changing it.
-- **Base path.** The app is served from `/Wigwam531/`, which is why asset URLs in `index.html` are relative.
-
-## Domain notes
-
-- **TMs.** A TM is 90% of a 1RM. nSuns T2 lifts take their percentages from a *different* lift's TM: incline uses bench, sumo uses deadlift, front squat uses squat. A slot's TM source handles this.
-- **Progression** comes from the 95% 1+ set, never the last AMRAP set. `tmDrivers` lists which lifts move which TMs. A 5/3/1 lift is judged on every + set of its cycle (`cycleResults`): a miss holds the TM until the user raises it, and two missed cycles are a stall.
-- **Weight moved** is always `tonnage(sets, loadOf(...))`: both dumbbells of a pair, and a share of bodyweight (`oneDumbbell` and `bodyShare` on the exercise say which).
-- **Day names in history** come from `EntryRow.label`, saved when a workout finishes, so a program change never renames the past. Older entries are named from their sets (`src/db/history.ts`).
-- **Rest times, warm-ups and equipment** belong to the garage, not the person: all three are on its row (`src/db/defaults.ts`, `src/db/gyms.ts`; older versions kept the first two in settings). Pass them in; nothing reads the constants in `src/engine/defaults.ts` directly. `Gym.edited` stops a launch-time correction from undoing the user's own change.
-- **Weeks.** Days aren't tied to the calendar. A skipped lift keeps its TM.
-- **Day focus.** Accessory suggestions lean toward a day's muscles (`dayFocus` in `src/engine/program.ts`): from the first main lift unless set by hand. It orders, never hides.
-- **Supersets** live on the workout entry as lists of accessory pick ids. `setOrder` / `nextSet` go round by round, and `backToBack` decides when there's no rest. Groups store them by item position.
-- **5/3/1 deloads** store only the style and day count on the week (`WeekRow.deload`). `weekProgram` in `src/engine/deload.ts` works out that week's days (folded ids like "d3+d4", no supplemental), so anything that lists or finds a week's days goes through `programFor` / `loadWeekProgram`, and history lookups use `findDay`.
-- **1RM days** store only the choice (`EntryRow.maxOut`, slot id → optional goal); `planEntry` works out the sets (`src/engine/maxout.ts`). Logged sets carry `maxOut: 'build' | 'attempt'`. `maxResults` feeds Start Week, where a 1RM day can only lower a TM.
-- **Lighter after a miss** stores only where it starts and by how much (`EntryRow.lighter`); `lighterFrom` in `src/engine/session.ts` works out the sets and takes the plus off, because a light set must never raise a TM.
-- **Short on time** (`src/engine/time.ts`) works everything out from the whole workout; `EntryRow.trim` remembers which skips and supersets it added, so undoing it leaves the ones made by hand. Pace comes from past workouts only, so it isn't recalculated with every set.
-- **The ghost** (`src/engine/ghost.ts`) matches slot, exercise and scheme, and looks further back when a week doesn't have them. Like everything else that compares, it takes live weeks only.
-- **Conditioning** is planned like the sets: `planConditioning` in `src/engine/conditioning.ts` works it out from the week's days, and only sessions done are stored (`conditioning` rows, by `weekId`). It must never finish a week, hold one up or move a TM. Activity ids (`src/data/conditioning.ts`) are permanent, like exercise ids.
-- **Fatigue signs** (`src/engine/fatigue.ts`) only ever change what Start Week preselects, and it takes two. They need three normal weeks in a row, and leave out 1RM days, which are meant to end in a miss.
-- **Cycle reviews and milestones** are worked out when shown, never stored, so fixing an old set fixes them. `reviewBlocks` decides what a review covers: a whole 5/3/1 cycle, or four normal weeks.
-- **The spreadsheet** is for reading only and never counts as a backup. Text goes through `csvCell`, which stops a note that starts with `=` from running as a formula.
-- **Automatic backup** is a second database, not a change to the first: `db` is the phone's own or the account's, picked at launch (`src/db/connection.ts`). `src/db/account.ts` signs in, fills the account, checks every row and only then switches, always followed by a reload. Nothing may call `db.cloud.logout()` or sign in on `db` itself: the first empties the phone, the second can lose what's waiting. What goes into an account or a person's file is worked out from a backup in `src/db/person.ts`.
-- **Tables with a `profileId`** must be listed in `PERSONAL` in `src/db/person.ts`, or a person's file leaves them out. A test checks.
-- **Plans** are entries with status `planned` and an empty `sessionId` (`planDay` in `src/db/plans.ts`); `startSession` adopts them. Anything reading a person's entries must skip `planned` ones unless it wants plans, and anything that loops over "everyone in this session" must not run for an empty `sessionId`.
-- **Extra days** are entries whose `dayId` starts with `extra:` (`isExtraDay`). No program has them, so nothing may write one into `WeekRow.days`, and labels go through `findDay(program, dayId, entry.extra?.name)`.
-- **Week ids** and the ids of Start Week's TM changes are worked out (`weekId`, `weekTmId` in `src/engine/week.ts`), so the same week started on two phones is one week. Older weeks have random ids.
-- **What this phone is showing** (open tab, Rotate, folded exercises) is in `src/db/screen.ts`, saved in settings. The old fields on sessions and entries are only read as a fallback.
-- **A new table** goes in `TABLES` (`src/db/db.ts`) as well, or backups leave it out; one the group shares goes in `GROUP_TABLES`, which backups must leave out, and in `MAY` (`src/db/group.ts`) if members write it. A test checks the lists. Members can only write it once the leader's phone has the update, so say so on screen until then.
-- **The garage's group** is `src/db/group.ts` (who's in it, and `keepGroup`, which shares and takes over changes while the app is open) and `src/db/following.ts`. "The garage's group" in `docs/SYNC.md` has the rules and what the server does.
-- **Training together** never shares a workout: each phone logs its own and keeps one row in the group (`nowTraining`) of what its person is doing, which nobody else writes. Rules in `src/engine/together.ts`, saving in `src/db/together.ts`, and `useTogether` puts it on the workout screen. "Joining a workout" in `docs/SYNC.md` says why. Alone, sets stay out of the row, so logging sends nothing extra. An accessory is the same one on two phones if it shares a pick id or started as the same exercise (`knownAs`), so a swap (`swapAccessory`) keeps the id and stays private while changed sets and reps (`AccessoryPick.sized`, `newSize`) still reach it.
-- **Challenges** are made of parts: one row per person in `challenges`, which only their own phone writes, and every phone works out the same state from them (`src/engine/challenges.ts`). So nothing in one phone's part may depend on something the others can't see. `keepChallenges` in `src/db/challenges.ts` keeps this person's parts up to date while the app is open. How it ended goes in `results`, which is the person's own and in backups, and is keyed on the other's `profileId`, never their account. Scores compare people with themselves, and nobody is shown as last.
-- **Notifications** are sent by whoever's phone something happens on: `tell` in `src/db/notices.ts` puts one with what's waiting, and `keepNotices` sends it through `sender/worker.ts`. The wording and what counts as news are in `src/engine/notices.ts`. The sender stays a pass-through: it keeps nothing and can't read messages. Its key is only on Cloudflare, and replacing it would turn everyone's notifications off. For the dev build run `node sender/setup.mjs local`; the preview pane can't sign up for them, but a headless Edge with its own profile can.
-- **Following the group** is `ProgramRow.followsGroup`: `program` is the leader's as last taken, `overrides` is what's theirs, and `seen` is the version before the changes they haven't been told about. So `row.program` isn't what they run; use `loadProgram`. `editProgram` refuses for them; use `overrideSlot`.
-- **Restarted weeks** (`restartedAt`) stay in the table so their sets keep a home, but they don't count. Read a person's weeks with `loadWeeks` / `currentWeek` or filter with `liveWeeks`, except for deload ids (`deloadWeekIds` takes every week, so a restarted deload's light sets still never carry over). A week's `wave` puts it on a cycle week by hand; `waveIndex` counts on from it.
-- **Goals** are target e1RMs on the profile (`goals`); the forecasts are worked out in `src/engine/goals.ts` every time they're shown.
-- **One person per phone.** Whose it is lives in `settings` (`owner`), and `src/db/owner.ts` has everything about it. Screens get them from `useMe()`, inside the `Mine` route in `App.tsx`; `/session`, `/sessions/:id`, `/plan/:id` and Settings sit outside it, because a workout never waits for "Whose phone is this?". Rows still carry a `profileId`, so always filter by it: other people's may be in the same tables.
-- **Followers on the same phone (`followsProfileId`) and shared workouts** have no way in from the screens any more, but `followProfile`, `overrideSlot`, several participants in a session, and the workout screen's tabs and Rotate all stay: old backups hold them, and a group workout can be running when the update arrives. Training together from several phones uses the same tabs, but not several participants. The removed screens are in the `multi-profile` tag.
-- **Custom exercises** live in IndexedDB. `setCustomExercises` keeps a copy where `findExercise` sees it: `App` refreshes it on every change, and `addCustomExercise` does too. So use `findExercise` and `allExercises()`, never `EXERCISES` alone, anywhere a user's own exercise could turn up.
-- **Look:** the design tokens live at the top of `src/ui/styles.css`: type sizes in rem (`--fs-*`, which follow the iPhone's text size through Dynamic Type), spacing `--s1`–`--s5`, radii `--r-*`, surfaces up to `--surface-3`, and colour roles (amber `--accent` only for primary actions; `--warning` for warnings). Use them, not raw values. Numbers use `.num` / `--font-num` (SF Pro Rounded). Icons come from `src/ui/icons.tsx`; the mark from `src/ui/Mark.tsx`, which shares its shapes with `scripts/make-icons.mjs`. The dev build has a style page at `#/style`. The pre-redesign look is tagged `pre-redesign` (see `docs/LOOK.md`).
-- **Used all over,** so don't write another: `Back` / `BackLink`, `ToggleChips` (`src/ui/components/forms.tsx`), `StarPicker` (`RatingSheet.tsx`), `Chev` and `Fold` (`src/ui/icons.tsx`), `RangePicker` (`src/ui/charts/`), `clock` (`src/ui/format.ts`), `dayKey` (`src/engine/calendar.ts`). Things are only exported when another file uses them, so the build can point out unused code.
-- **Charts** are hand-drawn SVG (`src/ui/charts/`), no chart library. Series colours are `--chart-1` and `--chart-2`, validated for colour-blind separation on `--surface`; text stays in text colours.
-- **Custom schemes** work the same way: `setCustomSchemes`, `findScheme` and `allSchemes()`, never `SCHEMES` alone.
-- **What tests strength** (`testsStrength` in `src/engine/records.ts`) is a + set at 80% of the TM or more, a TM test or a 1RM attempt. It gets the long rest before it. The e1RM lines leave out a lighter day of a lift that has one of these, unless it went up anyway. In the same way, never compare a light day with a heavy one, or a deload with a normal week.
-- **Big steps:** a jump of 40% or more (light dumbbells) waits for a set of 20 (`BIG_STEP`). The slot then carries `reach`, and `setAt` gives the set as it is at the weight about to be lifted. Use it wherever a set still to do is shown.
-- **Week 1** starts with `ensureFirstWeek`, called before a bigger save and never inside one: if another phone started it already, the server turns down everything saved with it.
-- **Every preset calls its days d1 to d4,** with different lifts. `sameProgram` says whether two programs are versions of one, or a switch that starts the week over.
-- **Program edits** go through `editProgram` (it applies the change to the stored program inside a transaction, so quick taps can't undo each other) or `overrideSlot` for followers. Both check today's workout: nothing may remove a day someone is partway through, or drop or change a lift they've logged sets on.
-- **The garage** has one pair each of 45/35/25/15/10/5/2.5 plates, so 320 lb is the most a 45 lb barbell can hold.
+- Give a recommendation, in plain words. Ask about what they want, never about how to build it.
+- Training choices follow the best recent evidence for strength within the scheme, and say where it's thin.
+- One conversation per feature. Helpers (`.claude/agents/`) are welcome where they keep it short: `training-research` before a training choice, `phone-tester` for how a screen looks and works, `reviewer` once, when a feature is finished. Two or three at a time at most. Their model and effort are set in their files to spare the user's limits, so don't override them.

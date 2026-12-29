@@ -1,0 +1,5 @@
+#!/bin/sh
+# A push to main goes live on everyone's phone, so every push waits for the
+# check, whoever makes it: Claude, a terminal, or the button in the editor.
+# `npm ci` points Git at this folder (the "prepare" script in package.json).
+exec node scripts/check.mjs push

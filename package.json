@@ -10,6 +10,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc",
+    "check": "node scripts/check.mjs",
+    "look": "node scripts/phone.mjs",
+    "prepare": "git config core.hooksPath .githooks || exit 0",
     "icons": "node scripts/make-icons.mjs",
     "week": "node scripts/week.mjs"
   },

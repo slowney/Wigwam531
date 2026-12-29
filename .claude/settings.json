@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
+    "CLAUDE_CODE_SUBAGENT_EFFORT": "medium"
+  },
+  "permissions": {
+    "ask": [
+      "Bash(*wigwam-cloud*)",
+      "PowerShell(*wigwam-cloud*)"
+    ],
+    "deny": [
+      "Read(**/*.key)",
+      "Read(**/.dev.vars)",
+      "Read(~/Documents/wigwam-trial/*.key)",
+      "Read(~/Documents/wigwam-cloud/*.key)",
+      "Bash(*dexie-cloud.key*)",
+      "PowerShell(*dexie-cloud.key*)",
+      "Bash(*push*--no-verify*)",
+      "PowerShell(*push*--no-verify*)"
+    ]
+  }
+}

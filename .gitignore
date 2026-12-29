@@ -5,7 +5,11 @@ dev-dist/
 # The dev build's own key for notifications.
 .dev.vars
 *.local
+# Claude Code: what is only about this computer. The rest of .claude is shared.
 .claude/launch.json
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
 # Backups hold bodyweights and lifting history; the repo is public.
 wigwam531-backup-*.json
 .DS_Store
