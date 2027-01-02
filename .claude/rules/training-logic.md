@@ -41,6 +41,7 @@ That fixture was checked against the user's nSuns app, set by set, so a mismatch
 
 ## During a workout
 
+- **The order of today's accessories** is the order `EntryRow.accessories` holds them in. The plan, `setOrder` and `nextSet` follow it, and `moveAccessory` changes it. A superset goes where its first exercise is, and moves as one.
 - **Supersets** are lists of accessory pick ids on the workout entry. `setOrder` / `nextSet` go round by round, and `backToBack` decides when there's no rest. Groups store them by item position.
 - **Short on time** (`time.ts`) works everything out from the whole workout. `EntryRow.trim` remembers which skips and supersets it added, so undoing it leaves the ones made by hand. Pace comes from past workouts only, so it isn't recalculated with every set.
 

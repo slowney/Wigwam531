@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setCustomExercises } from '../src/data/exercises.ts'
-import { addAccessory, addToSuperset, applyAccessoryGroup, removeAccessory, swapAccessory, updateAccessory } from '../src/db/accessories.ts'
+import { addAccessory, addToSuperset, applyAccessoryGroup, moveAccessory, removeAccessory, swapAccessory, updateAccessory } from '../src/db/accessories.ts'
 import { exportBackup } from '../src/db/backup.ts'
 import { newId, type EntryRow, type SessionRow } from '../src/db/db.ts'
 import { acceptInvitation, createGroup, endGroup, invite, leaveGroup, removeFromGroup } from '../src/db/group.ts'
@@ -650,6 +650,21 @@ describe('accessories for everyone', () => {
     await meet()
     expect(await picksOf(bo)).toEqual([])
     expect(await picksOf(ann)).toEqual(['plank'])
+  })
+
+  it('go after the ones already there, in whatever order each person has put those', async () => {
+    await pick(ann, 'hammer-curl', false)
+    await pick(ann, 'plank', false)
+    await meet()
+    await join(bo)
+    await meet()
+    const mine = await entryOf(bo)
+    const at = (e: string) => mine.accessories.find((a) => a.exerciseId === e)!.id
+    await moveAccessory(mine.id, at('plank'), at('hammer-curl'), bo.db)
+    await pick(ann, 'face-pull')
+    await meet()
+    expect(await picksOf(bo)).toEqual(['plank', 'hammer-curl', 'face-pull'])
+    expect(await picksOf(ann)).toEqual(['hammer-curl', 'plank', 'face-pull'])
   })
 
   it('keep the pairs they came in', async () => {

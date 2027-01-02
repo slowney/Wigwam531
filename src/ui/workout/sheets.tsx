@@ -1,24 +1,25 @@
 import { useState } from 'react'
 import { exerciseName } from '../../data/exercises.ts'
-import { addAccessory, addToSuperset, leaveSuperset, removeAccessory, swapAccessory, updateAccessory } from '../../db/accessories.ts'
+import { addAccessory, addToSuperset, leaveSuperset, moveAccessory, removeAccessory, swapAccessory, updateAccessory } from '../../db/accessories.ts'
 import type { SetRow } from '../../db/db.ts'
 import { leaveOut, setMaxOut, skipSet, swapExercise, updateSet } from '../../db/logging.ts'
 import { makeSwapPermanent, saveAccessoryGroup } from '../../db/programs.ts'
 import { saveDay } from '../../db/savedDays.ts'
 import type { PlannedSet, PlannedSlot } from '../../engine/plan.ts'
 import type { AccessoryGroup } from '../../engine/program.ts'
-import { setAt, supersetOf } from '../../engine/session.ts'
+import { dayProgress, setAt, supersetOf } from '../../engine/session.ts'
 import { restricts } from '../../engine/suggest.ts'
 import { primaryMuscle, type Exercise, type Gym } from '../../engine/types.ts'
 import { AccessoryPicker } from '../components/AccessoryPicker.tsx'
 import { ExercisePicker } from '../components/ExercisePicker.tsx'
-import { MenuItem, Stepper } from '../components/forms.tsx'
+import { MenuItem, MoveButtons, Stepper } from '../components/forms.tsx'
 import { RepPicker, SetEditor, type SetValues } from '../components/SetEditor.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { listed, repRange } from '../format.ts'
+import { useTapGuard } from '../hooks.ts'
 import { exerciseOf, isBodyweight, sizeText, targetText, weightText } from './text.ts'
 import { TimeSheet } from './TimeSheet.tsx'
-import { hintsFor, lastTimeText, programSlotOf, readyWeight, setsOf, suggestBase, supersetPartners, swapDetail, type View } from './view.ts'
+import { aheadOf, hintsFor, lastTimeText, openRuns, programSlotOf, readyWeight, setsOf, suggestBase, supersetPartners, swapDetail, type View } from './view.ts'
 
 export type SheetState =
   | { kind: 'edit'; profileId: string; slotId: string; index: number }
@@ -31,6 +32,8 @@ export type SheetState =
   | { kind: 'resize'; profileId: string; slotId: string }
   | { kind: 'superset'; profileId: string; slotId: string }
   | { kind: 'goal'; profileId: string; slotId: string }
+  /** The accessories still to do, to put in another order. */
+  | { kind: 'order'; profileId: string }
   | { kind: 'saveGroup'; profileId: string }
   /** Making the workout fit the time there is. */
   | { kind: 'time'; profileId: string }
@@ -110,6 +113,23 @@ export function WorkoutSheet(props: {
   }
 
   if (sheet.kind === 'time') return <TimeSheet view={view} attempt={attempt} onClose={props.onClose} />
+
+  if (sheet.kind === 'order') {
+    return (
+      <OrderSheet
+        view={view}
+        others={props.others.length > 0}
+        onClose={props.onClose}
+        onMove={(pickId, beforeId) =>
+          // It stays open for the next move, so only a failure closes it.
+          moveAccessory(entry.id, pickId, beforeId).catch((e: unknown) => {
+            props.onClose()
+            props.onError((e as Error).message)
+          })
+        }
+      />
+    )
+  }
 
   const slot = view.slots.find((s) => s.slotId === sheet.slotId)
   if (!slot) return null
@@ -280,6 +300,7 @@ function LiftMenu(props: {
   const done = new Set(setsOf(view, slotId).map((s) => s.index))
   const left = slot.sets.flatMap((s, index) => (done.has(index) ? [] : [{ ...s, index }]))
   const leftOut = left.length > 0 && left.every((s) => s.skipped)
+  const ahead = pick && aheadOf(view, slotId)
   return (
     <Sheet title={exerciseName(slot.exerciseId)} onClose={props.onClose}>
       <div className="menu">
@@ -289,6 +310,20 @@ function LiftMenu(props: {
             hint={`Now ${sizeText(pick, exerciseOf(slot.exerciseId))}`}
             onClick={() => go('resize')}
           />
+        )}
+        {ahead && (
+          <MenuItem
+            label="Do this next"
+            hint={
+              ahead.after
+                ? `After ${listed(ahead.after.map((s) => exerciseName(s.exerciseId)))}`
+                : `Before the other ${view.extra ? 'exercises' : 'accessories'}`
+            }
+            onClick={() => attempt(moveAccessory(entry.id, slotId, ahead.before))}
+          />
+        )}
+        {pick && openRuns(view).length > 1 && (
+          <MenuItem label="Change the order…" onClick={() => props.onSheet({ kind: 'order', profileId: profile.id })} />
         )}
         {pick && !started && (
           <MenuItem
@@ -362,6 +397,49 @@ function LiftMenu(props: {
           <p className="muted small">Sets are logged for this lift, so it can't be swapped now. To change or skip a set, tap the line of sets.</p>
         )}
       </div>
+    </Sheet>
+  )
+}
+
+/** What's still to do, one to a row, to move up and down. A superset is one row. */
+function OrderSheet(props: { view: View; others: boolean; onClose: () => void; onMove: (pickId: string, beforeId: string) => void }) {
+  const { view } = props
+  const rows = openRuns(view).map(({ letter, slots }) => {
+    const first = slots[0]!
+    const { done, total } = dayProgress(slots, view.logged)
+    const pick = view.person.entry.accessories.find((a) => a.id === first.slotId)
+    const what = letter ? 'Superset' : pick ? sizeText(pick, exerciseOf(first.exerciseId)) : ''
+    return {
+      id: first.slotId,
+      name: slots.map((s) => exerciseName(s.exerciseId)).join(' + '),
+      detail: [what, ...(done > 0 ? [`${done} of ${total} sets done`] : [])].join(' · '),
+    }
+  })
+  // Rows trade places under the finger, so the second half of a double tap would move one back.
+  const isRealTap = useTapGuard(rows.map((r) => r.id).join())
+  return (
+    <Sheet title="Change the order" onClose={props.onClose}>
+      <p className="muted small">{props.others ? 'Just for you, and just for today.' : 'Just for today.'}</p>
+      <ul className="list">
+        {rows.map((row, i) => (
+          <li key={row.id} className="edit-row">
+            <span className="edit-main grow">
+              <strong>{row.name}</strong>
+              <span className="muted small">{row.detail}</span>
+            </span>
+            <MoveButtons
+              label={row.name}
+              first={i === 0}
+              last={i === rows.length - 1}
+              onMove={(delta) => {
+                // Down is the same as the one below going up.
+                const [moving, before] = delta < 0 ? [row, rows[i - 1]!] : [rows[i + 1]!, row]
+                if (isRealTap()) props.onMove(moving.id, before.id)
+              }}
+            />
+          </li>
+        ))}
+      </ul>
     </Sheet>
   )
 }

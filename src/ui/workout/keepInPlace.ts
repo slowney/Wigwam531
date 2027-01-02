@@ -9,6 +9,8 @@ export const WORKOUT_END_ID = 'workout-end'
 export const UNDO_ABOVE_ID = 'undo-above'
 /** Where the lifts begin: whatever comes or goes above it moves them all. */
 export const LIFTS_ID = 'workout-lifts'
+/** Where the accessories begin. */
+export const ACCESSORIES_ID = 'workout-accessories'
 
 /** Left free for the rest bar while there isn't one, so the next set doesn't move as rests come and go. */
 const REST_ROOM = 73
@@ -42,6 +44,11 @@ export function scrollFor(
   return Math.max(0, inPlace, wholeThing)
 }
 
+/** Whether these are the same ones in another order. One that comes or goes, from someone else's phone say, isn't a move. */
+export function isReordered(before: ReadonlyArray<string>, after: ReadonlyArray<string>): boolean {
+  return before.length === after.length && before.some((id, i) => id !== after[i]) && before.every((id) => after.includes(id))
+}
+
 /**
  * Keeps the check mark under the thumb: whenever `key` changes (another set,
  * another lifter), the next set is scrolled to the same place on the screen.
@@ -51,10 +58,15 @@ export function scrollFor(
  * Between those, the page stays where it was put. A rest bar coming or going
  * in the header moves everything under it, and so do the tabs once someone
  * else is training too, so that's scrolled back out.
+ *
+ * Moving an accessory takes it away from where it was tapped, so then the page
+ * goes to where it went: under the next set, or with a main lift up, to the
+ * start of the accessories. `order` is their ids.
  */
-export function useKeepInPlace(key: string | undefined, header: RefObject<HTMLElement | null>): void {
+export function useKeepInPlace(key: string | undefined, order: ReadonlyArray<string>, header: RefObject<HTMLElement | null>): void {
   const lastKey = useRef<string>(undefined)
   const lastTop = useRef<number>(undefined)
+  const lastOrder = useRef(order)
   useLayoutEffect(() => {
     const head = header.current
     const scroller = head?.closest('.scroller')
@@ -62,22 +74,31 @@ export function useKeepInPlace(key: string | undefined, header: RefObject<HTMLEl
     const top = document.getElementById(LIFTS_ID)?.offsetTop
     const grew = top === undefined || lastTop.current === undefined ? 0 : top - lastTop.current
     lastTop.current = top
-    if (key === lastKey.current) {
-      if (grew) scroller.scrollTop += grew
-      return
-    }
+    const moved = isReordered(lastOrder.current, order)
+    lastOrder.current = order
+    const sameSet = key === lastKey.current
     lastKey.current = key
+    if (sameSet && grew) scroller.scrollTop += grew
+    if (sameSet && !moved) return
     const target = [NEXT_SET_ID, NEXT_CARD_ID, WORKOUT_END_ID].map((id) => document.getElementById(id)).find(Boolean)
     if (!target) return
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
     const resting = head.querySelector('.restbar') !== null
     const from = scroller.getBoundingClientRect().top
+    const clear = head.offsetHeight + (resting ? 0 : REST_ROOM)
     const box = target.getBoundingClientRect()
+    const accessories = document.getElementById(ACCESSORIES_ID)?.getBoundingClientRect().top
+    if (sameSet && accessories !== undefined && box.top < accessories) {
+      // A main lift is up, and that's not where anyone moving accessories is looking.
+      const hidden = from + clear - accessories
+      if (hidden > 0) scroller.scrollTop -= hidden
+      return
+    }
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
     const undo = document.getElementById(UNDO_ABOVE_ID)?.getBoundingClientRect().top
     scroller.scrollTop = scrollFor(
       { scrollTop: scroller.scrollTop, height: scroller.clientHeight },
       { top: box.top - from, bottom: box.bottom - from },
-      head.offsetHeight + (resting ? 0 : REST_ROOM) + leadOver(rem, undo === undefined ? undefined : box.top - undo),
+      clear + leadOver(rem, undo === undefined ? undefined : box.top - undo),
     )
   })
 }

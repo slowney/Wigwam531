@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode } 
 import { Link, useNavigate } from 'react-router'
 import { MUSCLE_LABELS, MUSCLES, type Muscle } from '../../engine/types.ts'
 import { useTapGuard } from '../hooks.ts'
+import { Icon } from '../icons.tsx'
 
 export const PROFILE_COLORS = [
   { value: '#f2a33a', name: 'Amber' },
@@ -263,6 +264,32 @@ export function MenuItem(props: { label: string; hint?: string; confirm?: string
       <span>{armed ? props.confirm : props.label}</span>
       {props.hint && <span className="muted small">{props.hint}</span>}
     </button>
+  )
+}
+
+/** ↑ and ↓ for one row of a list whose order can change. */
+export function MoveButtons(props: { label: string; first: boolean; last: boolean; onMove: (delta: -1 | 1) => void }) {
+  return (
+    <span className="move-buttons">
+      <button
+        type="button"
+        className="btn btn-quiet step"
+        aria-label={`Move ${props.label} up`}
+        disabled={props.first}
+        onClick={() => props.onMove(-1)}
+      >
+        <Icon name="up" />
+      </button>
+      <button
+        type="button"
+        className="btn btn-quiet step"
+        aria-label={`Move ${props.label} down`}
+        disabled={props.last}
+        onClick={() => props.onMove(1)}
+      >
+        <Icon name="down" />
+      </button>
+    </span>
   )
 }
 

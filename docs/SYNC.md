@@ -117,8 +117,8 @@ their own and that person's, worked out at their own weights.
 - **Picks go to everyone in the workout.** "Picks also go to…" marks them as shared in
   the row, and the others' phones add them, at each person's own usual sets and
   reps. A pick keeps its id everywhere, so it's only taken once and stays gone
-  once removed. The same exercise picked twice is one. Extra days stay apart. A pick of a custom
-  exercise carries the exercise with it.
+  once removed. The same exercise picked twice is one. It goes on the end, and everyone keeps
+  their own order. Extra days stay apart. A pick of a custom exercise carries the exercise with it.
 - **Changed sets and reps go to everyone** (`sizes` in the row), whoever changes them, and
   the latest change counts. That goes for accessories that come with the day too, and for
   whoever joins later. Unticking "Also for…" keeps a change to yourself, and then the others'

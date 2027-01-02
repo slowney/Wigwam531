@@ -240,7 +240,7 @@ Picked at Start Week instead of a normal week.
 
 ### Planning a day ahead
 
-- **Plan** on Home's Today card and on each to-do day of the week page opens that day on the workout screen in planning mode: main lifts folded to a line (they can still be swapped), accessories fully editable (suggestions, Fill all, groups, sets × reps, supersets). Nothing can be logged.
+- **Plan** on Home's Today card and on each to-do day of the week page opens that day on the workout screen in planning mode: main lifts folded to a line (they can still be swapped), accessories fully editable (suggestions, Fill all, groups, sets × reps, supersets, order). Nothing can be logged.
 - A plan is an entry with status `planned` and no session. Only choices are stored; weights are worked out when it's shown, so a TM change before the workout still counts.
 - Starting that day (from Home, Start workout, or the plan's own Start button) picks the plan up. Cancelling that workout makes it a plan again.
 - Home shows "Planned: …" under the day; the week page shows it in place of the accessory summary.
@@ -482,6 +482,7 @@ failed set (no reps) doesn't count toward the working weight.
   - **Undo** is on the set just logged. After a lift's last set, which folds it, it's in a box of its own right above what's next, with the lift's name.
   - **Accessory groups:** a program day's saved groups, ranked by how the workouts that used them went and by what's behind this week; one tap adds a group.
   - **Out of order:** the main lifts run in order, but each accessory's next set is always ready to log, since accessories get done whenever the bar is busy.
+  - **Changing the order:** an accessory's ⋯ menu has "Do this next", which puts it before the others, or right after the one that's up if you've started it. "Change the order…" lists what's still to do, with ↑ / ↓. A superset moves as one. It's just for today, and whoever trains with you keeps their own order.
   - **Per set:** swap, notes and RPE.
   - **Accessories:** slots with the picker, plus Fill all.
   - **Exercises fold.** Tap a header to fold an exercise to one line. Finished ones fold themselves unless opened by hand, and the choice is saved with the workout.

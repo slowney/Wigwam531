@@ -9,9 +9,9 @@ import { startSession } from '../src/db/sessions.ts'
 import { startWeeks } from '../src/db/weeks.ts'
 import { loadPast, loadWorkout } from '../src/db/workout.ts'
 import type { WeekType } from '../src/engine/plan.ts'
-import { leadOver, scrollFor } from '../src/ui/workout/keepInPlace.ts'
+import { isReordered, leadOver, scrollFor } from '../src/ui/workout/keepInPlace.ts'
 import { plannedLineOf, plannedSummary, platesText, quickAmounts, restLeft, shiftRest } from '../src/ui/workout/text.ts'
-import { hintsFor, personOf, setsOf, undoSpot, viewOf, type UndoSpot } from '../src/ui/workout/view.ts'
+import { aheadOf, hintsFor, openRuns, personOf, setsOf, undoSpot, viewOf, type UndoSpot } from '../src/ui/workout/view.ts'
 import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
 
 describe('keeping the next set in place', () => {
@@ -43,6 +43,15 @@ describe('keeping the next set in place', () => {
     expect(placed(0, 1_000, 1_160, offset, 500).bottom).toBeLessThan(500)
     // One that fits in the usual room moves nothing.
     expect(leadOver(17, 120)).toBe(leadOver(17))
+  })
+
+  it('follows an accessory that was moved, not one that was added, swapped or taken out', () => {
+    expect(isReordered(['a', 'b', 'c'], ['c', 'a', 'b'])).toBe(true)
+    expect(isReordered(['a', 'b'], ['a', 'b'])).toBe(false)
+    expect(isReordered(['a', 'b'], ['a', 'b', 'c'])).toBe(false)
+    expect(isReordered(['a', 'b'], ['b'])).toBe(false)
+    // One out and another in, or somebody else's workout.
+    expect(isReordered(['a', 'b'], ['b', 'c'])).toBe(false)
   })
 })
 
@@ -115,6 +124,39 @@ describe('where Undo goes', () => {
   it('with the screen, when that goes on to another lifter', async () => {
     const { ids: [row], view } = await extraDay('db-row')
     expect(undoSpot(await view(), { kind: 'logged', profileId: 'someone', slotId: 'theirs', moved: true })).toEqual({ place: 'above', slotId: row })
+  })
+})
+
+describe('doing an accessory next', () => {
+  const names = (slots?: Array<{ exerciseId: string }>) => slots?.map((s) => s.exerciseId)
+
+  it('puts it before the others, and has nothing to do for the one that is up', async () => {
+    const { ids: [row, curl, face], view } = await extraDay('db-row', 'hammer-curl', 'face-pull')
+    const now = await view()
+    expect(aheadOf(now, face)).toEqual({ before: row })
+    expect(aheadOf(now, curl)).toEqual({ before: row })
+    expect(aheadOf(now, row)).toBeUndefined()
+  })
+
+  it('finishes one that is halfway first, a whole superset if it is one', async () => {
+    const { db, entryId, ids: [row, curl, face], add, log, view } = await extraDay('db-row', 'hammer-curl', 'face-pull')
+    await log(row)
+    expect(aheadOf(await view(), face)).toMatchObject({ before: curl })
+    expect(aheadOf(await view(), curl)).toBeUndefined()
+    await addToSuperset(entryId, row, curl, db)
+    const crunch = await add('cable-crunch')
+    const ahead = aheadOf(await view(), crunch)
+    expect(ahead?.before).toBe(face)
+    expect(names(ahead?.after)).toEqual(['db-row', 'hammer-curl'])
+  })
+
+  it('leaves the ones that are done out of it', async () => {
+    const { ids: [row, curl, face], log, view } = await extraDay('db-row', 'hammer-curl', 'face-pull')
+    await log(row, row, row)
+    const now = await view()
+    expect(openRuns(now).flatMap((run) => names(run.slots))).toEqual(['hammer-curl', 'face-pull'])
+    expect(aheadOf(now, face)).toEqual({ before: curl })
+    expect(aheadOf(now, row)).toBeUndefined()
   })
 })
 

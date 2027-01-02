@@ -39,12 +39,12 @@ import {
   updateMainSlot,
 } from '../../engine/programEdit.ts'
 import { ExercisePicker } from '../components/ExercisePicker.tsx'
-import { BackLink, ConfirmButton, Segmented, Stepper } from '../components/forms.tsx'
+import { BackLink, ConfirmButton, MoveButtons, Segmented, Stepper } from '../components/forms.tsx'
 import { SaveTemplateSheet, SlotMeta, useNotice, type Tms } from '../components/programParts.tsx'
 import { SlotSheet } from '../components/SlotSheet.tsx'
 import { SwitchProgramSheet } from '../components/SwitchProgramSheet.tsx'
 import { accessoryText, listed, shapeText } from '../format.ts'
-import { Chev, Fold, Icon } from '../icons.tsx'
+import { Chev, Fold } from '../icons.tsx'
 import { useLive } from '../hooks.ts'
 import { useMe } from '../me.ts'
 import { FollowedProgram } from './FollowedProgram.tsx'
@@ -65,32 +65,6 @@ const FOCUS_HELP: Record<DayFocus, string> = {
   full: 'Suggestions follow whatever is furthest behind for the week.',
 }
 const TIER_BY_POSITION: Tier[] = ['T1', 'T2', 'T3']
-
-function MoveButtons(props: { label: string; first: boolean; last: boolean; onMove: (delta: -1 | 1) => void }) {
-  return (
-    <span className="move-buttons">
-      <button
-        type="button"
-        className="btn btn-quiet step"
-        aria-label={`Move ${props.label} up`}
-        disabled={props.first}
-        onClick={() => props.onMove(-1)}
-      >
-        <Icon name="up" />
-      </button>
-      <button
-        type="button"
-        className="btn btn-quiet step"
-        aria-label={`Move ${props.label} down`}
-        disabled={props.last}
-        onClick={() => props.onMove(1)}
-      >
-        <Icon name="down" />
-      </button>
-    </span>
-  )
-}
-
 
 export function ProgramEditor() {
   const me = useMe()

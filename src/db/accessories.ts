@@ -4,13 +4,14 @@ import { DELOAD_ACCESSORY_SETS, dayParts, foreverPicks, lighterPicks } from '../
 import { isExtraDay } from '../engine/extra.ts'
 import type { AccessoryPick } from '../engine/plan.ts'
 import type { AccessoryGroup, ProgramDay } from '../engine/program.ts'
+import { supersetOf } from '../engine/session.ts'
 import { knownAs } from '../engine/together.ts'
 import { db as defaultDb, items, newId, type EntryRow, type WeekRow, type WigwamDb } from './db.ts'
 import { workingSetsLogged } from './logging.ts'
 import { loadWeeks } from './weeks.ts'
 
 // Today's accessories: picking them, whole groups of them, their sets and
-// reps, and supersets.
+// reps, their order, and supersets.
 
 /**
  * Fills the open slots, all in one save. `beside` is how many accessories there
@@ -295,6 +296,27 @@ export async function removeAccessory(entryId: string, pickId: string, db: Wigwa
         supersets: withoutPick(entry.supersets, pickId),
       })
     }
+  })
+}
+
+/**
+ * Puts an accessory right before another for today. They're done in the order
+ * they're stored. A superset goes as one, and nothing ends up inside another.
+ * It moves things in the list as it is now, so what just came from someone
+ * else's phone stays, and a second tap changes nothing.
+ */
+export async function moveAccessory(entryId: string, pickId: string, beforeId: string, db: WigwamDb = defaultDb): Promise<void> {
+  await db.transaction('rw', db.entries, async () => {
+    const entry = await db.entries.get(entryId)
+    if (!entry) return
+    const moving = supersetOf(entry.supersets, pickId) ?? [pickId]
+    const ahead = supersetOf(entry.supersets, beforeId) ?? [beforeId]
+    const rest = entry.accessories.filter((a) => !moving.includes(a.id))
+    const at = rest.findIndex((a) => ahead.includes(a.id))
+    // Taken out meanwhile, or its own superset partner.
+    if (at < 0) return
+    const moved = entry.accessories.filter((a) => moving.includes(a.id))
+    await db.entries.update(entryId, { accessories: [...rest.slice(0, at), ...moved, ...rest.slice(at)] })
   })
 }
 

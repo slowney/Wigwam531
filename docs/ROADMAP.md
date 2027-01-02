@@ -23,6 +23,8 @@ Built and tested, but nobody has used them for real yet.
 
 - [ ] The tab bar stays put when the app comes back mid-workout, and the space under it looks right
 - [ ] The set editor fits on the screen
+- [ ] The rep buttons on a line of their own, and Undo right above the next exercise after a lift's last set
+- [ ] Moving an accessory mid-workout: "Do this next", and the arrows in "Change the order…"
 - [ ] Progress and a cycle review make sense with your own numbers
 - [ ] "Save as a spreadsheet" opens the share sheet
 - [ ] Automatic backup, after a real workout or two

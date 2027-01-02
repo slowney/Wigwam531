@@ -27,7 +27,7 @@ import { listed } from '../format.ts'
 import { useLive, useOnceReady, useTapGuard, useWakeLock } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { GroupChoices, SavedDayChoices } from '../workout/choices.tsx'
-import { LIFTS_ID, UNDO_ABOVE_ID, useKeepInPlace, WORKOUT_END_ID } from '../workout/keepInPlace.ts'
+import { ACCESSORIES_ID, LIFTS_ID, UNDO_ABOVE_ID, useKeepInPlace, WORKOUT_END_ID } from '../workout/keepInPlace.ts'
 import { LiftCard } from '../workout/LiftCard.tsx'
 import { NotesField } from '../workout/NotesField.tsx'
 import { DayProgress, PersonTabs, RestBar, tabOf, type PersonTab } from '../workout/rest.tsx'
@@ -117,6 +117,7 @@ export function Session({ planId }: { planId?: string } = {}) {
   )
   useKeepInPlace(
     workout?.session && active && !watched ? [active.person.entry.id, active.next?.slotId, active.next?.index].join(':') : undefined,
+    active?.person.entry.accessories.map((a) => a.id) ?? [],
     header,
   )
 
@@ -422,7 +423,7 @@ export function Session({ planId }: { planId?: string } = {}) {
           </Fragment>
         ))}
 
-      <div className="acc-head">
+      <div className="acc-head" id={ACCESSORIES_ID}>
         <h2 className="grow no-margin">
           {active.extra ? 'Exercises' : 'Accessories'}
           {active.day !== 'full' && <span className="muted small"> · {DAY_FOCUS_LABELS[active.day]} day</span>}

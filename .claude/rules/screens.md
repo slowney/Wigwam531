@@ -23,7 +23,7 @@ paths:
 
 ## Parts used all over, so don't write another
 
-`Back` / `BackLink`, `ToggleChips` (`components/forms.tsx`), `StarPicker` (`components/RatingSheet.tsx`), `Chev` and `Fold` (`icons.tsx`), `RangePicker` (`charts/`), `clock` (`format.ts`), `dayKey` (`src/engine/calendar.ts`). Things are only exported when another file uses them, so the build can point out unused code.
+`Back` / `BackLink`, `ToggleChips`, `MoveButtons` (`components/forms.tsx`), `StarPicker` (`components/RatingSheet.tsx`), `Chev` and `Fold` (`icons.tsx`), `RangePicker` (`charts/`), `clock` (`format.ts`), `dayKey` (`src/engine/calendar.ts`). Things are only exported when another file uses them, so the build can point out unused code.
 
 ## Data
 

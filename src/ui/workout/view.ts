@@ -310,17 +310,36 @@ export function accessoryRuns(view: View): Array<{ letter?: string; slots: Plann
   return runs
 }
 
+const hasSetsLeft = (view: View, slots: PlannedSlot[]): boolean => {
+  const { done, total } = dayProgress(slots, view.logged)
+  return done < total
+}
+
+/** The accessories still to do, a superset together: what's left to put in order. */
+export const openRuns = (view: View): Array<{ letter?: string; slots: PlannedSlot[] }> =>
+  accessoryRuns(view).filter((run) => hasSetsLeft(view, run.slots))
+
+/**
+ * What "Do this next" puts an accessory before. That's the first one still to
+ * do, or the one after it when that's been started: nobody wants to leave one
+ * halfway (`after`). Undefined when it's next already, or done.
+ */
+export function aheadOf(view: View, slotId: string): { before: string; after?: PlannedSlot[] } | undefined {
+  const open = openRuns(view)
+  const at = open.findIndex((run) => run.slots.some((s) => s.slotId === slotId))
+  const started = open[0]?.slots.some((s) => setsOf(view, s.slotId).length > 0)
+  const front = at > 0 && started ? 1 : 0
+  if (at <= front) return undefined
+  return { before: open[front]!.slots[0]!.slotId, ...(front ? { after: open[0]!.slots } : {}) }
+}
+
 /** Accessories this one could pair with: others with sets left, in no superset or one with room. */
 export function supersetPartners(view: View, slotId: string): PlannedSlot[] {
-  const left = (s: PlannedSlot) => {
-    const p = dayProgress([s], view.logged)
-    return p.done < p.total
-  }
   return view.slots.filter(
     (s) =>
       s.role === 'accessory' &&
       s.slotId !== slotId &&
-      left(s) &&
+      hasSetsLeft(view, [s]) &&
       (supersetOf(view.person.entry.supersets, s.slotId)?.length ?? 1) < MAX_SUPERSET,
   )
 }
