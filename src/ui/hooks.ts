@@ -35,6 +35,17 @@ export function useTapGuard(key: string): () => boolean {
 }
 
 /**
+ * A value once what belongs with it is there, and the one before until then.
+ * Something saved is known a few frames before the screen has loaded it, and
+ * showing one without the other moves everything twice.
+ */
+export function useOnceReady<T>(value: T, ready: boolean): T {
+  const [shown, setShown] = useState(value)
+  if (ready && shown !== value) setShown(value)
+  return ready ? value : shown
+}
+
+/**
  * Keeps the screen on while a workout is open, so rest countdowns stay in
  * view. iOS drops the lock whenever the app is hidden, so it's taken again
  * each time the app comes back.

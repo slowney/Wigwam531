@@ -479,7 +479,7 @@ failed set (no reps) doesn't count toward the working weight.
   - **Skipping a set:** "Skip this set today" leaves a set out (tap it to put it back). To drop it for good, edit the lift's sets in the program.
   - **Skipping a day:** "Skip this day" on Home's Today card and on the week page, and "Skip Day N" in a workout until a working set is logged. The day is marked skipped, and its lifts keep their TMs.
   - **Supersets:** "Superset with…" on an accessory pairs it with another (three at most). They show together as A1/A2, sets go round by round, and there's no rest or bar hand-over until the round is done, in whichever order it's done. Saving the accessories as a group keeps the supersets.
-  - **Undo** is on the set just logged.
+  - **Undo** is on the set just logged. After a lift's last set, which folds it, it's in a box of its own right above what's next, with the lift's name.
   - **Accessory groups:** a program day's saved groups, ranked by how the workouts that used them went and by what's behind this week; one tap adds a group.
   - **Out of order:** the main lifts run in order, but each accessory's next set is always ready to log, since accessories get done whenever the bar is busy.
   - **Per set:** swap, notes and RPE.

@@ -24,10 +24,10 @@ import { RatingSheet } from '../components/RatingSheet.tsx'
 import type { SetValues } from '../components/SetEditor.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { listed } from '../format.ts'
-import { useLive, useTapGuard, useWakeLock } from '../hooks.ts'
+import { useLive, useOnceReady, useTapGuard, useWakeLock } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { GroupChoices, SavedDayChoices } from '../workout/choices.tsx'
-import { LIFTS_ID, useKeepInPlace, WORKOUT_END_ID } from '../workout/keepInPlace.ts'
+import { LIFTS_ID, UNDO_ABOVE_ID, useKeepInPlace, WORKOUT_END_ID } from '../workout/keepInPlace.ts'
 import { LiftCard } from '../workout/LiftCard.tsx'
 import { NotesField } from '../workout/NotesField.tsx'
 import { DayProgress, PersonTabs, RestBar, tabOf, type PersonTab } from '../workout/rest.tsx'
@@ -36,7 +36,7 @@ import { exerciseOf, platesText, targetText, weightText } from '../workout/text.
 import { minutesLeft } from '../workout/TimeSheet.tsx'
 import { useTogether } from '../workout/useTogether.ts'
 import { useWorkout } from '../workout/useWorkout.ts'
-import { accessoryRuns, isFolded, raceText, readyWeight, suggestBase, type View } from '../workout/view.ts'
+import { accessoryRuns, raceText, readyWeight, suggestBase, undoSpot, type View } from '../workout/view.ts'
 import { ShotCard, shotSet } from '../workout/ShotCard.tsx'
 import { Offers, TheirTurn, Watching } from '../workout/Watching.tsx'
 
@@ -97,12 +97,13 @@ export function Session({ planId }: { planId?: string } = {}) {
   const [rateTarget, setRateTarget] = useState<{ profileId: string; exerciseId: string }>()
   const [quickAdd, setQuickAdd] = useState<{ profileId: string; name: string }>()
   const [sharePicks, setSharePicks] = useState(true)
-  const [undoable, setUndoable] = useState<Undoable>()
+  const [latest, setUndoable] = useState<Undoable>()
   const [error, setError] = useState<string>()
   const header = useRef<HTMLDivElement>(null)
   useWakeLock(Boolean(workout?.session))
 
   const views = workout?.views ?? []
+  const undoable = useOnceReady(latest, latest?.kind !== 'logged' || views.some((v) => v.logged.some((s) => s.id === latest.setId)))
   const together = useTogether(workout?.session, views)
   const shots = useLive(() => loadShots(), [])
   /** Someone training along on their own phone, whose tab is open. A reload goes back to your own. */
@@ -160,6 +161,7 @@ export function Session({ planId }: { planId?: string } = {}) {
     })
     // Already saved by an earlier tap, which has moved things on too.
     if (setId === undefined) return
+    const exercise = exerciseOf(slot.exerciseId)
     setUndoable({
       kind: 'logged',
       setId,
@@ -167,7 +169,12 @@ export function Session({ planId }: { planId?: string } = {}) {
       profileId: v.person.profile.id,
       slotId: slot.slotId,
       moved: v.next?.slotId === slot.slotId && v.next.index === index,
-      text: `${v.person.profile.name}: ${weightText(values.weight, exerciseOf(slot.exerciseId))} × ${values.reps}`,
+      // Away from its lift, so it says which one, and whose when several people log here.
+      text: [
+        ...(views.length > 1 ? [v.person.profile.name] : []),
+        exerciseName(slot.exerciseId),
+        `${weightText(values.weight, exercise)} × ${values.reps}${exercise?.unit === 'seconds' ? ' s' : ''}`,
+      ].join(' · '),
     })
     if (!rotate || views.length < 2 || onwards) return
     const next = lifterAfter(views, v)
@@ -222,18 +229,7 @@ export function Session({ planId }: { planId?: string } = {}) {
   const picked = entry.accessories.filter((a) => !a.pinned).length
   const emptySlots = Math.max(0, active.flexSlots - picked)
 
-  // Undo sits on the set itself while it's showing. When the screen has moved
-  // on to another lift or lifter, it follows, to just under what's up now.
-  const undoShowing =
-    undoable?.kind === 'logged' &&
-    undoable.profileId === profile.id &&
-    active.slots.some((s) => s.slotId === undoable.slotId && !isFolded(active, s))
-  const undoBelow =
-    undoable === undefined || undoShowing
-      ? undefined
-      : undoable.profileId === profile.id && !(undoable.kind === 'logged' && undoable.moved)
-        ? undoable.slotId
-        : (active.next?.slotId ?? WORKOUT_END_ID)
+  const undoAt = undoable && undoSpot(active, undoable)
   const upNextId = rotate && active.next && !straightOn(active, active.next) ? lifterAfter(views, active) : undefined
   const upNext = upNextId !== profile.id ? views.find((v) => v.person.profile.id === upNextId) : undefined
   const others = session ? (together?.others ?? []) : []
@@ -251,7 +247,7 @@ export function Session({ planId }: { planId?: string } = {}) {
   ]
 
   const undoStrip = undoable && (
-    <div className="card undo-strip" role="status">
+    <div id={undoAt?.place === 'above' ? UNDO_ABOVE_ID : undefined} className="card undo-strip" role="status">
       <span className="grow num">{undoable.text}</span>
       <button type="button" className="btn btn-quiet btn-small" onClick={() => isRealTap() && run(() => takeBack(undoable))}>
         Undo
@@ -260,36 +256,38 @@ export function Session({ planId }: { planId?: string } = {}) {
   )
 
   const card = (slot: PlannedSlot, supersetLabel?: string) => (
-    <LiftCard
-      key={`${entry.id}:${slot.slotId}`}
-      view={active}
-      slot={slot}
-      gym={gym}
-      run={run}
-      supersetLabel={supersetLabel}
-      planning={Boolean(plan)}
-      onLog={(...set) => {
-        if (isRealTap()) run(() => log(active, ...set))
-      }}
-      // One Undo at a time, for the last thing done: with Rotate on, this
-      // person's last set isn't it while the strip offers someone else's.
-      onUndo={
-        undoable && !undoShowing
-          ? undefined
-          : (set) => {
-              if (isRealTap()) run(() => undoLogged({ setId: set.id, entryId: entry.id, profileId: profile.id }))
-            }
-      }
-      onSheet={(s) => isRealTap() && setSheet(s)}
-      onWarmups={(s, done) => isRealTap() && run(() => warmUp(s, done))}
-    />
+    <Fragment key={`${entry.id}:${slot.slotId}`}>
+      {undoAt?.place === 'above' && undoAt.slotId === slot.slotId && undoStrip}
+      <LiftCard
+        view={active}
+        slot={slot}
+        gym={gym}
+        run={run}
+        supersetLabel={supersetLabel}
+        planning={Boolean(plan)}
+        onLog={(...set) => {
+          if (isRealTap()) run(() => log(active, ...set))
+        }}
+        // One Undo at a time, for the last thing done: with Rotate on, this
+        // person's last set isn't it while the strip offers someone else's.
+        onUndo={
+          undoAt && undoAt.place !== 'set'
+            ? undefined
+            : (set) => {
+                if (isRealTap()) run(() => undoLogged({ setId: set.id, entryId: entry.id, profileId: profile.id }))
+              }
+        }
+        onSheet={(s) => isRealTap() && setSheet(s)}
+        onWarmups={(s, done) => isRealTap() && run(() => warmUp(s, done))}
+      />
+    </Fragment>
   )
   // Where a shot was called, or could be. Below the next set, so it never moves that.
   const shotSlot = session && mine && shots?.ready && (shots.mine || others.length > 0) ? (shots.mine?.slotId ?? shotSet(active)?.slot.slotId) : undefined
-  /** What goes under a lift: Undo for a set that's out of sight, and who's up next. */
+  /** What goes under a lift: Undo for a set of its own that's out of sight, and who's up next. */
   const under = (slots: PlannedSlot[]) => (
     <>
-      {slots.some((s) => s.slotId === undoBelow) && undoStrip}
+      {undoAt?.place === 'under' && slots.some((s) => s.slotId === undoAt.slotId) && undoStrip}
       {upNext && slots.some((s) => s.slotId === active.next?.slotId) && (
         <UpNext view={upNext} gym={gym} besides={nextSlot?.exerciseId} />
       )}
@@ -530,7 +528,7 @@ export function Session({ planId }: { planId?: string } = {}) {
         </div>
       )}
 
-      {undoBelow === WORKOUT_END_ID && undoStrip}
+      {undoAt?.place === 'end' && undoStrip}
       {session && (
         <div className="session-foot" id={WORKOUT_END_ID}>
           <ConfirmButton

@@ -1146,16 +1146,24 @@ h2 {
   white-space: nowrap;
 }
 
+/* All of the line that − and + leave (two of them and the gaps, with a pixel
+   to spare). By its own width, a short weight let the next button up beside them. */
 .set-current.set-nudged:not(.set-ready) .set-main {
-  flex: 1 0 auto;
+  flex: 1 0 calc(100% - 2 * var(--tap) - 17px);
 }
 
-.set-current:not(.set-ready) > :not(.set-main):not(.nudge) {
+/* :where() so that this loses to the buttons' own sizes below. */
+.set-current:not(.set-ready) > :where(:not(.set-main, .nudge)) {
   flex: 1;
 }
 
 .set-current:not(.set-ready) > .quick-reps {
-  flex: 1 0 calc(100% + 10px);
+  flex: 1 0 100%;
+}
+
+/* The many-button kind runs closer to the edge on both sides. */
+.set-current.set-wide:not(.set-ready) > .quick-reps {
+  flex-basis: calc(100% + 10px);
   margin-right: -4px;
 }
 

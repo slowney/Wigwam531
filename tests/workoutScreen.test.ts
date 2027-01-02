@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { findExercise } from '../src/data/exercises.ts'
 import { HOME_GYM } from '../src/data/gym.ts'
 import type { PlannedSet } from '../src/engine/plan.ts'
+import { addAccessory, addToSuperset } from '../src/db/accessories.ts'
+import { logSet, setFromPlan } from '../src/db/logging.ts'
+import { setCollapsed } from '../src/db/screen.ts'
 import { startSession } from '../src/db/sessions.ts'
 import { startWeeks } from '../src/db/weeks.ts'
 import { loadPast, loadWorkout } from '../src/db/workout.ts'
 import type { WeekType } from '../src/engine/plan.ts'
-import { scrollFor } from '../src/ui/workout/keepInPlace.ts'
+import { leadOver, scrollFor } from '../src/ui/workout/keepInPlace.ts'
 import { plannedLineOf, plannedSummary, platesText, quickAmounts, restLeft, shiftRest } from '../src/ui/workout/text.ts'
-import { hintsFor, personOf, viewOf } from '../src/ui/workout/view.ts'
+import { hintsFor, personOf, setsOf, undoSpot, viewOf, type UndoSpot } from '../src/ui/workout/view.ts'
 import { addLeader, doWorkout, freshDb, lifts } from './helpers.ts'
 
 describe('keeping the next set in place', () => {
@@ -30,6 +33,88 @@ describe('keeping the next set in place', () => {
 
   it('goes higher rather than cut off the buttons', () => {
     expect(placed(0, 500, 960).bottom).toBeLessThan(750)
+  })
+
+  it('goes lower for an Undo above it, unless that would cut off the buttons', () => {
+    const header = 170
+    const undo = 200 // how far above the set it starts
+    const offset = header + leadOver(17, undo)
+    expect(placed(0, 1_000, 1_160, offset).top - undo).toBeGreaterThan(header)
+    expect(placed(0, 1_000, 1_160, offset, 500).bottom).toBeLessThan(500)
+    // One that fits in the usual room moves nothing.
+    expect(leadOver(17, 120)).toBe(leadOver(17))
+  })
+})
+
+/** An extra day with these exercises, as its screen sees it. */
+async function extraDay(...exercises: string[]) {
+  const db = freshDb()
+  const me = await addLeader(db, 'Lead', lifts(225, 275, 135, 315))
+  const session = await startSession([{ profileId: me, extra: {} }], 'home', db, 1_000)
+  const entryId = (await db.entries.where('sessionId').equals(session).first())!.id
+  const add = async (exerciseId: string) => {
+    await addAccessory(entryId, exerciseId, { forFollowers: false }, db)
+    return (await db.entries.get(entryId))!.accessories.at(-1)!.id
+  }
+  const ids: string[] = []
+  for (const id of exercises) ids.push(await add(id))
+  const view = async () => {
+    const { people, gym } = await loadWorkout(undefined, db)
+    return viewOf(personOf(people[0]!, await loadPast(session, db)), gym, 1_000)
+  }
+  let clock = 1_000
+  /** Logs the next sets of these, one for each time they're named, and says where Undo for the last one is. */
+  const log = async (...slotIds: string[]): Promise<UndoSpot> => {
+    let moved = false
+    for (const slotId of slotIds) {
+      const now = await view()
+      const slot = now.slots.find((s) => s.slotId === slotId)!
+      const index = setsOf(now, slotId).length
+      moved = now.next?.slotId === slotId && now.next.index === index
+      await logSet(setFromPlan(now.person.entry, slot, index, slot.sets[index]!, { weight: 40, reps: 10 }), 0, db, ++clock)
+    }
+    return undoSpot(await view(), { kind: 'logged', profileId: me, slotId: slotIds.at(-1)!, moved })
+  }
+  return { db, me, entryId, ids: ids as [string, string, string], add, view, log }
+}
+
+describe('where Undo goes', () => {
+  it('on the set itself, until its lift folds: then above what is up next', async () => {
+    const { ids: [row, curl], log } = await extraDay('db-row', 'hammer-curl')
+    expect(await log(row, row)).toEqual({ place: 'set' })
+    expect(await log(row)).toEqual({ place: 'above', slotId: curl })
+    expect(await log(curl)).toEqual({ place: 'set' })
+  })
+
+  it('above the partner that is up, inside a superset', async () => {
+    const { db, entryId, ids: [row, curl], log } = await extraDay('db-row', 'hammer-curl', 'face-pull')
+    await addToSuperset(entryId, row, curl, db)
+    expect(await log(row, curl, row, curl, row)).toEqual({ place: 'above', slotId: curl })
+  })
+
+  it('on the set of a finished lift that was opened by hand', async () => {
+    const { db, entryId, ids: [row], log } = await extraDay('db-row', 'hammer-curl')
+    await setCollapsed(entryId, row, false, db)
+    expect(await log(row, row, row)).toEqual({ place: 'set' })
+  })
+
+  it('under its own lift when the screen has not moved on', async () => {
+    const { me, ids: [row, curl], log, view } = await extraDay('db-row', 'hammer-curl')
+    // Out of order, while the row is still up.
+    expect(await log(curl, curl, curl)).toEqual({ place: 'under', slotId: curl })
+    expect(undoSpot(await view(), { kind: 'deleted', profileId: me, slotId: row })).toEqual({ place: 'under', slotId: row })
+  })
+
+  it('at the end when nothing is left, until something is added', async () => {
+    const { me, ids: [row], log, add, view } = await extraDay('db-row')
+    expect(await log(row, row, row)).toEqual({ place: 'end' })
+    const curl = await add('hammer-curl')
+    expect(undoSpot(await view(), { kind: 'logged', profileId: me, slotId: row, moved: true })).toEqual({ place: 'above', slotId: curl })
+  })
+
+  it('with the screen, when that goes on to another lifter', async () => {
+    const { ids: [row], view } = await extraDay('db-row')
+    expect(undoSpot(await view(), { kind: 'logged', profileId: 'someone', slotId: 'theirs', moved: true })).toEqual({ place: 'above', slotId: row })
   })
 })
 

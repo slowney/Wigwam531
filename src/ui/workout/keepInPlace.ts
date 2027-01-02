@@ -5,6 +5,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 export const NEXT_SET_ID = 'next-set'
 export const NEXT_CARD_ID = 'next-card'
 export const WORKOUT_END_ID = 'workout-end'
+/** Undo for the set before, when it's right above the next one's card. */
+export const UNDO_ABOVE_ID = 'undo-above'
 /** Where the lifts begin: whatever comes or goes above it moves them all. */
 export const LIFTS_ID = 'workout-lifts'
 
@@ -14,6 +16,16 @@ const REST_ROOM = 73
 const LEAD_REM = 9.5
 /** Kept clear under it when it only just fits. */
 const FOOT = 12
+/** Between the header and an Undo under it: no more than the page has there, or whatever's above it peeks out. */
+const GAP = 8
+
+/**
+ * How much to show above the next set. Undo for the set before starts `undo`
+ * px above it when it's there, and it's no use out of sight.
+ */
+export function leadOver(rem: number, undo = 0): number {
+  return Math.max(LEAD_REM * rem, undo + GAP)
+}
 
 /**
  * How far to scroll so something starts `offset` down the view. If its end
@@ -61,10 +73,11 @@ export function useKeepInPlace(key: string | undefined, header: RefObject<HTMLEl
     const resting = head.querySelector('.restbar') !== null
     const from = scroller.getBoundingClientRect().top
     const box = target.getBoundingClientRect()
+    const undo = document.getElementById(UNDO_ABOVE_ID)?.getBoundingClientRect().top
     scroller.scrollTop = scrollFor(
       { scrollTop: scroller.scrollTop, height: scroller.clientHeight },
       { top: box.top - from, bottom: box.bottom - from },
-      head.offsetHeight + (resting ? 0 : REST_ROOM) + LEAD_REM * rem,
+      head.offsetHeight + (resting ? 0 : REST_ROOM) + leadOver(rem, undo === undefined ? undefined : box.top - undo),
     )
   })
 }

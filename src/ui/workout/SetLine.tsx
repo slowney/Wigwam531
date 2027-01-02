@@ -166,7 +166,7 @@ export function SetLine(props: {
     const attempt = planned.maxOut === 'attempt'
     controls = (
       <>
-        {/* − / + and Missed / ✓ share the line under the weight, each its own share of it. */}
+        {/* − / + go beside the weight, and Missed / ✓ share the line under it. */}
         {nudge}
         <button
           type="button"

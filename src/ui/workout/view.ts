@@ -246,6 +246,24 @@ export function isFolded(view: View, slot: PlannedSlot, planning = false): boole
   return planning ? (manual ?? slot.role === 'main') : slotCollapsed(manual, dayProgress([slot], view.logged))
 }
 
+/** Where Undo for the last thing done to a set goes. Above and under are about a lift's card. */
+export type UndoSpot = { place: 'set' | 'end' } | { place: 'above' | 'under'; slotId: string }
+
+/**
+ * Undo sits on the set itself while that shows. Once the lift has folded, or
+ * the screen has moved on to another lifter, it goes above what's up now: what
+ * was just done, then what's next. Under it, it would read as part of that one.
+ * A set deleted or done out of order (not `moved`) keeps it under its own lift,
+ * because the screen hasn't gone anywhere.
+ */
+export function undoSpot(view: View, done: { kind: 'logged' | 'deleted'; profileId: string; slotId: string; moved?: boolean }): UndoSpot {
+  const own = done.profileId === view.person.profile.id
+  const showing = view.slots.some((s) => s.slotId === done.slotId && !isFolded(view, s))
+  if (own && done.kind === 'logged' && showing) return { place: 'set' }
+  if (own && !(done.kind === 'logged' && done.moved)) return { place: 'under', slotId: done.slotId }
+  return view.next ? { place: 'above', slotId: view.next.slotId } : { place: 'end' }
+}
+
 /** "Oct 14 · 35×12 · 35×12 · 40×10" for the last session that did this exercise. */
 export function lastTimeText(view: View, exerciseId: string): string | undefined {
   const sets = lastSessionSets(view.person.usual, exerciseId, view.person.entry.sessionId)
